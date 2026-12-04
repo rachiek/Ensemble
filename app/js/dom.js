@@ -1,0 +1,91 @@
+export function escapeHtml(value) {
+  return String(value ?? "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
+}
+
+function inline(text) {
+  return text
+    .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+    .replace(/(^|[^*])\*([^*\n]+)\*/g, "$1<em>$2</em>")
+    .replace(/`([^`]+)`/g, "<em>$1</em>");
+}
+
+export function formatMessage(text) {
+  const escaped = escapeHtml(text || "").replace(/\r\n/g, "\n");
+  const blocks = escaped.split(/\n{2,}/);
+  return blocks
+    .map((block) => {
+      const lines = block.split("\n");
+      const bulletLines = lines.filter((line) => /^\s*[-*•]\s+/.test(line));
+      if (bulletLines.length && bulletLines.length >= lines.filter((l) => l.trim()).length) {
+        const items = bulletLines
+          .map((line) => `<li>${inline(line.replace(/^\s*[-*•]\s+/, ""))}</li>`)
+          .join("");
+        return `<ul>${items}</ul>`;
+      }
+      return `<p>${inline(lines.join("<br>"))}</p>`;
+    })
+    .join("");
+}
+
+let toastTimer = null;
+export function toast(message, isError = false) {
+  const el = document.getElementById("toast");
+  if (!el) return;
+  el.textContent = message;
+  el.classList.toggle("is-error", Boolean(isError));
+  el.classList.add("is-visible");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove("is-visible"), 3400);
+}
+
+export function openModal(id) {
+  const el = typeof id === "string" ? document.getElementById(id) : id;
+  if (!el) return;
+  el.classList.add("is-open");
+  el.setAttribute("aria-hidden", "false");
+  const focusable = el.querySelector("input, select, textarea, button");
+  if (focusable) setTimeout(() => focusable.focus(), 60);
+}
+
+export function closeModal(id) {
+  const el = typeof id === "string" ? document.getElementById(id) : id;
+  if (!el) return;
+  el.classList.remove("is-open");
+  el.setAttribute("aria-hidden", "true");
+}
+
+export function initOverlays() {
+  document.querySelectorAll("[data-close-modal]").forEach((node) => {
+    node.addEventListener("click", () => closeModal(node.closest(".modal")));
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+      document.querySelectorAll(".modal.is-open").forEach((modal) => closeModal(modal));
+    }
+  });
+}
+
+export function round1(value) {
+  return Math.round(Number(value) * 10) / 10;
+}
+
+export function clamp(value, min, max) {
+  return Math.max(min, Math.min(max, value));
+}
+
+export function truncate(value, length = 46) {
+  const text = String(value || "");
+  return text.length > length ? `${text.slice(0, length - 1)}…` : text;
+}
+
+export function imageTag(src, alt, className = "") {
+  if (!src) {
+    return `<div class="img-fallback ${className}" aria-hidden="true">${escapeHtml((alt || "?").slice(0, 1))}</div>`;
+  }
+  return `<img class="${className}" src="${escapeHtml(src)}" alt="${escapeHtml(alt)}" loading="lazy" onerror="this.style.opacity=0" />`;
+}

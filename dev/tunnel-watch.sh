@@ -1,0 +1,95 @@
+#!/usr/bin/env bash
+# Keep the prompt2bot bridge alive.
+#
+# Cloudflare quick tunnels are disposable: they expire server-side and the
+# hostname changes. When that happens the bot keeps calling dead URLs and its
+# replies stop (tool calls fail), even though the app and the chat are fine.
+#
+# This watchdog checks the tunnel every minute and, when it is gone, starts a
+# new one and republishes the tools. It also repairs drift where the running
+# tunnel and the saved base URL disagree.
+set -uo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+PORT="${PORT:-4175}"
+LOG="${TUNNEL_LOG:-/tmp/ensemble-tunnel.log}"
+WATCH_LOG="${WATCH_LOG:-/tmp/ensemble-watch.log}"
+# A Cloudflare edge that answers for trycloudflare hostnames. Using --resolve
+# skips local DNS and IPv6, which can be unreliable on some networks.
+PROBE_IP="${PROBE_IP:-104.16.230.132}"
+INTERVAL="${INTERVAL:-60}"
+
+log() { printf '%s %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$*" >> "$WATCH_LOG"; }
+
+server_up() { curl -fsS -m 3 "http://127.0.0.1:$PORT/api/health" > /dev/null 2>&1; }
+
+saved_url() {
+  curl -fsS -m 5 "http://127.0.0.1:$PORT/api/p2b/status" 2>/dev/null \
+    | python3 -c 'import json,sys; print(json.load(sys.stdin)["prompt2bot"]["base_url"])' 2>/dev/null
+}
+
+live_url() {
+  grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' "$LOG" 2>/dev/null | head -1
+}
+
+tunnel_answers() {
+  local url="$1" host code
+  [ -n "$url" ] || return 1
+  host="${url#https://}"
+  code="$(curl -s -m 8 -o /dev/null -w '%{http_code}' \
+    --resolve "$host:443:$PROBE_IP" \
+    -X POST "https://$host/api/p2b/tools/__watchdog" \
+    -H 'Content-Type: application/json' -d '{}')"
+  # 401 = signed-tool endpoint reached (guard + HMAC are working).
+  # 404 = reached too. 5xx/000 = tunnel is gone.
+  [ "$code" = "401" ] || [ "$code" = "404" ]
+}
+
+republish() {
+  local url="$1" body
+  body="$(printf '{"base_url":"%s","rotate_secret":true}' "$url")"
+  curl -fsS -m 60 -X POST "http://127.0.0.1:$PORT/api/p2b/provision" \
+    -H 'Content-Type: application/json' -d "$body" > /dev/null 2>&1
+}
+
+log "watchdog started (port $PORT, every ${INTERVAL}s)"
+warm_until=0
+while true; do
+  if ! server_up; then
+    log "Ensemble server is not answering — starting it"
+    ( cd "$ROOT" && nohup "$ROOT/../.venv/bin/python" "$ROOT/server.py" </dev/null >> /tmp/ensemble.log 2>&1 & )
+    sleep 5
+    if server_up; then
+      log "server started"
+    else
+      log "server did not start; will retry"
+    fi
+    sleep "$INTERVAL"
+    continue
+  fi
+
+  # A fresh quick tunnel takes 30-60s before Cloudflare's edge routes the
+  # hostname. Probing during that window would restart it in a loop.
+  if [ "$(date +%s)" -lt "$warm_until" ]; then
+    sleep "$INTERVAL"
+    continue
+  fi
+
+  running="$(pgrep -f "cloudflared tunnel --url http://127.0.0.1:$PORT" | head -1)"
+  url="$(live_url)"
+
+  if [ -z "$running" ] || ! tunnel_answers "$url"; then
+    log "tunnel down (process=${running:-none}, url=${url:-none}) — restarting"
+    "$ROOT/dev/tunnel.sh" >> "$WATCH_LOG" 2>&1
+    warm_until=$(( $(date +%s) + 150 ))
+    log "restart finished: $(live_url)"
+  else
+    saved="$(saved_url)"
+    if [ "$saved" != "$url" ]; then
+      log "saved base ($saved) differs from live tunnel ($url) — republishing"
+      republish "$url"
+    fi
+  fi
+
+  sleep "$INTERVAL"
+done

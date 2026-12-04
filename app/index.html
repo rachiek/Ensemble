@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Ensemble — AI Stylist</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+
+<div class="paper-grain" aria-hidden="true"></div>
+
+<header class="masthead">
+  <div class="brand">
+    <span class="brand__mark" aria-hidden="true">E</span>
+    <div class="brand__text">
+      <h1>Ensemble</h1>
+      <p>AI stylist · private fitting room</p>
+    </div>
+  </div>
+
+  <nav class="viewnav" aria-label="Views">
+    <button class="viewnav__btn is-active" data-view="stylist">Stylist</button>
+    <button class="viewnav__btn" data-view="wardrobe">Wardrobe</button>
+  </nav>
+
+  <div class="masthead__tools">
+    <button id="budget-chip" class="budget-chip" title="Set your per-outfit budget">
+      <span class="budget-chip__label">Budget</span>
+      <span class="budget-chip__value" id="budget-chip-value">—</span>
+    </button>
+    <button id="btn-profile" class="btn btn--line">Your brief</button>
+    <button id="btn-settings" class="icon-btn" aria-label="Settings" title="Settings">
+      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4">
+        <circle cx="12" cy="12" r="3.2"/>
+        <path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09A1.7 1.7 0 0 0 9 19.36a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.64 15a1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.64 9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.64a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.55 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.36 9v.09a1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1z"/>
+      </svg>
+    </button>
+  </div>
+</header>
+
+<main class="workspace">
+
+  <!-- LEFT COLUMN -->
+  <section class="col col--left" id="col-left">
+
+    <div class="view is-active" id="view-stylist">
+      <div class="chat-scroll" id="chat-scroll">
+        <div class="chat-intro" id="chat-intro">
+          <p class="eyebrow">At your service</p>
+          <h2>“Tell me where you're going.<br /><em>I'll dress you for it.</em>”</h2>
+          <p class="chat-intro__body">
+            I work with real pieces from live shops, your measurements and your budget.
+            Start with an occasion, a mood, or a piece you already love.
+          </p>
+          <div class="prompt-chips" id="prompt-chips">
+            <button class="chip" data-prompt="Build me a date-night outfit under budget. Something tactile, not too sweet.">Date night, tactile</button>
+            <button class="chip" data-prompt="I need an outfit for a creative office. Smart but not corporate.">Creative office</button>
+            <button class="chip" data-prompt="Make me a weekend look mixing textures and a single strong colour.">Weekend texture mix</button>
+            <button class="chip" data-prompt="Dress me for a wedding guest moment — elegant, comfortable, within my budget.">Wedding guest</button>
+          </div>
+        </div>
+
+        <div id="model-banner" class="model-banner is-hidden">
+          <div>
+            <strong>Connect a model to start styling.</strong>
+            <p>Ensemble uses your own OpenAI, Anthropic, Gemini or OpenRouter key. It stays on this machine.</p>
+          </div>
+          <button class="btn btn--primary btn--sm" id="btn-banner-settings">Add key</button>
+        </div>
+
+        <div class="messages" id="messages" aria-live="polite"></div>
+
+        <div class="typing is-hidden" id="typing" aria-hidden="true">
+          <span class="typing__mark">E</span>
+          <span class="typing__dots"><i></i><i></i><i></i></span>
+          <span class="typing__label" id="typing-label">reading the room</span>
+        </div>
+      </div>
+
+      <form class="composer" id="composer" autocomplete="off">
+        <textarea id="chat-input" rows="1" placeholder="Ask for a look, a colour, a second opinion…" maxlength="1600"></textarea>
+        <button type="submit" id="chat-send" class="composer__send" aria-label="Send message">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+            <path d="M4 12h15M13 6l6 6-6 6"/>
+          </svg>
+        </button>
+      </form>
+      <p class="composer__hint"><span id="chat-engine">Ensemble</span> · Enter to send · Shift + Enter for a new line</p>
+    </div>
+
+    <div class="view" id="view-wardrobe">
+      <div class="wardrobe-scroll">
+        <div class="section-head">
+          <div>
+            <p class="eyebrow">Live catalog</p>
+            <h2>Find a piece</h2>
+          </div>
+          <span class="count-pill" id="wardrobe-count">0 saved</span>
+        </div>
+
+        <form class="searchbar" id="search-form">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+            <circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>
+          </svg>
+          <input id="search-input" type="search" placeholder="Search satin skirt, lace top, wide-leg…" />
+          <select id="search-vendor" aria-label="Store"><option value="">All stores</option></select>
+          <button type="submit" class="btn btn--ink btn--sm">Search</button>
+        </form>
+
+        <div class="import-row">
+          <form id="import-form" class="import-form">
+            <input id="import-url" type="url" placeholder="Or paste any product link (Shopify stores work best)" />
+            <button type="submit" class="btn btn--line btn--sm">Import</button>
+          </form>
+        </div>
+
+        <div id="search-status" class="search-status is-hidden"></div>
+        <div id="search-results" class="result-grid"></div>
+
+        <div class="section-head section-head--saved">
+          <div>
+            <p class="eyebrow">Your rail</p>
+            <h2>Saved pieces</h2>
+          </div>
+        </div>
+        <div id="wardrobe-empty" class="empty-rail">
+          <span aria-hidden="true">◇</span>
+          <p>Nothing on the rail yet.</p>
+          <small>Search above, import a link, or ask the stylist to pull pieces for you.</small>
+        </div>
+        <div id="wardrobe-grid" class="result-grid"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- RIGHT COLUMN / BOARD -->
+  <section class="col col--look" id="col-look">
+    <div class="look-head">
+      <div>
+        <p class="eyebrow">The look</p>
+        <h2 id="look-title">An unwritten edit</h2>
+      </div>
+      <div class="look-head__tools">
+        <div class="board-toggle" role="group" aria-label="Board view">
+          <button type="button" data-board-view="compose">Flat-lay</button>
+          <button type="button" data-board-view="cards">Cards</button>
+          <button type="button" data-board-view="mannequin">Mannequin</button>
+        </div>
+        <div class="harmony harmony--empty" id="harmony">
+          <span class="harmony__score" id="harmony-score">—</span>
+          <span class="harmony__label" id="harmony-label">colour story</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="look-canvas" id="look-canvas">
+      <div class="look-empty" id="look-empty">
+        <div class="look-empty__art" aria-hidden="true">
+          <i></i><i></i><i></i>
+        </div>
+        <p class="look-empty__title">Your board is clear.</p>
+        <p class="look-empty__body">Ask the stylist for a look, or add pieces from your rail.<br />They'll be arranged here as a flat-lay.</p>
+      </div>
+    </div>
+
+    <div class="look-meta">
+      <div class="palette-row">
+        <span class="meta-label">Palette</span>
+        <div class="palette" id="palette"><span class="palette__empty">—</span></div>
+      </div>
+
+      <div class="harmony-note" id="harmony-note">Colour, texture and balance notes will appear here.</div>
+
+      <div class="budget-block">
+        <div class="budget-block__top">
+          <span class="meta-label">Outfit total</span>
+          <span class="budget-block__figures"><strong id="budget-total">$0</strong><span id="budget-limit">of $150</span></span>
+        </div>
+        <div class="budget-track"><i id="budget-bar" style="width:0%"></i></div>
+        <p class="budget-caption" id="budget-caption">Set a budget in your brief.</p>
+      </div>
+
+      <div class="size-block" id="size-block">
+        <span class="meta-label">Size notes</span>
+        <div id="size-list" class="size-list"><p class="muted">Add pieces to see size matches from your measurements.</p></div>
+      </div>
+
+      <div class="look-actions">
+        <button class="btn btn--line btn--sm" id="btn-copy-list">Copy shopping list</button>
+        <button class="btn btn--ghost btn--sm" id="btn-clear-look">Clear board</button>
+      </div>
+    </div>
+  </section>
+</main>
+
+<nav class="mobilenav" aria-label="Mobile navigation">
+  <button class="mobilenav__btn is-active" data-mobile="stylist">Stylist</button>
+  <button class="mobilenav__btn" data-mobile="look">Look</button>
+  <button class="mobilenav__btn" data-mobile="wardrobe">Wardrobe</button>
+</nav>
+
+<!-- PROFILE MODAL -->
+<div class="modal" id="modal-profile" aria-hidden="true">
+  <div class="modal__backdrop" data-close-modal></div>
+  <div class="modal__card modal__card--wide" role="dialog" aria-modal="true" aria-labelledby="profile-title">
+    <div class="modal__head">
+      <div>
+        <p class="eyebrow">The brief</p>
+        <h2 id="profile-title">Measurements &amp; budget</h2>
+      </div>
+      <button class="icon-btn" data-close-modal aria-label="Close">×</button>
+    </div>
+
+    <form id="profile-form" class="modal__body">
+      <div class="unit-toggle" role="group" aria-label="Units">
+        <button type="button" data-unit="cm" class="is-active">Centimetres</button>
+        <button type="button" data-unit="in">Inches</button>
+      </div>
+
+      <div class="field-grid" id="measurement-fields">
+        <label class="field"><span>Height</span><input type="number" step="0.1" data-measure="height_cm" /><i class="unit">cm</i></label>
+        <label class="field"><span>Bust / chest</span><input type="number" step="0.1" data-measure="bust_cm" /><i class="unit">cm</i></label>
+        <label class="field"><span>Waist</span><input type="number" step="0.1" data-measure="waist_cm" /><i class="unit">cm</i></label>
+        <label class="field"><span>Hips</span><input type="number" step="0.1" data-measure="hips_cm" /><i class="unit">cm</i></label>
+        <label class="field"><span>Inseam</span><input type="number" step="0.1" data-measure="inseam_cm" /><i class="unit">cm</i></label>
+        <label class="field"><span>Shoulder</span><input type="number" step="0.1" data-measure="shoulder_cm" /><i class="unit">cm</i></label>
+        <label class="field"><span>Underbust</span><input type="number" step="0.1" data-measure="underbust_cm" /><i class="unit">cm</i></label>
+        <label class="field"><span>Fit preference</span>
+          <select data-profile="fit">
+            <option value="fitted">Close to the body</option>
+            <option value="regular">True to size</option>
+            <option value="relaxed">Relaxed</option>
+          </select>
+        </label>
+      </div>
+
+      <div class="field-grid field-grid--two">
+        <label class="field"><span>Budget per outfit</span><input type="number" step="1" min="0" data-profile="budget" /><i class="unit" id="budget-unit">USD</i></label>
+        <label class="field"><span>Currency</span>
+          <select data-profile="currency">
+            <option>USD</option><option>GBP</option><option>EUR</option><option>CAD</option><option>AUD</option><option>ILS</option>
+          </select>
+        </label>
+      </div>
+
+      <label class="field field--block"><span>What you love <em>optional</em></span>
+        <textarea data-profile="style_notes" rows="3" placeholder="e.g. Minimal, but I like one sculptural piece. Muted colours. Nothing fussy."></textarea>
+      </label>
+      <label class="field field--block"><span>To avoid <em>optional</em></span>
+        <textarea data-profile="avoid" rows="2" placeholder="e.g. yellow, spaghetti straps, polyester"></textarea>
+      </label>
+
+      <div class="modal__foot">
+        <a class="text-link" href="#" id="link-reset-profile">Reset to average</a>
+        <button type="submit" class="btn btn--primary">Save brief</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- SETTINGS MODAL -->
+<div class="modal" id="modal-settings" aria-hidden="true">
+  <div class="modal__backdrop" data-close-modal></div>
+  <div class="modal__card" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+    <div class="modal__head">
+      <div>
+        <p class="eyebrow">Engine</p>
+        <h2 id="settings-title">Model &amp; shops</h2>
+      </div>
+      <button class="icon-btn" data-close-modal aria-label="Close">×</button>
+    </div>
+
+    <form id="settings-form" class="modal__body">
+      <label class="field field--block"><span>Provider</span>
+        <select id="provider-select" name="provider">
+          <option value="openai">OpenAI</option>
+          <option value="anthropic">Anthropic</option>
+          <option value="gemini">Google Gemini</option>
+          <option value="openrouter">OpenRouter</option>
+          <option value="custom">Custom OpenAI-compatible</option>
+        </select>
+      </label>
+
+      <label class="field field--block"><span>Model</span>
+        <input id="model-input" name="model" type="text" placeholder="gpt-4.1-mini" />
+        <small id="model-hint">The exact model name your provider exposes.</small>
+      </label>
+
+      <label class="field field--block"><span>API key</span>
+        <input id="key-input" name="api_key" type="password" autocomplete="off" placeholder="sk-…" />
+        <small id="key-status">Stored only in this folder, never sent anywhere but your provider.</small>
+      </label>
+
+      <label class="field field--block" id="base-url-field"><span>Base URL <em>custom provider only</em></span>
+        <input id="base-url-input" name="base_url" type="text" placeholder="https://api.example.com/v1" />
+      </label>
+
+      <div class="settings-divider"></div>
+
+      <div class="settings-section" id="p2b-section">
+        <span class="meta-label">Stylist agent · prompt2bot</span>
+        <p class="settings-note">Run the stylist on prompt2bot instead of the model above. Ensemble publishes its tools through your public tunnel, and the chat is end-to-end encrypted through Alice &amp; Bot.</p>
+        <label class="check-row">
+          <input type="checkbox" id="p2b-enabled" />
+          <span>Use prompt2bot for the stylist chat</span>
+        </label>
+        <div class="field-grid field-grid--two">
+          <label class="field"><span>API token</span>
+            <input id="p2b-token" type="password" autocomplete="off" placeholder="p2b_…" />
+          </label>
+          <label class="field"><span>Bot ID</span>
+            <input id="p2b-bot-id" type="text" autocomplete="off" placeholder="Bot ID" />
+          </label>
+        </div>
+        <label class="field field--block" id="p2b-public-field"><span>Alice &amp; Bot public ID <em>bot tokens only</em></span>
+          <input id="p2b-public-id" type="text" autocomplete="off" placeholder="Paste it if the token cannot list bots" />
+          <small>A token created inside a single bot cannot list your bots, so prompt2bot will not reveal its chat address. An account token from prompt2bot.com/settings fills this in automatically.</small>
+        </label>
+        <label class="field field--block"><span>Public tunnel URL <em>HTTPS</em></span>
+          <input id="p2b-base-url" type="text" autocomplete="off" placeholder="https://example.trycloudflare.com" />
+          <small>Point cloudflared or ngrok at 127.0.0.1:4175. Only the signed tool endpoints are reachable through the tunnel.</small>
+        </label>
+        <div class="settings-actions">
+          <button type="button" class="btn btn--line btn--sm" id="btn-p2b-publish">Connect &amp; publish tools</button>
+          <button type="button" class="text-link text-link--danger" id="btn-p2b-disconnect">Disconnect</button>
+          <a class="text-link" href="https://prompt2bot.com/bots" target="_blank" rel="noreferrer">Open prompt2bot</a>
+        </div>
+        <p class="settings-note" id="p2b-status"></p>
+      </div>
+
+      <div class="settings-divider"></div>
+
+      <div class="settings-section">
+        <span class="meta-label">Mannequin renders</span>
+        <p class="settings-note">The Look tab can put every piece of the outfit on one mannequin. Image calls are billed by the image provider, not the chat model, and run only when you press Generate.</p>
+        <div class="field-grid">
+          <label class="field"><span>Image provider</span>
+            <select id="image-provider">
+              <option value="">Auto — match the chat provider</option>
+              <option value="openai">OpenAI · gpt-image-1</option>
+              <option value="gemini">Google · Gemini image</option>
+              <option value="custom">Custom OpenAI-compatible</option>
+              <option value="none">Off</option>
+            </select>
+          </label>
+          <label class="field"><span>Image model</span>
+            <input id="image-model" type="text" placeholder="gpt-image-1" />
+          </label>
+        </div>
+        <label class="field field--block" id="image-base-field"><span>Image base URL <em>custom endpoint only</em></span>
+          <input id="image-base-url" type="text" placeholder="https://api.example.com/v1" />
+        </label>
+        <label class="field field--block"><span>Image key <em>optional — reuses your chat key</em></span>
+          <input id="image-key" type="password" autocomplete="off" placeholder="Leave blank to reuse your chat key" />
+        </label>
+        <p class="settings-note" id="image-status"></p>
+        <button type="button" class="text-link text-link--danger" id="btn-clear-image-key">Remove image key</button>
+      </div>
+
+      <div class="settings-divider"></div>
+
+      <div class="settings-section">
+        <span class="meta-label">Connected shops</span>
+        <div id="vendor-list" class="vendor-list"></div>
+        <div id="vendor-form" class="vendor-form">
+          <input id="vendor-domain" type="text" placeholder="shop.example.com" />
+          <input id="vendor-name" type="text" placeholder="Name (optional)" />
+          <button type="button" class="btn btn--line btn--sm" id="btn-add-vendor">Add</button>
+        </div>
+        <p class="settings-note">Any Shopify store with a public product feed works. H&amp;M and SHEIN block direct access — they need a scraping API.</p>
+      </div>
+
+      <div class="settings-divider"></div>
+
+      <div class="settings-actions">
+        <button type="button" class="btn btn--line btn--sm" id="btn-test-key">Test connection</button>
+        <button type="submit" class="btn btn--primary btn--sm">Save</button>
+        <button type="button" class="btn btn--ghost btn--sm" id="btn-clear-key">Remove key</button>
+      </div>
+      <p class="settings-note" id="settings-test-result"></p>
+
+      <div class="settings-divider"></div>
+      <button type="button" class="text-link text-link--danger" id="btn-reset-chat">Clear conversation</button>
+    </form>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<div class="loader" id="loader">
+  <span class="loader__mark">E</span>
+  <p>Opening the fitting room…</p>
+</div>
+
+<script type="module" src="/js/main.js"></script>
+</body>
+</html>

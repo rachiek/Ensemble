@@ -1,0 +1,384 @@
+import { api } from "./api.js";
+import { escapeHtml, formatMessage, toast, truncate } from "./dom.js";
+import { onChange, patch, state } from "./state.js";
+import {
+  refresh as p2bRefresh,
+  resetConversation as p2bReset,
+  send as p2bSend,
+  snapshot as p2bSnapshot,
+  start as p2bStart,
+  stop as p2bStop,
+  subscribe as p2bSubscribe,
+} from "./p2b-chat.js";
+
+let busy = false;
+let typingTimer = null;
+let lastSignature = "";
+let lastP2bKey = "";
+let syncing = false;
+let p2bState = p2bSnapshot();
+
+const TYPING_LABELS = [
+  "reading the room",
+  "pulling pieces",
+  "balancing textures",
+  "checking the budget",
+  "arranging the flat-lay",
+];
+
+function p2bEnabled() {
+  return Boolean(state.settings?.prompt2bot?.enabled);
+}
+
+function p2bReady() {
+  return p2bEnabled() && Boolean(state.settings?.prompt2bot?.public_id);
+}
+
+function p2bActive() {
+  return p2bReady() && p2bState.status !== "idle";
+}
+
+function actionPills(actions) {
+  if (!Array.isArray(actions) || !actions.length) return "";
+  const pills = actions
+    .map((action) => {
+      if (action.type === "search") return `<span class="action-pill">Searched “${escapeHtml(truncate(action.query, 30))}”</span>`;
+      if (action.type === "add") {
+        const count = Array.isArray(action.items) ? action.items.length : 0;
+        return `<span class="action-pill">${count} piece${count === 1 ? "" : "s"} saved</span>`;
+      }
+      if (action.type === "outfit") return '<span class="action-pill">Look updated</span>';
+      if (action.type === "profile") return '<span class="action-pill">Brief updated</span>';
+      return "";
+    })
+    .filter(Boolean);
+  return pills.length ? `<div class="msg__actions">${pills.join("")}</div>` : "";
+}
+
+const SUGGESTION_RE = /<button[^>]*>([\s\S]*?)<\/button>/gi;
+
+/**
+ * prompt2bot sometimes appends quick replies as `<button>…</button>` text.
+ * Pull them out of the body so they become chips instead of literal markup.
+ */
+function splitSuggestions(text) {
+  const suggestions = [];
+  const body = String(text || "")
+    .replace(SUGGESTION_RE, (_, label) => {
+      const clean = String(label).replace(/<[^>]*>/g, "").trim();
+      if (clean) suggestions.push(clean);
+      return "";
+    })
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+  return { body, suggestions };
+}
+
+function suggestionPills(suggestions) {
+  if (!suggestions.length) return "";
+  const pills = suggestions.map(
+    (label) => `<button type="button" class="action-pill" data-suggest="${escapeHtml(label)}">${escapeHtml(label)}</button>`,
+  );
+  return `<div class="msg__actions">${pills.join("")}</div>`;
+}
+
+function messageMarkup(message) {
+  const isUser = message.role === "user";
+  if (isUser) {
+    return `<div class="msg msg--user">
+      <div class="msg__body">
+        <span class="msg__label">You</span>
+        <div class="msg__text">${formatMessage(message.content)}</div>
+      </div>
+    </div>`;
+  }
+  const { body, suggestions } = splitSuggestions(message.content);
+  return `<div class="msg msg--assistant">
+    <span class="msg__avatar" aria-hidden="true">E</span>
+    <div class="msg__body">
+      <span class="msg__label">Ensemble</span>
+      <div class="msg__text">${formatMessage(body)}</div>
+      ${actionPills(message.actions)}
+      ${suggestionPills(suggestions)}
+    </div>
+  </div>`;
+}
+
+function noticeMarkup(title, text, retry = false) {
+  return `<div class="msg msg--assistant">
+    <span class="msg__avatar" aria-hidden="true">E</span>
+    <div class="msg__body">
+      <span class="msg__label">${escapeHtml(title)}</span>
+      <div class="msg__text">${escapeHtml(text)}</div>
+      <div class="msg__actions">
+        <button type="button" class="action-pill" data-open-settings>Open settings</button>
+        ${retry ? '<button type="button" class="action-pill" data-retry-chat>Retry</button>' : ""}
+      </div>
+    </div>
+  </div>`;
+}
+
+function threadMessages() {
+  if (p2bActive()) return p2bState.thread || [];
+  if (p2bEnabled()) return [];
+  return state.chat?.messages || [];
+}
+
+export function renderChat() {
+  p2bState = p2bSnapshot();
+  const messages = threadMessages();
+  const el = document.getElementById("messages");
+  const intro = document.getElementById("chat-intro");
+  if (!el) return;
+
+  let html = messages.map(messageMarkup).join("");
+  if (p2bEnabled() && !p2bReady()) {
+    html += noticeMarkup(
+      "prompt2bot",
+      "Finish the connection in Settings: add the bot ID and publish the tools. Until then the stylist chat is paused.",
+    );
+  } else if (p2bEnabled() && p2bState.status === "error") {
+    html += noticeMarkup(
+      "prompt2bot",
+      p2bState.error || "The encrypted chat could not connect. Check the connection in Settings.",
+      true,
+    );
+  }
+  el.innerHTML = html;
+
+  const signature = `${p2bState.status}:${messages.length}:${messages[messages.length - 1]?.id || ""}`;
+  if (intro) intro.classList.toggle("is-hidden", messages.length > 0 || (p2bEnabled() && !p2bReady()));
+  updateEngineLabel();
+
+  if (signature !== lastSignature) {
+    lastSignature = signature;
+    requestAnimationFrame(() => {
+      const scroll = document.getElementById("chat-scroll");
+      if (scroll) scroll.scrollTop = scroll.scrollHeight;
+    });
+  }
+}
+
+function updateEngineLabel() {
+  const el = document.getElementById("chat-engine");
+  if (!el) return;
+  if (p2bReady()) el.textContent = "prompt2bot · encrypted";
+  else if (p2bEnabled()) el.textContent = "prompt2bot · setup needed";
+  else el.textContent = "Ensemble";
+}
+
+function setTyping(show, labels = TYPING_LABELS) {
+  const el = document.getElementById("typing");
+  if (!el) return;
+  el.classList.toggle("is-hidden", !show);
+  el.setAttribute("aria-hidden", show ? "false" : "true");
+  clearInterval(typingTimer);
+  if (show) {
+    let index = 0;
+    const label = document.getElementById("typing-label");
+    if (label) label.textContent = labels[0];
+    typingTimer = setInterval(() => {
+      index = (index + 1) % labels.length;
+      if (label) label.textContent = labels[index];
+    }, 2200);
+    const scroll = document.getElementById("chat-scroll");
+    if (scroll) scroll.scrollTop = scroll.scrollHeight;
+  }
+}
+
+function updateTyping() {
+  if (p2bEnabled() && p2bState.status === "loading") {
+    setTyping(true, ["connecting to prompt2bot", "opening the encrypted thread"]);
+    return;
+  }
+  if (p2bActive() && p2bState.waiting) {
+    setTyping(true);
+    return;
+  }
+  if (busy && !p2bEnabled()) return;
+  setTyping(false);
+}
+
+function autoGrow(textarea) {
+  if (!textarea) return;
+  textarea.style.height = "auto";
+  textarea.style.height = `${Math.min(150, textarea.scrollHeight)}px`;
+}
+
+async function syncBoard() {
+  if (syncing) return;
+  syncing = true;
+  try {
+    const data = await api.state();
+    patch({
+      profile: data.profile,
+      wardrobe: data.wardrobe,
+      outfit: data.outfit,
+    });
+  } catch (error) {
+    console.warn("Could not refresh the board after a bot turn.", error);
+  } finally {
+    syncing = false;
+  }
+}
+
+function openSettings() {
+  document.dispatchEvent(new CustomEvent("ensemble:open-settings"));
+}
+
+async function sendWithP2b(content, input) {
+  busy = true;
+  const sendButton = document.getElementById("chat-send");
+  if (sendButton) sendButton.disabled = true;
+  if (input) {
+    input.value = "";
+    autoGrow(input);
+  }
+  setTyping(true);
+  try {
+    await p2bSend(content);
+    await syncBoard();
+  } catch (error) {
+    if (input) {
+      input.value = content;
+      autoGrow(input);
+    }
+    toast(error.message, true);
+    if (/not connected|not ready/i.test(error.message)) openSettings();
+  } finally {
+    busy = false;
+    if (sendButton) sendButton.disabled = false;
+    updateTyping();
+    document.getElementById("chat-input")?.focus();
+  }
+}
+
+async function sendMessage(text) {
+  const input = document.getElementById("chat-input");
+  const content = String(text ?? input?.value ?? "").trim();
+  if (!content || busy) return;
+
+  if (p2bEnabled()) {
+    if (!p2bReady() || p2bState.status !== "ready") {
+      toast("Finish the prompt2bot connection in Settings first.", true);
+      openSettings();
+      return;
+    }
+    await sendWithP2b(content, input);
+    return;
+  }
+
+  busy = true;
+  const sendButton = document.getElementById("chat-send");
+  if (sendButton) sendButton.disabled = true;
+
+  state.chat.messages.push({ role: "user", content, ts: Date.now() / 1000 });
+  renderChat();
+  if (input) {
+    input.value = "";
+    autoGrow(input);
+  }
+  setTyping(true);
+
+  try {
+    const result = await api.chat(content);
+    patch({
+      chat: result.chat,
+      wardrobe: result.wardrobe,
+      outfit: result.outfit,
+      profile: result.profile,
+    });
+  } catch (error) {
+    // Roll back the optimistic message so the thread matches the server.
+    const messages = state.chat.messages;
+    if (messages.length && messages[messages.length - 1].role === "user") messages.pop();
+    renderChat();
+    if (input) {
+      input.value = content;
+      autoGrow(input);
+    }
+    if (error.data?.needs_key) openSettings();
+    toast(error.message, true);
+  } finally {
+    busy = false;
+    if (sendButton) sendButton.disabled = false;
+    setTyping(false);
+    requestAnimationFrame(() => {
+      const scroll = document.getElementById("chat-scroll");
+      if (scroll) scroll.scrollTop = scroll.scrollHeight;
+    });
+    document.getElementById("chat-input")?.focus();
+  }
+}
+
+function maybeStartP2b() {
+  const config = state.settings?.prompt2bot || {};
+  const key = `${Boolean(config.enabled)}|${config.public_id || ""}|${config.bot_id || ""}`;
+  if (key === lastP2bKey) return;
+  lastP2bKey = key;
+  if (config.enabled && config.public_id) {
+    p2bStart(config);
+  } else {
+    p2bStop();
+  }
+}
+
+export function initChat() {
+  const form = document.getElementById("composer");
+  const input = document.getElementById("chat-input");
+
+  form?.addEventListener("submit", (event) => {
+    event.preventDefault();
+    sendMessage();
+  });
+
+  input?.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" && !event.shiftKey) {
+      event.preventDefault();
+      sendMessage();
+    }
+  });
+  input?.addEventListener("input", () => autoGrow(input));
+
+  document.getElementById("prompt-chips")?.addEventListener("click", (event) => {
+    const chip = event.target.closest("[data-prompt]");
+    if (!chip) return;
+    sendMessage(chip.dataset.prompt);
+  });
+
+  document.getElementById("messages")?.addEventListener("click", (event) => {
+    if (event.target.closest("[data-open-settings]")) openSettings();
+    if (event.target.closest("[data-retry-chat]")) {
+      p2bStart(state.settings?.prompt2bot || {});
+    }
+    const suggestion = event.target.closest("[data-suggest]");
+    if (suggestion) sendMessage(suggestion.dataset.suggest || "");
+  });
+
+  p2bSubscribe((next) => {
+    const previous = p2bState;
+    p2bState = next;
+    renderChat();
+    updateTyping();
+    const grew = next.thread.length > (previous.thread?.length || 0);
+    const last = next.thread[next.thread.length - 1];
+    if (grew && last?.role === "assistant") syncBoard();
+  });
+
+  document.addEventListener("ensemble:chat-reset", () => {
+    p2bReset();
+    renderChat();
+    toast("Started a new prompt2bot conversation.");
+  });
+
+  onChange(() => {
+    p2bState = p2bSnapshot();
+    maybeStartP2b();
+    renderChat();
+    updateTyping();
+  });
+
+  maybeStartP2b();
+  renderChat();
+}

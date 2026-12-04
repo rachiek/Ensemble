@@ -1,0 +1,43 @@
+const JSON_HEADERS = { "Content-Type": "application/json" };
+
+async function request(path, options = {}) {
+  const response = await fetch(path, {
+    ...options,
+    headers: { ...JSON_HEADERS, ...(options.headers || {}) },
+  });
+  let data = {};
+  try {
+    data = await response.json();
+  } catch {
+    data = {};
+  }
+  if (!response.ok) {
+    const error = new Error(data.error || `Request failed (${response.status})`);
+    error.status = response.status;
+    error.data = data;
+    throw error;
+  }
+  return data;
+}
+
+export const api = {
+  bootstrap: () => request("/api/bootstrap"),
+  state: () => request("/api/state"),
+  saveProfile: (profile) => request("/api/profile", { method: "POST", body: JSON.stringify(profile) }),
+  addItem: (url, vendor = "") => request("/api/wardrobe/add", { method: "POST", body: JSON.stringify({ url, vendor }) }),
+  removeItem: (id) => request("/api/wardrobe/remove", { method: "POST", body: JSON.stringify({ id }) }),
+  search: (query, vendor = "", maxPrice = 0) =>
+    request("/api/search", { method: "POST", body: JSON.stringify({ query, vendor, max_price: maxPrice }) }),
+  chat: (message) => request("/api/chat", { method: "POST", body: JSON.stringify({ message }) }),
+  setOutfit: (itemIds, title) =>
+    request("/api/outfit", { method: "POST", body: JSON.stringify({ item_ids: itemIds, ...(title !== undefined ? { title } : {}) }) }),
+  saveSettings: (settings) => request("/api/settings", { method: "POST", body: JSON.stringify(settings) }),
+  testKey: () => request("/api/settings/test", { method: "POST", body: "{}" }),
+  addVendor: (domain, name) => request("/api/vendors/add", { method: "POST", body: JSON.stringify({ domain, name }) }),
+  removeVendor: (domain) => request("/api/vendors/remove", { method: "POST", body: JSON.stringify({ domain }) }),
+  resetChat: () => request("/api/chat/reset", { method: "POST", body: "{}" }),
+  p2bProvision: (payload = {}) => request("/api/p2b/provision", { method: "POST", body: JSON.stringify(payload) }),
+  p2bRefresh: () => request("/api/p2b/refresh", { method: "POST", body: "{}" }),
+  p2bDisconnect: () => request("/api/p2b/disconnect", { method: "POST", body: "{}" }),
+  renderLook: (force = false) => request("/api/render", { method: "POST", body: JSON.stringify({ force: !!force }) }),
+};

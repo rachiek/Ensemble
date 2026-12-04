@@ -1,2 +1,279 @@
 # Ensemble
-Ensemble project repository
+
+An AI stylist that builds outfits from **live shop catalogs**, sizes each piece from your
+**body measurements**, keeps the look inside a **per-outfit budget**, and lays the pieces out
+on a **flat-lay board** with colour-palette harmony and texture notes. A header toggle switches
+between the composed flat-lay, a card list for prices and sizes, and a **generated mannequin**
+that wears the whole outfit in one photograph.
+
+The flat-lay uses the shops' own photography, so it is faithful but fragmented: each product
+shot is styled with *other* clothes. The mannequin view sends the selected product shots to an
+image model and asks for one studio picture of a dress form wearing exactly those pieces.
+
+---
+
+## Run it
+
+```bash
+cd "/Users/rachiek/Documents/Default Project"
+
+# one-off, if the virtualenv is missing
+python3 -m venv .venv
+.venv/bin/pip install -r ensemble/requirements.txt
+
+.venv/bin/python ensemble/server.py
+```
+
+Open **http://127.0.0.1:4175**.
+
+Set `PORT` to use another port: `PORT=4300 .venv/bin/python ensemble/server.py`.
+
+## Connect a model
+
+Click the gear icon → **Model & shops**.
+
+| Field | Notes |
+|---|---|
+| Provider | OpenAI, Anthropic, Google Gemini, OpenRouter, or any OpenAI-compatible gateway |
+| Model | Exact model name, e.g. `gpt-4.1-mini`, `claude-sonnet-4-5`, `gemini-2.5-flash` |
+| API key | Stored in `ensemble/data/settings.json` (chmod 600) — never sent anywhere but your provider |
+| Base URL | Only shown for the **Custom** provider |
+
+**Test connection** makes a tiny call so you know the key works before you start styling.
+
+Keys can also come from the environment instead of the UI:
+`ENSEMBLE_API_KEY` (any provider), or `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`,
+`OPENROUTER_API_KEY`, `GEMINI_API_KEY`.
+
+Everything runs locally. There is no account, no cloud sync, and no telemetry.
+
+## Run the stylist on prompt2bot
+
+Ensemble can hand the stylist role to a [prompt2bot](https://prompt2bot.com) bot. The bot
+keeps the personality and the reasoning; Ensemble keeps the wardrobe, the measurements, the
+budget and the board. The conversation is end-to-end encrypted through **Alice & Bot**, and
+the bot changes the board by calling Ensemble's tools over a public HTTPS tunnel.
+
+prompt2bot has no chat-completions endpoint, so there is one architectural difference from
+the local-model mode: the chat lives on an Alice & Bot channel rather than in a
+`/chat/completions` call. Ensemble's chat panel becomes the client for that channel.
+
+**Setup**
+
+1. Create a bot at [prompt2bot.com/bots](https://prompt2bot.com/bots) and copy its **bot ID**.
+2. Create an **API token** (`p2b_…`) at [prompt2bot.com/settings](https://prompt2bot.com/settings).
+3. Start a tunnel to the app. With cloudflared:
+
+   ```bash
+   cloudflared tunnel --url http://127.0.0.1:4175
+   ```
+
+   Copy the `https://…trycloudflare.com` URL. ngrok works the same way.
+4. Open **Settings → Stylist agent · prompt2bot**, paste the token, bot ID and tunnel URL,
+   tick **Use prompt2bot for the stylist chat**, then press **Connect & publish tools**.
+
+Publishing does four things: it looks up the bot, rotates its webhook secret, replaces the
+system prompt with Ensemble's stylist rules, and registers the six stylist tools plus the
+`remote_config` hook. The secret is stored in `data/settings.json` (chmod 600) and used to
+verify every callback.
+
+The tools are:
+
+| Tool | Effect |
+|---|---|
+| `search_products` | Search the live catalog |
+| `add_to_wardrobe` | Import a real product by URL |
+| `get_wardrobe` | List saved pieces, prices and sizes |
+| `set_outfit` | Put a look on the board |
+| `remove_from_wardrobe` | Remove a piece |
+| `update_profile` | Save budget, fit, notes or measurements |
+| `remote_config` | Internal hook; injects the live client brief on every message |
+
+**Tunnel security.** The tunnel points at the whole server, so Ensemble rejects every
+forwarded request except `POST /api/p2b/tools/*`. Those endpoints only accept requests whose
+HMAC-SHA256 signature matches the saved webhook secret and whose timestamp is within five
+minutes. Everything else — wardrobe, settings, media — returns 404 through the tunnel.
+
+**Chat identity.** The browser creates an Alice & Bot keypair on first use and keeps it in
+`localStorage` (`ensemble.p2b.identity.v1`). The conversation ID is stored beside it, so a
+reload keeps the thread. **Clear conversation** starts a fresh encrypted thread; old messages
+stay on Alice & Bot's servers until their 30-day retention window expires. The private keys
+never leave the browser.
+
+**Notes**
+
+- Publishing **replaces the bot's existing prompt and custom tools**. If you have other tools
+  on that bot, use a dedicated bot.
+- Each publish rotates the webhook secret, so old copies stop working immediately.
+- A `trycloudflare.com` URL changes when the tunnel restarts. Paste the new URL and publish
+  again, or run `dev/tunnel.sh`, which restarts the tunnel and republishes in one step.
+- The token and bot ID can also come from `P2B_API_TOKEN` and `P2B_BOT_ID`.
+- Tokens created inside a single bot cannot call `list-bots`; Ensemble falls back to
+  prompt2bot's `get-bot-info` to read the bot's name and Alice & Bot public key, so both an
+  account token and a bot token work. An account token can also browse every bot on the
+  account.
+- prompt2bot sometimes returns quick replies as `<button>…</button>` text. The chat pulls
+  those out and renders them as tappable chips, so raw tags never appear in a reply.
+- `set-custom-tools` turns off code execution, task management and image generation for this
+  bot, but leaves web search and browser use on so it can read product pages that block the
+  JSON feed.
+
+### Keeping the bridge alive
+
+Quick tunnels are disposable: Cloudflare expires them server-side and the hostname changes.
+When that happens the bot's replies stop, because its tool calls hit dead URLs — the chat
+transport itself is fine. Three scripts make this a non-event:
+
+| Script | What it does |
+|---|---|
+| `dev/start.sh` | One-command bring-up: server, tunnel, publish, watchdog |
+| `dev/tunnel.sh` | Fresh tunnel, then republish tools and rotate the secret |
+| `dev/tunnel-watch.sh` | Every 60s: restart the server if it died, restart the tunnel and republish if it expired |
+
+Run `./dev/start.sh` after a reboot or whenever the chat goes quiet. The watchdog logs to
+`/tmp/ensemble-watch.log`; if you see repeated restarts there, the network is probably
+blocking `trycloudflare.com` and a named tunnel or a different provider is the better fix.
+
+## The mannequin render
+
+The **Mannequin** view is the third toggle above the board. It sends the outfit's product
+photos to an image model with one instruction: a headless dress form wearing exactly these
+pieces, layered the way they would be worn, shoes at the base, bag on the stand.
+
+Configure it in **Settings → Mannequin renders**:
+
+| Field | Notes |
+|---|---|
+| Image provider | **Auto** follows your chat provider when it can make images (OpenAI, Gemini). Can also be pinned to OpenAI, Gemini, or a custom OpenAI-compatible endpoint — or switched **Off** |
+| Image model | `gpt-image-1` for OpenAI, `gemini-2.5-flash-image` for Google; anything your gateway exposes for Custom |
+| Image key | Optional. Leave blank to reuse your chat key when the image provider is the same; set one to bill image calls to a different key |
+| Image base URL | Only shown for Custom |
+
+Image calls are **billed by the image provider, not the chat model**, and only run when you
+press Generate. Renders are cached per set of pieces (`data/renders.json` plus
+`data/media/render-*.png`), so switching tabs, reloading, or reopening the app never re-bills
+the provider. **Regenerate** forces a fresh call; **Download** saves the PNG.
+
+The prompt and reference selection live in `lib/render.py`. Up to six product shots are sent,
+ordered outerwear → top → bottom → shoes → bag → accessory and downscaled to 1100px before
+upload. Renders are keyed by the sorted piece IDs plus a prompt version, so changing the prompt
+invalidates old images.
+
+Privacy: the selected product photos are uploaded to whichever image provider you choose —
+nothing else. Keys stay in `ensemble/data/settings.json` (chmod 600) or the environment:
+`ENSEMBLE_IMAGE_API_KEY` for any image provider, or `OPENAI_API_KEY` / `GEMINI_API_KEY` /
+`GOOGLE_API_KEY`.
+
+## What the agent can do
+
+The stylist talks to a real model with tool calling, so it acts on the app rather than just
+describing outfits:
+
+| Tool | Effect |
+|---|---|
+| `search_products` | Searches the connected shops for real, purchasable pieces |
+| `add_to_wardrobe` | Imports products by URL into your rail |
+| `get_wardrobe` | Lists saved pieces with recommended sizes |
+| `set_outfit` | Puts a finished look on the flat-lay board |
+| `remove_from_wardrobe` | Clears a piece from rail and board |
+| `update_profile` | Changes budget, fit preference, style notes or measurements |
+
+Every reply is grounded in the tool results; the system prompt forbids inventing products,
+prices or stock, and requires the outfit total to stay within budget.
+
+## Live catalogs
+
+The MVP reads **Shopify's public product JSON**, which requires no API key:
+
+- `/search/suggest.json` for discovery
+- `/products/<handle>.json` for full product data
+
+Connected by default: **Edikted, Motel Rocks, Brandy Melville, Allbirds**. Any other Shopify
+store can be added in **Settings → Connected shops** (paste its domain; Ensemble verifies the
+feed before saving it).
+
+**H&M and SHEIN** are not supported out of the box. Both sit behind commercial bot protection
+and their terms prohibit scraping, so direct reads return 403/429. Supporting them needs a
+paid scraping API (ScraperAPI, Zyte, etc.) behind the same connector interface.
+
+Requests are made with `curl_cffi` impersonating Chrome. Plain Python HTTP gets rate-limited
+by Shopify's TLS fingerprinting; the browser-impersonating client does not.
+
+## How sizing works
+
+`lib/sizing.py` holds approximate US and UK charts. For each item Ensemble compares your
+bust / waist / hips against every available size, adds a small brand offset and your fit
+preference (fitted / true-to-size / relaxed), and reports:
+
+- the closest size,
+- the runner-up ("also consider S"),
+- a confidence score,
+- a plain-language note (e.g. "this label runs small; sizing is UK").
+
+Prices in GBP are converted to your brief's currency using live rates from
+`open.er-api.com`, cached for 12 hours, with a static fallback when offline.
+
+## Project layout
+
+```
+ensemble/
+├── server.py            HTTP server, API routes, static/media serving
+├── lib/
+│   ├── stylist.py       LLM clients, tools, system prompt, agent loop
+│   ├── vendors.py       Shopify search/fetch, image cache, palette, inference
+│   ├── sizing.py        Size charts and measurement matching
+│   ├── state.py         Serialisation, currency conversion
+│   ├── colors.py        Palette extraction and HSL harmony scoring
+│   ├── money.py         FX rates, cache, fallback
+│   ├── render.py        Mannequin prompt, provider calls, render cache
+│   ├── prompt2bot.py    prompt2bot provisioning, signed tool bridge, remote_config
+│   └── store.py         JSON persistence and defaults
+├── app/                 Vanilla ES-module frontend
+│   ├── index.html
+│   ├── css/styles.css
+│   └── js/              api, state, dom, board, wardrobe, chat, p2b-chat, profile, main
+├── dev/mock_llm.py      Keyless mock model for testing the agent loop
+├── dev/mock_image.py    Keyless mock image endpoint for testing the mannequin view
+└── data/                Runtime state (git-ignored): profile, wardrobe, chat, media cache
+```
+
+State is human-readable JSON in `ensemble/data/`, so you can inspect, back it up, or reset it
+by deleting files there.
+
+## Testing without an API key
+
+A small OpenAI-compatible mock exercises the full tool loop:
+
+```bash
+.venv/bin/python ensemble/dev/mock_llm.py
+```
+
+Then in **Settings** choose **Custom**, model `mock-model`, base URL
+`http://127.0.0.1:4180/v1`, any API key. Send a message and watch it search, import a piece,
+set the outfit and reply.
+
+A second stub stands in for the image provider, so the mannequin view can be exercised offline:
+
+```bash
+.venv/bin/python ensemble/dev/mock_image.py
+```
+
+Then in **Settings → Mannequin renders** pick **Custom**, base URL `http://127.0.0.1:4181/v1`,
+model `mock-image`. It returns a drawn placeholder labelled *DEMO RENDER* — useful for testing
+the busy, error and caching paths, not for judging a look. `MOCK_DELAY=4` makes it slow enough
+to watch the spinner.
+
+## Limitations (MVP)
+
+- Single user, local only; no auth. If you expose the app through a tunnel, only the signed
+  prompt2bot tool endpoints are reachable from outside.
+- prompt2bot runs are billed by prompt2bot, not by the chat key in Settings. The local model
+  is only used when prompt2bot is off.
+- Size charts are approximate, not scraped per product.
+- Product images are cached locally on first view; the first search can take 10–45s while
+  four stores respond and retries resolve.
+- The board holds up to eight pieces.
+- Mannequin renders need a paid image key and cost roughly $0.02–0.19 per image depending on
+  provider and quality; the free tiers of both providers are not reliable enough for regular use.
+  Generated images are plausible, not guaranteed: small logos or fine prints can drift.
+- No checkout or stock checks — this is a styling tool, not a storefront.

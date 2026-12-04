@@ -1,0 +1,76 @@
+export const state = {
+  profile: null,
+  wardrobe: { items: [], count: 0 },
+  outfit: { item_ids: [], items: [], total: 0, budget: 0, currency: "USD", palette: null, sizes: [] },
+  chat: { messages: [] },
+  settings: { provider: "openai", model: "", has_key: false },
+  vendors: [],
+  defaults: { profile: {}, models: {} },
+  view: "stylist",
+  mobileTab: "stylist",
+  ready: false,
+};
+
+const listeners = new Set();
+
+export function onChange(fn) {
+  listeners.add(fn);
+  return fn;
+}
+
+export function emit() {
+  for (const fn of listeners) {
+    try {
+      fn(state);
+    } catch (error) {
+      console.error(error);
+    }
+  }
+}
+
+export function patch(partial) {
+  Object.assign(state, partial);
+  emit();
+}
+
+export function hydrate(data) {
+  Object.assign(state, {
+    profile: data.profile,
+    wardrobe: data.wardrobe || { items: [] },
+    outfit: data.outfit || state.outfit,
+    chat: data.chat || { messages: [] },
+    settings: data.settings || state.settings,
+    vendors: data.vendors || [],
+    defaults: data.defaults || state.defaults,
+    ready: true,
+  });
+}
+
+export function applyChatResult(result) {
+  const partial = {};
+  for (const key of ["profile", "wardrobe", "outfit", "chat"]) {
+    if (result[key]) partial[key] = result[key];
+  }
+  patch(partial);
+}
+
+export const CURRENCY_SYMBOLS = {
+  USD: "$",
+  GBP: "£",
+  EUR: "€",
+  CAD: "C$",
+  AUD: "A$",
+  ILS: "₪",
+};
+
+export function currencySymbol(code) {
+  return CURRENCY_SYMBOLS[code] || "$";
+}
+
+export function money(value, code) {
+  const amount = Number(value) || 0;
+  const symbol = currencySymbol(code || state.profile?.currency || "USD");
+  const rounded = Math.round(amount * 100) / 100;
+  const text = Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(2);
+  return `${symbol}${text}`;
+}

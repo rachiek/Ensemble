@@ -1,0 +1,421 @@
+"""Tiny JSON-backed persistence for the Ensemble MVP.
+
+All mutable state lives in ./data as human-readable JSON so the app can be
+inspected, backed up or reset by hand. Writes are synchronous and guarded by a
+process-wide lock; the app is single-user and local, so that is plenty.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import threading
+import time
+from typing import Any
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+DATA_DIR = os.path.join(ROOT, "data")
+MEDIA_DIR = os.path.join(DATA_DIR, "media")
+
+_lock = threading.RLock()
+
+DEFAULT_PROFILE = {
+    "name": "",
+    "unit": "cm",
+    "height_cm": 165,
+    "bust_cm": 86,
+    "waist_cm": 68,
+    "hips_cm": 94,
+    "inseam_cm": 76,
+    "shoulder_cm": 38,
+    "underbust_cm": 74,
+    "fit": "regular",          # fitted | regular | relaxed
+    "budget": 150,
+    "currency": "USD",
+    "style_notes": "",
+    "avoid": "",
+}
+
+DEFAULT_SETTINGS = {
+    "provider": "openai",      # openai | anthropic | openrouter | gemini | custom
+    "model": "",
+    "base_url": "",
+    "api_key": "",
+    # Image generation for the mannequin view. An empty provider means "use the
+    # chat provider when it can make images, otherwise stay off".
+    "image": {
+        "provider": "",
+        "model": "",
+        "base_url": "",
+        "api_key": "",
+    },
+    # prompt2bot runs the stylist agent. Ensemble exposes its tools over a
+    # public HTTPS tunnel and talks to the bot through Alice & Bot.
+    "prompt2bot": {
+        "enabled": False,
+        "api_token": "",
+        "bot_id": "",
+        "public_id": "",
+        "bot_name": "",
+        "base_url": "",           # public HTTPS base, e.g. https://…trycloudflare.com
+        "webhook_secret": "",
+        "configured_at": 0,
+        "last_error": "",
+    },
+}
+
+IMAGE_MODELS = {
+    "openai": "gpt-image-1",
+    "gemini": "gemini-2.5-flash-image",
+    "custom": "",
+}
+
+IMAGE_BASE_URLS = {
+    "openai": "https://api.openai.com/v1",
+    "gemini": "https://generativelanguage.googleapis.com/v1beta",
+}
+
+IMAGE_ENV_KEYS = {
+    "openai": ("ENSEMBLE_IMAGE_API_KEY", "OPENAI_API_KEY"),
+    "gemini": ("ENSEMBLE_IMAGE_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY"),
+    "custom": ("ENSEMBLE_IMAGE_API_KEY",),
+}
+
+RENDER_PROMPT_VERSION = 1
+
+DEFAULT_VENDORS = [
+    {"name": "Edikted", "domain": "edikted.com", "currency": "USD"},
+    {"name": "Motel Rocks", "domain": "motelrocks.com", "currency": "GBP"},
+    {"name": "Brandy Melville", "domain": "brandymelvilleusa.com", "currency": "USD"},
+    {"name": "Allbirds", "domain": "allbirds.com", "currency": "USD"},
+]
+
+
+def _path(name: str) -> str:
+    return os.path.join(DATA_DIR, f"{name}.json")
+
+
+def ensure_dirs() -> None:
+    os.makedirs(MEDIA_DIR, exist_ok=True)
+
+
+def read(name: str, default: Any) -> Any:
+    ensure_dirs()
+    with _lock:
+        try:
+            with open(_path(name), "r", encoding="utf-8") as fh:
+                return json.load(fh)
+        except (OSError, ValueError):
+            return json.loads(json.dumps(default))
+
+
+def write(name: str, value: Any) -> Any:
+    ensure_dirs()
+    with _lock:
+        tmp = _path(name) + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as fh:
+            json.dump(value, fh, indent=2, ensure_ascii=False)
+        os.replace(tmp, _path(name))
+    return value
+
+
+def load_profile() -> dict:
+    profile = dict(DEFAULT_PROFILE)
+    stored = read("profile", {})
+    if isinstance(stored, dict):
+        profile.update({k: v for k, v in stored.items() if k in DEFAULT_PROFILE or k == "updated_at"})
+    return profile
+
+
+def save_profile(patch: dict) -> dict:
+    profile = load_profile()
+    for key, value in (patch or {}).items():
+        if key in DEFAULT_PROFILE:
+            profile[key] = value
+    profile["updated_at"] = int(time.time())
+    write("profile", profile)
+    return profile
+
+
+def load_settings() -> dict:
+    settings = json.loads(json.dumps(DEFAULT_SETTINGS))
+    stored = read("settings", {})
+    if isinstance(stored, dict):
+        image = stored.pop("image", None)
+        prompt2bot = stored.pop("prompt2bot", None)
+        settings.update(stored)
+        if isinstance(image, dict):
+            settings["image"].update({k: v for k, v in image.items() if k in settings["image"]})
+        if isinstance(prompt2bot, dict):
+            settings["prompt2bot"].update({
+                k: v for k, v in prompt2bot.items() if k in settings["prompt2bot"]
+            })
+    return settings
+
+
+def save_settings(patch: dict) -> dict:
+    settings = load_settings()
+    for key in ("provider", "model", "base_url", "api_key"):
+        if key in patch:
+            settings[key] = str(patch.get(key) or "").strip()
+    image_patch = patch.get("image")
+    if isinstance(image_patch, dict):
+        image = settings["image"]
+        for key in ("provider", "model", "base_url"):
+            if key in image_patch:
+                image[key] = str(image_patch.get(key) or "").strip()
+        if image_patch.get("clear_key"):
+            image["api_key"] = ""
+        elif image_patch.get("api_key"):
+            image["api_key"] = str(image_patch["api_key"]).strip()
+    p2b_patch = patch.get("prompt2bot")
+    if isinstance(p2b_patch, dict):
+        p2b = settings["prompt2bot"]
+        if "enabled" in p2b_patch:
+            p2b["enabled"] = bool(p2b_patch.get("enabled"))
+        for key in ("bot_id", "public_id", "bot_name"):
+            if key in p2b_patch:
+                p2b[key] = str(p2b_patch.get(key) or "").strip()
+        if "base_url" in p2b_patch:
+            p2b["base_url"] = str(p2b_patch.get("base_url") or "").strip().rstrip("/")
+        if p2b_patch.get("clear_token"):
+            p2b["api_token"] = ""
+            p2b["webhook_secret"] = ""
+            p2b["public_id"] = ""
+            p2b["configured_at"] = 0
+        elif p2b_patch.get("api_token"):
+            p2b["api_token"] = str(p2b_patch["api_token"]).strip()
+        if p2b_patch.get("webhook_secret"):
+            p2b["webhook_secret"] = str(p2b_patch["webhook_secret"]).strip()
+        if "configured_at" in p2b_patch:
+            p2b["configured_at"] = int(p2b_patch.get("configured_at") or 0)
+        if "last_error" in p2b_patch:
+            p2b["last_error"] = str(p2b_patch.get("last_error") or "")
+    write("settings", settings)
+    try:
+        os.chmod(_path("settings"), 0o600)
+    except OSError:
+        pass
+    return settings
+
+
+def p2b_config() -> dict:
+    """Resolve prompt2bot credentials without ever returning the secrets to the UI."""
+    settings = load_settings()
+    p2b = settings.get("prompt2bot") or {}
+    token = str(p2b.get("api_token") or "").strip()
+    token_source = "settings" if token else ""
+    if not token:
+        token = str(os.environ.get("P2B_API_TOKEN") or os.environ.get("PROMPT2BOT_API_TOKEN") or "").strip()
+        token_source = "environment" if token else ""
+    bot_id = str(p2b.get("bot_id") or "").strip()
+    if not bot_id:
+        bot_id = str(os.environ.get("P2B_BOT_ID") or os.environ.get("PROMPT2BOT_BOT_ID") or "").strip()
+    base_url = str(p2b.get("base_url") or "").strip().rstrip("/")
+    public_id = str(p2b.get("public_id") or "").strip()
+    secret = str(p2b.get("webhook_secret") or "").strip()
+    return {
+        "enabled": bool(p2b.get("enabled")),
+        "token": token,
+        "token_source": token_source,
+        "bot_id": bot_id,
+        "public_id": public_id,
+        "bot_name": str(p2b.get("bot_name") or "").strip(),
+        "base_url": base_url,
+        "webhook_secret": secret,
+        "configured_at": int(p2b.get("configured_at") or 0),
+        "last_error": str(p2b.get("last_error") or ""),
+        "ready": bool(token and bot_id and public_id),
+        "tools_ready": bool(token and bot_id and public_id and base_url and secret),
+        "chat_ready": bool(p2b.get("enabled") and token and bot_id and public_id),
+    }
+
+
+def image_config() -> dict:
+    """Resolve the provider, model, endpoint and key used for mannequin renders."""
+    settings = load_settings()
+    chat_provider = settings.get("provider") or "openai"
+    image = settings.get("image") or {}
+
+    raw = str(image.get("provider") or "").strip().lower()
+    provider = raw
+    if raw == "none":
+        provider = ""
+    elif not raw and chat_provider in IMAGE_MODELS:
+        provider = chat_provider
+    if provider not in IMAGE_MODELS:
+        provider = ""
+
+    model = str(image.get("model") or "").strip() or IMAGE_MODELS.get(provider, "")
+    base_url = str(image.get("base_url") or "").strip() or IMAGE_BASE_URLS.get(provider, "")
+
+    key = str(image.get("api_key") or "").strip()
+    own_key = bool(key)
+    if not key and provider and provider == chat_provider:
+        key = str(settings.get("api_key") or "").strip()
+    key_source = "settings" if key else ""
+    if not key:
+        for name in IMAGE_ENV_KEYS.get(provider, ()) if provider else ():
+            if os.environ.get(name):
+                key = os.environ[name]
+                key_source = "environment"
+                break
+
+    return {
+        "choice": raw,
+        "provider": provider,
+        "model": model,
+        "base_url": base_url.rstrip("/"),
+        "key": key,
+        "key_source": key_source,
+        "own_key": own_key,
+        "has_key": bool(key),
+        "ready": bool(provider and model and base_url and (key or provider == "custom")),
+    }
+
+
+def _env_key_available() -> bool:
+    names = ("ENSEMBLE_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "OPENROUTER_API_KEY",
+             "GEMINI_API_KEY", "GOOGLE_API_KEY")
+    return any(os.environ.get(name) for name in names)
+
+
+def public_settings() -> dict:
+    settings = load_settings()
+    image = image_config()
+    p2b = p2b_config()
+    return {
+        "provider": settings.get("provider", "openai"),
+        "model": settings.get("model", ""),
+        "base_url": settings.get("base_url", ""),
+        "has_key": bool(settings.get("api_key")) or _env_key_available(),
+        "key_source": "settings" if settings.get("api_key") else ("environment" if _env_key_available() else ""),
+        "image": {
+            "choice": image["choice"],
+            "provider": image["provider"],
+            "model": image["model"],
+            "base_url": image["base_url"],
+            "has_key": image["has_key"],
+            "own_key": image["own_key"],
+            "key_source": image["key_source"],
+            "ready": image["ready"],
+            "options": dict(IMAGE_MODELS),
+        },
+        "prompt2bot": {
+            "enabled": p2b["enabled"],
+            "has_token": bool(p2b["token"]),
+            "token_source": p2b["token_source"],
+            "bot_id": p2b["bot_id"],
+            "public_id": p2b["public_id"],
+            "bot_name": p2b["bot_name"],
+            "base_url": p2b["base_url"],
+            "has_webhook_secret": bool(p2b["webhook_secret"]),
+            "ready": p2b["ready"],
+            "tools_ready": p2b["tools_ready"],
+            "chat_ready": p2b["chat_ready"],
+            "configured_at": p2b["configured_at"],
+            "last_error": p2b["last_error"],
+        },
+    }
+
+
+def load_wardrobe() -> dict:
+    data = read("wardrobe", {"items": {}})
+    if not isinstance(data, dict) or not isinstance(data.get("items"), dict):
+        return {"items": {}}
+    return data
+
+
+def save_wardrobe(wardrobe: dict) -> dict:
+    write("wardrobe", wardrobe)
+    return wardrobe
+
+
+def load_outfit() -> dict:
+    data = read("outfit", {"item_ids": [], "title": "", "updated_at": 0})
+    if not isinstance(data, dict):
+        data = {"item_ids": [], "title": "", "updated_at": 0}
+    data.setdefault("item_ids", [])
+    data.setdefault("title", "")
+    return data
+
+
+def save_outfit(outfit: dict) -> dict:
+    outfit["updated_at"] = int(time.time())
+    write("outfit", outfit)
+    return outfit
+
+
+def load_chat() -> dict:
+    data = read("chat", {"messages": []})
+    if not isinstance(data, dict) or not isinstance(data.get("messages"), list):
+        return {"messages": []}
+    return data
+
+
+def save_chat(messages: list) -> dict:
+    data = {"messages": messages[-80:]}
+    write("chat", data)
+    return data
+
+
+def load_vendors() -> list:
+    data = read("vendors", DEFAULT_VENDORS)
+    if not isinstance(data, list) or not data:
+        data = list(DEFAULT_VENDORS)
+    clean = []
+    for vendor in data:
+        if isinstance(vendor, dict) and vendor.get("domain"):
+            clean.append({
+                "name": str(vendor.get("name") or vendor["domain"]).strip(),
+                "domain": str(vendor["domain"]).strip().lower(),
+                "currency": str(vendor.get("currency") or "USD").upper(),
+            })
+    return clean
+
+
+def save_vendors(vendors: list) -> list:
+    write("vendors", vendors)
+    return vendors
+
+
+# ---------- mannequin renders ----------
+
+def outfit_signature(items: list) -> str:
+    """A stable key for "these pieces, in this set" plus the prompt revision."""
+    ids = sorted(str(item.get("id") or "") for item in items)
+    raw = f"v{RENDER_PROMPT_VERSION}|" + "|".join(ids)
+    return hashlib.sha1(raw.encode("utf-8")).hexdigest()
+
+
+def load_renders() -> dict:
+    data = read("renders", {})
+    return data if isinstance(data, dict) else {}
+
+
+def render_for(items: list) -> dict:
+    """Return the cached render for this exact set of pieces, or None."""
+    if not items:
+        return None
+    entry = load_renders().get(outfit_signature(items))
+    if not isinstance(entry, dict) or not entry.get("file"):
+        return None
+    if not os.path.isfile(os.path.join(MEDIA_DIR, os.path.basename(entry["file"]))):
+        return None
+    return entry
+
+
+def save_render(items: list, entry: dict) -> dict:
+    renders = load_renders()
+    renders[outfit_signature(items)] = entry
+    # Keep the cache small: this is a single-user local app.
+    if len(renders) > 24:
+        for key in sorted(renders, key=lambda k: renders[k].get("created_at", 0))[:-24]:
+            old = renders.pop(key, None)
+            if old and old.get("file"):
+                try:
+                    os.remove(os.path.join(MEDIA_DIR, os.path.basename(old["file"])))
+                except OSError:
+                    pass
+    write("renders", renders)
+    return entry
