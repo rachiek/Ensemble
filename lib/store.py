@@ -88,6 +88,7 @@ DEFAULT_VENDORS = [
     {"name": "Motel Rocks", "domain": "motelrocks.com", "currency": "GBP"},
     {"name": "Brandy Melville", "domain": "brandymelvilleusa.com", "currency": "USD"},
     {"name": "Allbirds", "domain": "allbirds.com", "currency": "USD"},
+    {"name": "SHEIN", "domain": "il.shein.com", "currency": "ILS"},
 ]
 
 

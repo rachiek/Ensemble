@@ -188,13 +188,20 @@ The MVP reads **Shopify's public product JSON**, which requires no API key:
 - `/search/suggest.json` for discovery
 - `/products/<handle>.json` for full product data
 
-Connected by default: **Edikted, Motel Rocks, Brandy Melville, Allbirds**. Any other Shopify
-store can be added in **Settings → Connected shops** (paste its domain; Ensemble verifies the
-feed before saving it).
+Connected by default: **Edikted, Motel Rocks, Brandy Melville, Allbirds, SHEIN**. Any other
+Shopify store can be added in **Settings → Connected shops** (paste its domain; Ensemble
+verifies the feed before saving it).
 
-**H&M and SHEIN** are not supported out of the box. Both sit behind commercial bot protection
-and their terms prohibit scraping, so direct reads return 403/429. Supporting them needs a
-paid scraping API (ScraperAPI, Zyte, etc.) behind the same connector interface.
+**SHEIN** uses its own connector. Product pages are challenge-protected, but its search page
+and product-detail API answer a Chrome-impersonating request that carries
+`x-requested-with: XMLHttpRequest`:
+
+- `/pdsearch/<query>/` (or `/pdsearch/<goods_id>/`) for discovery and product cards
+- `/bff-api/product/get_goods_detail_realtime_data` for live sizes and pricing
+
+A pasted SHEIN product link is resolved by extracting its goods id and looking that id up
+through search. Prices stay in the store's own currency (ILS on `il.shein.com`) and are
+converted to your brief's currency for the board. H&M still needs a paid scraping API.
 
 Requests are made with `curl_cffi` impersonating Chrome. Plain Python HTTP gets rate-limited
 by Shopify's TLS fingerprinting; the browser-impersonating client does not.
@@ -220,7 +227,7 @@ ensemble/
 ├── server.py            HTTP server, API routes, static/media serving
 ├── lib/
 │   ├── stylist.py       LLM clients, tools, system prompt, agent loop
-│   ├── vendors.py       Shopify search/fetch, image cache, palette, inference
+│   ├── vendors.py       Shopify + SHEIN search/fetch, image cache, palette, inference
 │   ├── sizing.py        Size charts and measurement matching
 │   ├── state.py         Serialisation, currency conversion
 │   ├── colors.py        Palette extraction and HSL harmony scoring

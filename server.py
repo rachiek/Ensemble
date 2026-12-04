@@ -443,6 +443,13 @@ class Handler(BaseHTTPRequestHandler):
                 if any(v["domain"] == domain for v in vendors_list):
                     self._error("That store is already connected.", 400)
                     return
+                if vendors._is_shein(domain):
+                    currency = {"il.shein.com": "ILS", "us.shein.com": "USD",
+                                "uk.shein.com": "GBP", "eu.shein.com": "EUR"}.get(domain, "USD")
+                    vendors_list.append({"name": name or "SHEIN", "domain": domain, "currency": currency})
+                    store.save_vendors(vendors_list)
+                    self._json({"vendors": store.load_vendors()})
+                    return
                 try:
                     probe = vendors._get(f"https://{domain}/products.json?limit=1", attempts=1, timeout=12)
                     if probe.status_code != 200:

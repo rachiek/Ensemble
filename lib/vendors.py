@@ -1,10 +1,15 @@
-"""Live catalog access for Shopify-backed fashion stores.
+"""Live catalog access for Shopify-backed fashion stores and SHEIN.
 
-H&M and SHEIN sit behind commercial bot protection; their product pages reject
-ordinary requests. The reliable, zero-key MVP path is Shopify's public JSON:
-/search/suggest.json for discovery and /products/<handle>.json for detail.
-That covers Edikted, Motel Rocks, Brandy Melville and many other boutiques, and
-a user can add any Shopify store from Settings.
+Shopify shops expose public product JSON: /search/suggest.json for discovery
+and /products/<handle>.json for detail. That covers Edikted, Motel Rocks,
+Brandy Melville and many other boutiques, and a user can add any Shopify store
+from Settings.
+
+SHEIN's product pages sit behind a browser challenge, but its search page and
+product-detail API answer a Chrome-impersonating request with the
+`x-requested-with: XMLHttpRequest` header. Search returns product cards (title,
+image, price); the detail API returns sizes and live pricing. Adding a product
+by URL is resolved by searching SHEIN for its goods id.
 """
 from __future__ import annotations
 
@@ -12,6 +17,7 @@ import hashlib
 import html
 import io
 import ipaddress
+import json
 import os
 import re
 import socket
@@ -23,7 +29,7 @@ from typing import Iterable, List, Optional
 import requests
 from PIL import Image
 
-from . import colors, store
+from . import colors, money, store
 
 try:  # Chrome-impersonating TLS: Shopify rate-limits plain Python HTTP clients.
     from curl_cffi import requests as http_client
@@ -59,6 +65,321 @@ def _get(url: str, attempts: int = 3, **kwargs):
         delay = float(retry_after) if retry_after.replace(".", "", 1).isdigit() else 0.9 + attempt * 1.3
         time.sleep(min(delay, 4.0))
     return response
+
+SHEIN_CURRENCY_SYMBOLS = (
+    ("C$", "CAD"), ("A$", "AUD"), ("₪", "ILS"), ("£", "GBP"), ("€", "EUR"), ("$", "USD"),
+)
+
+
+def _is_shein(domain: str) -> bool:
+    domain = (domain or "").lower().replace("www.", "")
+    return domain == "shein.com" or domain.endswith(".shein.com")
+
+
+def _shein_headers(domain: str) -> dict:
+    """The search page returns the real HTML only for an XHR-flavoured request."""
+    return {
+        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        "x-requested-with": "XMLHttpRequest",
+        "Referer": f"https://{domain}/",
+    }
+
+
+def _shein_api_headers(domain: str) -> dict:
+    return {
+        "Accept": "application/json, text/plain, */*",
+        "x-requested-with": "XMLHttpRequest",
+        "Referer": f"https://{domain}/",
+    }
+
+
+_shein_warm_lock = threading.Lock()
+_shein_warmed: dict = {}
+
+
+def _shein_warm(domain: str, force: bool = False) -> None:
+    """Visit the homepage so SHEIN issues the cookies its APIs expect.
+
+    The search gate can reject a session after a few requests, so callers retry
+    with ``force=True`` once before giving up.
+    """
+    now = time.time()
+    with _shein_warm_lock:
+        if not force and now - float(_shein_warmed.get(domain) or 0) < 1800:
+            return
+        try:
+            response = _session.get(
+                f"https://{domain}/",
+                timeout=20,
+                headers={"Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"},
+            )
+            if response.status_code == 200:
+                _shein_warmed[domain] = time.time()
+        except Exception:
+            pass
+
+
+def _shein_search_products(domain: str, query: str) -> List[dict]:
+    """Search SHEIN, retrying once with a fresh cookie handshake if gated."""
+    url = f"https://{domain}/pdsearch/{urllib.parse.quote(query, safe='')}/"
+    for attempt in range(2):
+        _shein_warm(domain, force=bool(attempt))
+        try:
+            response = _get(url, attempts=1, timeout=20, headers=_shein_headers(domain))
+        except Exception:
+            continue
+        if response.status_code == 200:
+            products = _shein_products(response.text)
+            if products:
+                return products
+    return []
+
+
+def _shein_products(page: str) -> List[dict]:
+    """Pull the product-card array out of SHEIN's server-rendered search HTML."""
+    page = page or ""
+    idx = page.find('"goods_name"')
+    if idx < 0:
+        return []
+    start = page.rfind("[", 0, idx)
+    for candidate in range(start, max(-1, start - 20000), -1):
+        if page[candidate] != "[":
+            continue
+        try:
+            data, _ = json.JSONDecoder().raw_decode(page[candidate:candidate + 900000])
+        except ValueError:
+            continue
+        if isinstance(data, list) and data and isinstance(data[0], dict) and "goods_name" in data[0]:
+            return data
+    return []
+
+
+def _shein_goods_id(ref: str) -> str:
+    ref = (ref or "").strip()
+    patterns = (
+        r"-p-(\d+)\.html", r"-g-(\d+)\.html", r"[?&]goods_id=(\d+)",
+        r"-p-(\d+)", r"-g-(\d+)",
+    )
+    for pattern in patterns:
+        match = re.search(pattern, ref, re.I)
+        if match:
+            return match.group(1)
+    if re.fullmatch(r"\d{4,}", ref):
+        return ref
+    return ""
+
+
+def _shein_image(remote: str) -> str:
+    remote = str(remote or "").strip()
+    if remote.startswith("//"):
+        return "https:" + remote
+    return remote
+
+
+def _shein_amount(price: dict) -> float:
+    try:
+        return round(float((price or {}).get("amount") or 0), 2)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def _shein_currency(price: dict, fallback: str = "") -> str:
+    symbol = str((price or {}).get("amountWithSymbol") or "")
+    for prefix, code in SHEIN_CURRENCY_SYMBOLS:
+        if symbol.startswith(prefix):
+            return code
+    return (fallback or "").upper()
+
+
+def _shein_product_url(product: dict, domain: str, goods_id: str) -> str:
+    url = str(product.get("detail_url") or "").strip()
+    if url.startswith("/"):
+        return f"https://{domain}{url}"
+    if url:
+        return url
+    return f"https://{domain}/-p-{goods_id}.html"
+
+
+def _shein_result(product: dict, entry: dict, domain: str) -> Optional[dict]:
+    goods_id = str(product.get("goods_id") or "").strip()
+    if not goods_id:
+        return None
+    title = _clean_text(str(product.get("goods_name") or ""))
+    sale = product.get("salePrice") or {}
+    currency = _shein_currency(sale, entry.get("currency") or "USD")
+    remote = _shein_image(product.get("goods_img") or "")
+    if not remote:
+        detail_images = product.get("detail_image") or []
+        if isinstance(detail_images, list) and detail_images:
+            remote = _shein_image(detail_images[0])
+    cate = str(product.get("cate_name") or "")
+    return {
+        "id": f"{domain}:{goods_id}",
+        "handle": goods_id,
+        "domain": domain,
+        "vendor": entry.get("name") or "SHEIN",
+        "title": title,
+        "price": _shein_amount(sale),
+        "currency": currency,
+        "url": _shein_product_url(product, domain, goods_id),
+        "image": image_url(remote) if remote else "",
+        "remote_image": remote,
+        "category": _infer_category(title, cate),
+        "tags": [tag for tag in (cate, str(product.get("goods_sn") or "")) if tag],
+    }
+
+
+def _shein_search(entry: dict, query: str, limit: int) -> List[dict]:
+    domain = entry["domain"]
+    results: List[dict] = []
+    seen = set()
+    for product in _shein_search_products(domain, query):
+        item = _shein_result(product, entry, domain)
+        if not item or item["id"] in seen:
+            continue
+        seen.add(item["id"])
+        results.append(item)
+        if len(results) >= limit:
+            break
+    return results
+
+
+def _shein_card(domain: str, goods_id: str) -> dict:
+    """Look up one product card by goods id (searching SHEIN for the id)."""
+    for product in _shein_search_products(domain, str(goods_id)):
+        if str(product.get("goods_id")) == str(goods_id):
+            return product
+    return {}
+
+
+def _shein_detail(domain: str, goods_id: str) -> dict:
+    url = (f"https://{domain}/bff-api/product/get_goods_detail_realtime_data"
+           f"?_ver=1.1.8&_lang=en&goods_id={urllib.parse.quote(str(goods_id))}")
+    for attempt in range(2):
+        _shein_warm(domain, force=bool(attempt))
+        try:
+            response = _get(url, attempts=1, timeout=20, headers=_shein_api_headers(domain))
+            if response.status_code != 200:
+                continue
+            payload = response.json()
+        except Exception:
+            continue
+        info = payload.get("info") or {}
+        if info:
+            return info
+    return {}
+
+
+def _shein_sizes(info: dict) -> List[str]:
+    sizes: List[str] = []
+
+    def add(value) -> None:
+        label = str(value or "").strip()
+        if label and label not in sizes:
+            sizes.append(label)
+
+    multi = (info.get("saleAttr") or {}).get("multiLevelSaleAttribute") or {}
+    for attribute in multi.get("skc_sale_attr") or []:
+        if str(attribute.get("attr_name") or "").strip().lower() != "size":
+            continue
+        for value in attribute.get("attr_value_list") or []:
+            add(value.get("attr_value_name"))
+    if not sizes:
+        for sku in multi.get("sku_list") or []:
+            for attribute in sku.get("sku_sale_attr") or []:
+                if str(attribute.get("attr_name") or "").strip().lower() == "size":
+                    add(attribute.get("attr_value_name"))
+    return sizes
+
+
+def _shein_price(info: dict) -> tuple:
+    price_info = info.get("priceInfo") or {}
+    sale = price_info.get("salePrice") or {}
+    amount = _shein_amount(sale)
+    if not amount:
+        multi = (info.get("saleAttr") or {}).get("multiLevelSaleAttribute") or {}
+        for sku in multi.get("sku_list") or []:
+            sku_sale = (sku.get("priceInfo") or {}).get("salePrice") or {}
+            amount = _shein_amount(sku_sale)
+            if amount:
+                sale = sku_sale
+                break
+    return amount, _shein_currency(sale)
+
+
+def _shein_title_from_ref(ref: str) -> str:
+    match = re.search(r"/([^/]+?)-p-\d+\.html", ref or "", re.I)
+    if match:
+        return _clean_text(match.group(1).replace("-", " "))
+    return ""
+
+
+def _fetch_shein(domain: str, goods_id: str, ref: str = "") -> dict:
+    item_id = f"{domain}:{goods_id}"
+    card = _shein_card(domain, goods_id)
+    info = _shein_detail(domain, goods_id)
+    if not card and not info:
+        raise ValueError("SHEIN did not return this product. Check the link or try again.")
+
+    title = (_clean_text(str(card.get("goods_name") or ""))
+             or _shein_title_from_ref(ref)
+             or f"SHEIN item {goods_id}")
+    cate = str(card.get("cate_name") or "")
+    card_sale = card.get("salePrice") or {}
+    price, currency = _shein_price(info)
+    if not price:
+        price = _shein_amount(card_sale)
+    currency = currency or _shein_currency(card_sale)
+
+    vendor_entry = _vendor_for_domain(domain)
+    currency = currency or vendor_entry.get("currency") or "USD"
+
+    remote = _shein_image(card.get("goods_img") or "")
+    if not remote:
+        detail_images = card.get("detail_image") or []
+        if isinstance(detail_images, list) and detail_images:
+            remote = _shein_image(detail_images[0])
+    local = ensure_cached_image(remote) if remote else None
+
+    materials = _infer_materials(title, cate)
+    category = _infer_category(title, cate)
+    image_palette = extract_palette_for(remote) if remote else []
+    title_colours = _colour_from_text(title)
+    palette: List[dict] = []
+    seen_hex = set()
+    for swatch in image_palette + title_colours:
+        hex_value = str(swatch.get("hex") or "").lower()
+        if not hex_value or hex_value in seen_hex:
+            continue
+        seen_hex.add(hex_value)
+        palette.append(swatch)
+        if len(palette) >= 3:
+            break
+
+    item = {
+        "id": item_id,
+        "handle": goods_id,
+        "domain": domain,
+        "vendor": vendor_entry["name"],
+        "title": title,
+        "price": round(price, 2),
+        "currency": currency,
+        "url": _shein_product_url(card, domain, goods_id) if card else (ref or f"https://{domain}/-p-{goods_id}.html"),
+        "image": f"/media/{local}" if local else image_url(remote),
+        "remote_image": remote,
+        "category": category,
+        "product_type": cate,
+        "material": materials,
+        "sizes": _shein_sizes(info),
+        "colour_names": [swatch.get("name") for swatch in title_colours][:3],
+        "colors": palette[:3],
+        "tags": [tag for tag in (cate, str(card.get("goods_sn") or "")) if tag][:16],
+        "description": cate[:700],
+        "added_at": int(time.time()),
+    }
+    item.update(_material_flags(materials))
+    return item
+
 
 CATEGORY_RULES = [
     ("dress", ("dress", "gown", "frock")),
@@ -283,11 +604,19 @@ def _vendor_for_domain(domain: str) -> dict:
     return {"name": _domain_vendor(domain), "domain": domain}
 
 
+def _price_in(price: float, currency: str, target: str) -> float:
+    try:
+        return money.convert(float(price or 0), currency or "USD", target or "USD")
+    except Exception:
+        return float(price or 0)
+
+
 def search(query: str, vendor: str = "", max_price: float = 0, limit: int = 10) -> List[dict]:
     query = (query or "").strip()
     if not query:
         return []
-    cache_key = f"{query.lower()}|{vendor}|{max_price}|{limit}"
+    target_currency = str(store.load_profile().get("currency") or "USD").upper()
+    cache_key = f"{query.lower()}|{vendor}|{max_price}|{limit}|{target_currency}"
     now = time.time()
     with _search_lock:
         hit = _search_cache.get(cache_key)
@@ -300,8 +629,25 @@ def search(query: str, vendor: str = "", max_price: float = 0, limit: int = 10) 
 
     results: List[dict] = []
     seen_ids = set()
+
+    def keep(item: dict) -> bool:
+        """Deduplicate and apply the agent's per-item ceiling in the brief's currency."""
+        if item["id"] in seen_ids:
+            return False
+        if max_price and _price_in(item["price"], item.get("currency") or "USD", target_currency) > float(max_price):
+            return False
+        seen_ids.add(item["id"])
+        results.append(item)
+        return True
+
     for entry in vendors:
         domain = entry["domain"]
+        per_vendor = max(3, min(limit, 10))
+        if _is_shein(domain):
+            for item in _shein_search(entry, query, per_vendor):
+                keep(item)
+            continue
+
         try:
             response = _get(
                 f"https://{domain}/search/suggest.json",
@@ -309,7 +655,7 @@ def search(query: str, vendor: str = "", max_price: float = 0, limit: int = 10) 
                 params={
                     "q": query,
                     "resources[type]": "product",
-                    "resources[limit]": max(3, min(limit, 10)),
+                    "resources[limit]": per_vendor,
                 },
                 timeout=12,
             )
@@ -324,22 +670,16 @@ def search(query: str, vendor: str = "", max_price: float = 0, limit: int = 10) 
             handle = str(product.get("handle") or "").strip()
             if not handle:
                 continue
-            item_id = f"{domain}:{handle}"
-            if item_id in seen_ids:
-                continue
-            seen_ids.add(item_id)
             try:
                 price = float(product.get("price") or 0)
             except (TypeError, ValueError):
                 price = 0.0
-            if max_price and price > float(max_price):
-                continue
             title = _clean_text(str(product.get("title") or ""))
             tags = _tag_list(product.get("tags"))
             category = _infer_category(title, product.get("type") or "", " ".join(tags))
             remote = ((product.get("featured_image") or {}).get("url")
                       or product.get("image") or "")
-            results.append({
+            keep({
                 "id": f"{domain}:{handle}",
                 "handle": handle,                "domain": domain,
                 "vendor": entry["name"],
@@ -353,7 +693,7 @@ def search(query: str, vendor: str = "", max_price: float = 0, limit: int = 10) 
                 "tags": [str(t) for t in tags][:12],
             })
 
-    results.sort(key=lambda item: item["price"] or 10 ** 9)
+    results.sort(key=lambda item: _price_in(item["price"], item.get("currency") or "USD", target_currency) or 10 ** 9)
     results = results[:limit]
     with _search_lock:
         _search_cache[cache_key] = (now, results)
@@ -373,6 +713,11 @@ def parse_ref(ref: str, vendor: str = "") -> dict:
         # Normalise www so links match the connected shops and their size charts.
         domain = (parsed.hostname or "").lower().replace("www.", "", 1)
         path = parsed.path
+        if _is_shein(domain):
+            goods_id = _shein_goods_id(ref)
+            if not goods_id:
+                raise ValueError("That link is not a SHEIN product page.")
+            return {"domain": domain, "handle": goods_id, "url": ref}
         if "/products/" in path:
             handle = path.split("/products/", 1)[1].split("/")[0]
         else:
@@ -398,6 +743,11 @@ def parse_ref(ref: str, vendor: str = "") -> dict:
         domain = matched["domain"]
 
     handle = urllib.parse.unquote(handle)
+    if _is_shein(domain):
+        goods_id = _shein_goods_id(handle)
+        if not goods_id:
+            raise ValueError("That link is not a SHEIN product page.")
+        return {"domain": domain, "handle": goods_id}
     if not handle:
         raise ValueError("Could not read a product handle from that link.")
     return {"domain": domain, "handle": handle}
@@ -411,14 +761,20 @@ def fetch_product(ref: str, vendor: str = "", force: bool = False) -> dict:
     if not force and item_id in wardrobe["items"]:
         return wardrobe["items"][item_id]
 
+    if _is_shein(domain):
+        item = _fetch_shein(domain, handle, ref)
+        wardrobe["items"][item_id] = item
+        store.save_wardrobe(wardrobe)
+        return item
+
     response = _get(f"https://{domain}/products/{handle}.json", timeout=18)
     if response.status_code != 200:
         print(f"[catalog] {domain}/{handle} -> {response.status_code}", flush=True)
         if response.status_code == 404:
             raise ValueError("That product page no longer exists — it may have sold out or moved.")
         raise ValueError(
-            "This store did not share its product data. H&M and SHEIN block direct reads; "
-            "add a Shopify store or a scraping-API key for those vendors."
+            "This store did not share its product data. Add a Shopify store, or paste a "
+            "SHEIN product link to use the SHEIN connector."
         )
     product = (response.json() or {}).get("product") or {}
     if not product:

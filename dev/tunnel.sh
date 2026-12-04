@@ -29,7 +29,7 @@ nohup "$BIN" tunnel --url "http://127.0.0.1:$PORT" --no-autoupdate > "$LOG" 2>&1
 
 URL=""
 for _ in $(seq 1 30); do
-  URL="$(grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' "$LOG" | head -1 || true)"
+  URL="$(grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' "$LOG" | grep -v '://api\.' | head -1 || true)"
   [ -n "$URL" ] && break
   sleep 1
 done

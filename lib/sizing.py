@@ -37,6 +37,7 @@ CHARTS = {
     "motelrocks.com": {"chart": UK_CHART, "ease": 0.8, "runs": "small", "system": "UK"},
     "brandymelvilleusa.com": {"chart": US_CHART, "ease": 0.0, "runs": "true"},
     "allbirds.com": {"chart": US_CHART, "ease": 0.0, "runs": "true"},
+    "il.shein.com": {"chart": US_CHART, "ease": 0.3, "runs": "small"},
 }
 
 _GENERIC = {"chart": US_CHART, "ease": 0.4, "runs": "true"}

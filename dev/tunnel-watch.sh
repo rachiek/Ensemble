@@ -29,7 +29,9 @@ saved_url() {
 }
 
 live_url() {
-  grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' "$LOG" 2>/dev/null | head -1
+  # Skip the API host: an error line can contain https://api.trycloudflare.com
+  # before the real tunnel URL, which would otherwise be republished as the base.
+  grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' "$LOG" 2>/dev/null | grep -v '://api\.' | head -1
 }
 
 tunnel_answers() {
