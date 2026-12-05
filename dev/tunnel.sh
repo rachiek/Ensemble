@@ -11,6 +11,27 @@ PORT="${PORT:-4175}"
 LOG="${TUNNEL_LOG:-/tmp/ensemble-tunnel.log}"
 BIN="$ROOT/dev/bin/cloudflared"
 
+# Only one tunnel restart at a time: start.sh and the watchdog can collide.
+# If another run is already working, wait for it and reuse its result.
+TUNNEL_LOCK="/tmp/ensemble-tunnel.lock"
+if ! mkdir "$TUNNEL_LOCK" 2>/dev/null; then
+  other="$(cat "$TUNNEL_LOCK/pid" 2>/dev/null || true)"
+  if [ -n "$other" ] && kill -0 "$other" 2>/dev/null; then
+    echo "Another tunnel restart is already running (pid $other); waiting…" >&2
+    for _ in $(seq 1 90); do
+      kill -0 "$other" 2>/dev/null || break
+      sleep 1
+    done
+    echo "That restart finished; leaving its tunnel in place." >&2
+    exit 0
+  fi
+  rm -rf "$TUNNEL_LOCK"
+  mkdir "$TUNNEL_LOCK" 2>/dev/null || { echo "Could not take the tunnel lock." >&2; exit 1; }
+fi
+printf '%s\n' "$$" > "$TUNNEL_LOCK/pid"
+trap 'rm -rf "$TUNNEL_LOCK"' EXIT
+trap 'exit 1' INT TERM
+
 if [ ! -x "$BIN" ]; then
   echo "cloudflared is missing at $BIN" >&2
   echo "Download it: curl -fsSL https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-darwin-arm64.tgz | tar xz -C \"$ROOT/dev/bin\"" >&2
@@ -27,9 +48,18 @@ sleep 1
 : > "$LOG"
 nohup "$BIN" tunnel --url "http://127.0.0.1:$PORT" --no-autoupdate > "$LOG" 2>&1 &
 
+# cloudflared can emit NUL/control bytes, which makes plain grep report
+# "Binary file ... matches" instead of the URL. Strip them and force text mode.
+url_from_log() {
+  tr -d '\000' < "$LOG" 2>/dev/null \
+    | grep -aoE 'https://[a-z0-9-]+\.trycloudflare\.com' \
+    | grep -av '://api\.' \
+    | head -1 || true
+}
+
 URL=""
-for _ in $(seq 1 30); do
-  URL="$(grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' "$LOG" | grep -v '://api\.' | head -1 || true)"
+for _ in $(seq 1 45); do
+  URL="$(url_from_log)"
   [ -n "$URL" ] && break
   sleep 1
 done

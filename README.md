@@ -130,9 +130,16 @@ transport itself is fine. Three scripts make this a non-event:
 | `dev/tunnel.sh` | Fresh tunnel, then republish tools and rotate the secret |
 | `dev/tunnel-watch.sh` | Every 60s: restart the server if it died, restart the tunnel and republish if it expired |
 
-Run `./dev/start.sh` after a reboot or whenever the chat goes quiet. The watchdog logs to
-`/tmp/ensemble-watch.log`; if you see repeated restarts there, the network is probably
-blocking `trycloudflare.com` and a named tunnel or a different provider is the better fix.
+Run `./dev/start.sh` after a reboot or whenever the chat goes quiet. It starts the watchdog
+inside a detached `screen` session (`screen -ls` / `screen -r ensemble-watch`), so the server
+and tunnel keep running after the terminal or agent session that launched them closes. The
+watchdog logs to `/tmp/ensemble-watch.log`; if you see repeated restarts there, the network is
+probably blocking `trycloudflare.com` and a named tunnel or a different provider is the better
+fix.
+
+The tunnel URL is read from cloudflared's log with NUL bytes stripped (`tr -d '\000'`), because
+a binary-looking log otherwise makes `grep` print `Binary file … matches` and the republish
+step would receive that string instead of a URL.
 
 ## The mannequin render
 

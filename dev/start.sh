@@ -30,8 +30,18 @@ echo "Server: http://127.0.0.1:$PORT"
 
 if ! pgrep -f "tunnel-watch.sh" > /dev/null; then
   echo "Starting the watchdog…"
-  nohup "$ROOT/dev/tunnel-watch.sh" </dev/null > /dev/null 2>&1 &
-  sleep 1
+  # A plain nohup child still dies when the terminal (or agent session) that
+  # spawned it goes away. A detached `screen` session gets its own session id,
+  # so the watchdog, server and tunnel survive after this shell exits.
+  if command -v screen > /dev/null 2>&1; then
+    screen -wipe > /dev/null 2>&1 || true
+    screen -dmS ensemble-watch /bin/bash "$ROOT/dev/tunnel-watch.sh"
+    sleep 1
+  fi
+  if ! pgrep -f "tunnel-watch.sh" > /dev/null; then
+    nohup "$ROOT/dev/tunnel-watch.sh" </dev/null > /dev/null 2>&1 &
+    sleep 1
+  fi
 fi
 
 curl -fsS -m 5 "http://127.0.0.1:$PORT/api/p2b/status" | python3 -c '

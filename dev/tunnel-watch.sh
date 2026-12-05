@@ -21,6 +21,22 @@ INTERVAL="${INTERVAL:-60}"
 
 log() { printf '%s %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$*" >> "$WATCH_LOG"; }
 
+# Only one watchdog at a time: launchd, start.sh and a manual run can all try.
+# macOS has no flock(1), so use an atomic mkdir lock with a stale-PID check.
+LOCK_DIR="/tmp/ensemble-watch.lock"
+if ! mkdir "$LOCK_DIR" 2>/dev/null; then
+  other="$(cat "$LOCK_DIR/pid" 2>/dev/null || true)"
+  if [ -n "$other" ] && kill -0 "$other" 2>/dev/null; then
+    echo "watchdog already running (pid $other)" >&2
+    exit 0
+  fi
+  rm -rf "$LOCK_DIR"
+  mkdir "$LOCK_DIR" 2>/dev/null || { echo "could not take watchdog lock" >&2; exit 1; }
+fi
+printf '%s\n' "$$" > "$LOCK_DIR/pid"
+trap 'rm -rf "$LOCK_DIR"' EXIT
+trap 'exit 0' INT TERM
+
 server_up() { curl -fsS -m 3 "http://127.0.0.1:$PORT/api/health" > /dev/null 2>&1; }
 
 saved_url() {
@@ -31,7 +47,11 @@ saved_url() {
 live_url() {
   # Skip the API host: an error line can contain https://api.trycloudflare.com
   # before the real tunnel URL, which would otherwise be republished as the base.
-  grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' "$LOG" 2>/dev/null | grep -v '://api\.' | head -1
+  # Strip NUL/control bytes first: plain grep then says "Binary file ... matches".
+  tr -d '\000' < "$LOG" 2>/dev/null \
+    | grep -aoE 'https://[a-z0-9-]+\.trycloudflare\.com' \
+    | grep -av '://api\.' \
+    | head -1 || true
 }
 
 tunnel_answers() {
