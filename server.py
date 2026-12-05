@@ -21,7 +21,7 @@ ROOT = os.path.dirname(os.path.abspath(__file__))
 APP_DIR = os.path.join(ROOT, "app")
 sys.path.insert(0, ROOT)
 
-from lib import money, prompt2bot, render, state, store, stylist, vendors  # noqa: E402
+from lib import cart, money, prompt2bot, render, state, store, stylist, vendors  # noqa: E402
 
 PORT = int(os.environ.get("PORT", "4175"))
 MAX_BODY = 1_500_000
@@ -157,6 +157,21 @@ class Handler(BaseHTTPRequestHandler):
 
             if path == "/api/bootstrap":
                 self._json(_bootstrap())
+                return
+
+            if path == "/api/cart":
+                item_id = (query.get("item_id") or [""])[0]
+                size = (query.get("size") or [""])[0]
+                wardrobe = store.load_wardrobe()
+                item = wardrobe["items"].get(item_id)
+                if not item:
+                    self._error("Item not found.", 404)
+                    return
+                target = cart.resolve(item, size) or str(item.get("url") or "")
+                if not target.startswith(("http://", "https://")):
+                    self._error("No shop link for that item.", 404)
+                    return
+                self._send(302, {"Location": target}, b"")
                 return
 
             if path == "/api/image":

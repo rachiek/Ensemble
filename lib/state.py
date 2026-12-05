@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import List
 
-from . import colors, money, sizing, store
+from . import cart, colors, money, sizing, store
 
 
 def _money(value: float) -> float:
@@ -20,6 +20,14 @@ def present_item(item: dict, profile: dict) -> dict:
     serialised["original_currency"] = source
     serialised["price"] = money.convert(original_price, source, target)
     serialised["currency"] = target
+
+    domain = str(item.get("domain") or "").lower()
+    serialised["can_cart"] = bool(domain) and not domain.endswith("shein.com")
+    recommendation = serialised.get("size_recommendation") or {}
+    serialised["cart_url"] = (
+        cart.link_for_item(serialised, recommendation.get("size", ""))
+        if serialised["can_cart"] else ""
+    )
     return serialised
 
 
@@ -91,6 +99,7 @@ def compact_wardrobe(profile: dict, limit: int = 40) -> List[dict]:
             "price": money.convert(float(item.get("price") or 0), item.get("currency") or "USD", target),
             "currency": target,
             "category": item.get("category", "other"),
+            "url": item.get("url", ""),
             "material": item.get("material", []),
             "colours": [c.get("name") for c in item.get("colors", [])][:2],
             "sizes": item.get("sizes", []),

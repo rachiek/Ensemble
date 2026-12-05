@@ -206,6 +206,18 @@ converted to your brief's currency for the board. H&M still needs a paid scrapin
 Requests are made with `curl_cffi` impersonating Chrome. Plain Python HTTP gets rate-limited
 by Shopify's TLS fingerprinting; the browser-impersonating client does not.
 
+## Buying the pieces
+
+Every product image, board card and chat recommendation links to the shop's product page.
+For Shopify stores, **Add to cart** uses the shop's public cart permalink
+(`/cart/<variant_id>:1`) with the size Ensemble recommended, so one click lands in the
+store's cart at the right size. If a product has no variants (sold out, removed, or a
+non-Shopify shop) the link falls back to the product page.
+
+SHEIN has no public cart permalink, so SHEIN pieces open their product page; the rest of
+that checkout stays on SHEIN. The stylist is asked to include a `[Shop <vendor>](url)`
+link for each piece it recommends, and the chat renders those links as clickable.
+
 ## How sizing works
 
 `lib/sizing.py` holds approximate US and UK charts. For each item Ensemble compares your
@@ -228,6 +240,7 @@ ensemble/
 ├── lib/
 │   ├── stylist.py       LLM clients, tools, system prompt, agent loop
 │   ├── vendors.py       Shopify + SHEIN search/fetch, image cache, palette, inference
+│   ├── cart.py          Shopify cart permalinks from stored variants
 │   ├── sizing.py        Size charts and measurement matching
 │   ├── state.py         Serialisation, currency conversion
 │   ├── colors.py        Palette extraction and HSL harmony scoring
@@ -238,7 +251,7 @@ ensemble/
 ├── app/                 Vanilla ES-module frontend
 │   ├── index.html
 │   ├── css/styles.css
-│   └── js/              api, state, dom, board, wardrobe, chat, p2b-chat, profile, main
+│   └── js/              api, state, dom, buy, board, wardrobe, chat, p2b-chat, profile, main
 ├── dev/mock_llm.py      Keyless mock model for testing the agent loop
 ├── dev/mock_image.py    Keyless mock image endpoint for testing the mannequin view
 └── data/                Runtime state (git-ignored): profile, wardrobe, chat, media cache

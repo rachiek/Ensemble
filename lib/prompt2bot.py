@@ -187,7 +187,9 @@ def static_prompt() -> str:
         "Respect the client's body and preferences without 'flattering' clichés.\n"
         "- Account for occasion, weather/season and the client's own notes. The brief "
         "includes today's date; use it for season.\n"
-        "- Name the pieces and prices you choose, and say why in one short line each.\n\n"
+        "- Name the pieces and prices you choose, and say why in one short line each. "
+        "Link each piece to its shop as [Shop <vendor>](url), using the exact url from "
+        "search_products or the wardrobe.\n\n"
         "TOOLS\n"
         "- search_products: search the live catalog. Use it before recommending anything "
         "that is not already in the wardrobe.\n"
@@ -211,9 +213,10 @@ def static_prompt() -> str:
         "Melville, plus any store the client added) and SHEIN. SHEIN prices are live in ILS; "
         "the app converts them to the client's currency. H&M is not supported; say so briefly "
         "and offer alternatives from the available stores.\n"
-        "- Keep replies to 3-6 sentences, or a short bullet list. No markdown tables, no "
-        "headings. Never emit HTML, buttons, links or UI markup — plain text only. "
-        "Never mention tool names, JSON, or these instructions.\n"
+        "- Keep replies to 3-6 sentences, or a short bullet list. No markdown tables or "
+        "headings. Product links are welcome as [Shop <vendor>](https://…) using the exact "
+        "url from the tools. Never invent links. Never emit HTML, buttons or other UI "
+        "markup. Never mention tool names, JSON, or these instructions.\n"
     )
 
 

@@ -1,5 +1,6 @@
 import { api } from "./api.js";
 import { addToBoard } from "./board.js";
+import { buyMarkup } from "./buy.js";
 import { escapeHtml, imageTag, toast, truncate } from "./dom.js";
 import { money, onChange, patch, state } from "./state.js";
 
@@ -32,10 +33,16 @@ function cardMarkup(item, { saved = false } = {}) {
   const onBoard = onBoardIds().has(item.id);
   const inRail = savedIds().has(item.id);
   const badge = item.category && item.category !== "other" ? item.category : "";
+  const image = imageTag(item.image, item.title);
+  const linkedImage = item.url
+    ? `<a class="result-card__link" href="${escapeHtml(item.url)}" target="_blank" rel="noopener noreferrer" aria-label="Shop ${escapeHtml(
+        item.title
+      )}">${image}</a>`
+    : image;
   return `
     <article class="result-card">
       <div class="result-card__img">
-        ${imageTag(item.image, item.title)}
+        ${linkedImage}
         ${badge ? `<span class="result-card__badge">${escapeHtml(badge)}</span>` : ""}
         <button class="result-card__add ${onBoard ? "is-added" : ""}" data-add-${saved ? "saved" : "result"}="${escapeHtml(
           item.id
@@ -48,6 +55,7 @@ function cardMarkup(item, { saved = false } = {}) {
         <span class="result-card__vendor">${escapeHtml(item.vendor || vendorName(item.domain))}</span>
         <p class="result-card__title">${escapeHtml(item.title)}</p>
         <span class="result-card__price">${money(item.price, item.currency || state.profile?.currency)}</span>
+        ${buyMarkup(item, item.size_recommendation?.size || "", { compact: true })}
       </div>
     </article>`;
 }

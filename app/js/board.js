@@ -1,4 +1,5 @@
 import { api } from "./api.js";
+import { buyMarkup, cartHref } from "./buy.js";
 import { escapeHtml, imageTag, toast } from "./dom.js";
 import { money, onChange, patch, state } from "./state.js";
 
@@ -53,6 +54,12 @@ function cardMarkup(item, index) {
         rec.size
       )}</span>`
     : `<span class="size-pill" title="This piece has no size data">Check size</span>`;
+  const image = imageTag(item.image, item.title);
+  const linkedImage = item.url
+    ? `<a class="look-card__link" href="${escapeHtml(item.url)}" target="_blank" rel="noopener noreferrer" aria-label="Shop ${escapeHtml(
+        item.title
+      )}">${image}</a>`
+    : image;
   return `
     <article class="look-card" style="--i:${index}" data-card="${escapeHtml(item.id)}">
       <span class="look-card__tape" aria-hidden="true"></span>
@@ -60,7 +67,7 @@ function cardMarkup(item, index) {
       <button class="look-card__remove" data-remove="${escapeHtml(item.id)}" title="Take off the board" aria-label="Remove ${escapeHtml(
         item.title
       )}">×</button>
-      <div class="look-card__img">${imageTag(item.image, item.title)}</div>
+      <div class="look-card__img">${linkedImage}</div>
       <div class="look-card__info">
         <span class="look-card__vendor">${escapeHtml(item.vendor || "")}${item.category ? ` · ${escapeHtml(item.category)}` : ""}</span>
         <h3 class="look-card__title">${escapeHtml(item.title)}</h3>
@@ -68,6 +75,7 @@ function cardMarkup(item, index) {
           <span class="look-card__price">${money(item.price, outfitCurrency())}</span>
           ${sizePill}
         </div>
+        ${buyMarkup(item, rec?.size || "")}
       </div>
     </article>`;
 }
@@ -134,16 +142,28 @@ function composeMarkup(items) {
       const rec = item.size_recommendation;
       const price = money(item.price, outfitCurrency());
       const label = `${item.vendor || ""} · ${item.title} · ${price} · ${rec ? `Size ${rec.size}` : "check size"}`;
+      const cart = cartHref(item, rec?.size || "");
+      const image = `<img src="${escapeHtml(item.image || "")}" alt="${escapeHtml(
+        item.title
+      )}" style="object-position:${zone.pos}" loading="lazy" />`;
+      const linkedImage = item.url
+        ? `<a class="piece__shop" href="${escapeHtml(item.url)}" target="_blank" rel="noopener noreferrer" aria-label="Shop ${escapeHtml(
+            item.title
+          )}">${image}</a>`
+        : image;
 
       return `
         <figure class="piece" style="--x:${x}%;--y:${y}%;--w:${w}%;--rot:${rot}deg;--z:${zone.z + repeat};--d:${index * 70}ms" data-card="${escapeHtml(
         item.id
       )}" data-label="${escapeHtml(label)}">
-          <img src="${escapeHtml(item.image || "")}" alt="${escapeHtml(item.title)}" style="object-position:${zone.pos}" loading="lazy" />
+          ${linkedImage}
           <span class="piece__num" aria-hidden="true">${String(index + 1).padStart(2, "0")}</span>
           <button class="piece__remove" data-remove="${escapeHtml(item.id)}" title="Take off the board" aria-label="Remove ${escapeHtml(
         item.title
       )}">×</button>
+          ${cart ? `<a class="piece__cart" href="${escapeHtml(cart)}" target="_blank" rel="noopener noreferrer" title="${
+            rec ? `Add size ${escapeHtml(rec.size)} to cart` : "Add to cart"
+          }">Cart</a>` : ""}
         </figure>`;
     })
     .join("");

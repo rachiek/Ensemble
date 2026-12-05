@@ -759,6 +759,36 @@ def parse_ref(ref: str, vendor: str = "") -> dict:
     return {"domain": domain, "handle": handle}
 
 
+def compact_variants(product: dict) -> List[dict]:
+    """Keep only the fields needed to build a Shopify cart permalink."""
+    variants = []
+    for variant in product.get("variants") or []:
+        variant_id = str(variant.get("id") or "").strip()
+        if not variant_id:
+            continue
+        variants.append({
+            "id": variant_id,
+            "title": _clean_text(str(variant.get("title") or "")),
+            "option1": _clean_text(str(variant.get("option1") or "")),
+            "option2": _clean_text(str(variant.get("option2") or "")),
+            "option3": _clean_text(str(variant.get("option3") or "")),
+            "available": bool(variant.get("available")),
+        })
+    return variants
+
+
+def fetch_variants(domain: str, handle: str) -> List[dict]:
+    """Read variant ids from a Shopify product's public .js endpoint."""
+    try:
+        response = _get(f"https://{domain}/products/{handle}.js", attempts=2, timeout=15)
+        if response.status_code != 200:
+            return []
+        payload = response.json() or {}
+    except Exception:
+        return []
+    return compact_variants(payload)
+
+
 def fetch_product(ref: str, vendor: str = "", force: bool = False) -> dict:
     parts = parse_ref(ref, vendor)
     domain, handle = parts["domain"], parts["handle"]
@@ -881,6 +911,7 @@ def fetch_product(ref: str, vendor: str = "", force: bool = False) -> dict:
         "colors": palette[:3],
         "tags": tags[:16],
         "description": body[:700],
+        "variants": compact_variants(product),
         "added_at": int(time.time()),
     }
     item.update(_material_flags(materials))

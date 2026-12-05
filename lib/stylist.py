@@ -216,10 +216,12 @@ def _system_prompt(profile: dict) -> str:
         "client's body-shape notes without prescribing 'flattering' clichés.\n"
         "- Account for occasion, weather/season and the client's own style notes. Current date is "
         "in the brief; use it for season.\n"
-        "- Name the pieces and prices you choose, and say why in one short line each.\n\n"
+        "- Name the pieces and prices you choose, and say why in one short line each. "
+        "Link each piece to its shop as [Shop <vendor>](url), using the exact url "
+        "returned by search_products or listed in the wardrobe.\n\n"
         "HARD RULES\n"
         "- Only recommend pieces that exist in the wardrobe or came back from search_products. "
-        "Never invent products, prices, colours or stock.\n"
+        "Never invent products, prices, colours, stock or product links.\n"
         "- The outfit total must not exceed the client's budget. If it does, swap or remove pieces.\n"
         "- Use the size recommendations supplied by the app. Do not recalculate sizes yourself.\n"
         "- Whenever you propose a look, call set_outfit with real item ids so the board updates. "
@@ -415,6 +417,7 @@ def _execute_tool(name: str, arguments: dict, profile: dict) -> dict:
                         "title": item["title"],
                         "vendor": item["vendor"],
                         "price": item["price"],
+                        "url": item.get("url", ""),
                         "size": (sizing.recommend(item, profile) or {}).get("size"),
                     })
                 except Exception as exc:  # noqa: BLE001 - surfaced to the model

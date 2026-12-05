@@ -194,6 +194,42 @@ button { cursor: pointer; }
 .budget-chip.is-over { border-color: var(--error); }
 .budget-chip.is-over .budget-chip__value { color: var(--error); }
 
+/* ---------- shop links ---------- */
+
+.buy-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 9px;
+}
+.buy-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 9px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+  text-decoration: none;
+  transition: background 0.2s, color 0.2s, border-color 0.2s;
+}
+.buy-link:hover { background: var(--ink); border-color: var(--ink); color: var(--paper-light); }
+.buy-link--cart { border-color: rgba(120, 47, 58, 0.45); color: var(--oxblood); }
+.buy-link--cart:hover { background: var(--oxblood); border-color: var(--oxblood); color: var(--paper-light); }
+.buy-row--compact { margin-top: 6px; }
+.buy-row--compact .buy-link { padding: 3px 8px; font-size: 8px; letter-spacing: 0.1em; }
+
+.result-card__link,
+.look-card__link,
+.piece__shop { display: block; width: 100%; height: 100%; }
+.result-card__link:focus-visible,
+.look-card__link:focus-visible,
+.piece__shop:focus-visible { outline: 1px solid var(--oxblood); outline-offset: -2px; }
+
 /* ---------- buttons ---------- */
 
 .btn {
@@ -352,6 +388,13 @@ button { cursor: pointer; }
 .msg__text em { font-style: italic; }
 .msg__text ul { margin: 0.2em 0 0.8em; padding-left: 1.1em; }
 .msg__text li { margin-bottom: 0.32em; }
+.msg__text a {
+  color: var(--oxblood);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
+}
+.msg__text a:hover { color: var(--ink); }
 
 .msg--user .msg__text {
   font-family: var(--sans);
@@ -755,6 +798,22 @@ button.action-pill:hover { color: var(--ink); border-color: var(--line-strong); 
 }
 .piece:hover .piece__remove, .piece:focus-within .piece__remove { opacity: 1; }
 .piece__remove:hover { background: var(--ink); color: var(--paper-light); }
+.piece__cart {
+  position: absolute;
+  left: 50%;
+  bottom: 1px;
+  transform: translateX(-50%) translateY(2px);
+  font-size: 8px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--oxblood);
+  text-decoration: none;
+  opacity: 0;
+  transition: opacity 0.2s, transform 0.2s, color 0.2s;
+  z-index: 3;
+}
+.piece:hover .piece__cart, .piece:focus-within .piece__cart { opacity: 1; transform: translateX(-50%); }
+.piece__cart:hover { color: var(--ink); }
 
 .compose-label {
   max-width: 460px;

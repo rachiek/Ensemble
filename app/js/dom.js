@@ -7,11 +7,42 @@ export function escapeHtml(value) {
     .replaceAll("'", "&#39;");
 }
 
+const LINK_SENTINEL = "\u0000";
+
+function linkify(text) {
+  const anchors = [];
+  const keep = (html) => {
+    anchors.push(html);
+    return `${LINK_SENTINEL}${anchors.length - 1}${LINK_SENTINEL}`;
+  };
+
+  let out = text.replace(
+    /\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g,
+    (_, label, url) => keep(`<a href="${url}" target="_blank" rel="noopener noreferrer">${label}</a>`)
+  );
+
+  out = out.replace(/(https?:\/\/[^\s<]+)/g, (match) => {
+    let url = match;
+    let trailing = "";
+    while (/[.,;:!?)\]}'"]$/.test(url)) {
+      trailing = url.slice(-1) + trailing;
+      url = url.slice(0, -1);
+    }
+    if (!url) return match;
+    const label = url.replace(/^https?:\/\//, "");
+    return keep(`<a href="${url}" target="_blank" rel="noopener noreferrer">${label}</a>`) + trailing;
+  });
+
+  return out.replace(/\u0000(\d+)\u0000/g, (_, index) => anchors[Number(index)] || "");
+}
+
 function inline(text) {
-  return text
-    .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
-    .replace(/(^|[^*])\*([^*\n]+)\*/g, "$1<em>$2</em>")
-    .replace(/`([^`]+)`/g, "<em>$1</em>");
+  return linkify(
+    text
+      .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+      .replace(/(^|[^*])\*([^*\n]+)\*/g, "$1<em>$2</em>")
+      .replace(/`([^`]+)`/g, "<em>$1</em>")
+  );
 }
 
 export function formatMessage(text) {
