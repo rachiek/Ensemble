@@ -119,8 +119,52 @@ def _shein_warm(domain: str, force: bool = False) -> None:
             pass
 
 
-def _shein_search_products(domain: str, query: str) -> List[dict]:
+def _shein_api_search(domain: str, query: str, limit: int = 20) -> List[dict]:
+    """Current SHEIN search API: /bff-api/product/get_products_by_keywords.
+
+    The old /pdsearch/<query>/ page now answers with a JSON gate
+    (``code 836100``) instead of server-rendered cards. This endpoint is the
+    one the site itself uses; note the plural ``keywords`` parameter.
+    """
+    url = f"https://{domain}/bff-api/product/get_products_by_keywords"
+    params = {
+        "keywords": query,
+        "page": 1,
+        "limit": max(1, min(int(limit or 20), 20)),
+    }
+    for attempt in range(2):
+        _shein_warm(domain, force=bool(attempt))
+        try:
+            response = _get(
+                url,
+                attempts=1,
+                timeout=20,
+                params=params,
+                headers=_shein_api_headers(domain),
+            )
+        except Exception:
+            continue
+        if response.status_code != 200:
+            continue
+        try:
+            payload = response.json()
+        except ValueError:
+            continue
+        info = payload.get("info") or {}
+        products = info.get("products") or []
+        if products:
+            return products
+    return []
+
+
+def _shein_search_products(domain: str, query: str, limit: int = 20) -> List[dict]:
     """Search SHEIN, retrying once with a fresh cookie handshake if gated."""
+    products = _shein_api_search(domain, query, limit)
+    if products:
+        return products
+
+    # Fallback for the older server-rendered search page, in case the BFF
+    # endpoint moves again.
     url = f"https://{domain}/pdsearch/{urllib.parse.quote(query, safe='')}/"
     for attempt in range(2):
         _shein_warm(domain, force=bool(attempt))
@@ -197,6 +241,9 @@ def _shein_product_url(product: dict, domain: str, goods_id: str) -> str:
         return f"https://{domain}{url}"
     if url:
         return url
+    slug = str(product.get("goods_url_name") or "").strip().strip("/")
+    if slug:
+        return f"https://{domain}/{slug}-p-{goods_id}.html"
     return f"https://{domain}/-p-{goods_id}.html"
 
 
@@ -233,7 +280,7 @@ def _shein_search(entry: dict, query: str, limit: int) -> List[dict]:
     domain = entry["domain"]
     results: List[dict] = []
     seen = set()
-    for product in _shein_search_products(domain, query):
+    for product in _shein_search_products(domain, query, limit):
         item = _shein_result(product, entry, domain)
         if not item or item["id"] in seen:
             continue
@@ -604,6 +651,28 @@ def _vendor_for_domain(domain: str) -> dict:
     return {"name": _domain_vendor(domain), "domain": domain}
 
 
+def _vendor_matches(entry: dict, wanted: str) -> bool:
+    """Accept a store name or any sensible domain form.
+
+    The UI sends the exact connected domain (``il.shein.com``), but the stylist
+    agent often says ``shein.com``. Treat bare parent domains and ``www.`` as
+    the same shop.
+    """
+    wanted = (wanted or "").strip().lower()
+    if not wanted:
+        return True
+    domain = str(entry.get("domain") or "").strip().lower()
+    name = str(entry.get("name") or "").strip().lower()
+    if wanted == name:
+        return True
+    wanted = wanted.removeprefix("www.")
+    domain = domain.removeprefix("www.")
+    if wanted == domain:
+        return True
+    # "shein.com" should match "il.shein.com" and vice versa.
+    return domain.endswith("." + wanted) or wanted.endswith("." + domain)
+
+
 def _price_in(price: float, currency: str, target: str) -> float:
     try:
         return money.convert(float(price or 0), currency or "USD", target or "USD")
@@ -625,7 +694,7 @@ def search(query: str, vendor: str = "", max_price: float = 0, limit: int = 10) 
 
     vendors = store.load_vendors()
     if vendor:
-        vendors = [v for v in vendors if v["domain"] == vendor or v["name"].lower() == vendor.lower()]
+        vendors = [v for v in vendors if _vendor_matches(v, vendor)]
 
     results: List[dict] = []
     seen_ids = set()

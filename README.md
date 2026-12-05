@@ -203,9 +203,11 @@ verifies the feed before saving it).
 and product-detail API answer a Chrome-impersonating request that carries
 `x-requested-with: XMLHttpRequest`:
 
-- `/pdsearch/<query>/` (or `/pdsearch/<goods_id>/`) for discovery and product cards
+- `/bff-api/product/get_products_by_keywords` (note the plural `keywords`) for discovery
 - `/bff-api/product/get_goods_detail_realtime_data` for live sizes and pricing
 
+The old `/pdsearch/<query>/` page now answers with a JSON anti-bot gate
+(`code 836100`), so it is only kept as a fallback if the BFF endpoint moves again.
 A pasted SHEIN product link is resolved by extracting its goods id and looking that id up
 through search. Prices stay in the store's own currency (ILS on `il.shein.com`) and are
 converted to your brief's currency for the board. H&M still needs a paid scraping API.
