@@ -146,6 +146,36 @@ button { cursor: pointer; }
 
 .masthead__tools { margin-left: auto; display: flex; align-items: center; gap: 10px; }
 
+.currency-switch {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 6px 11px;
+  transition: border-color 0.2s, background 0.2s;
+}
+.currency-switch:hover,
+.currency-switch:focus-within {
+  border-color: var(--line-strong);
+  background: rgba(255, 255, 255, 0.4);
+}
+.currency-switch__label {
+  font-size: 9.5px; letter-spacing: 0.15em; text-transform: uppercase; color: var(--muted);
+}
+.currency-switch select {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  margin: 0;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+}
+.currency-switch select:focus { outline: none; }
+.currency-switch select:disabled { opacity: 0.55; cursor: wait; }
+
 .budget-chip {
   display: flex;
   align-items: baseline;
@@ -1225,6 +1255,8 @@ button.action-pill:hover { color: var(--ink); border-color: var(--line-strong); 
   .brand__text h1 { font-size: 19px; }
   .viewnav { display: none; }
   .masthead__tools .btn--line { display: none; }
+  .currency-switch { padding: 5px 9px; gap: 5px; }
+  .currency-switch__label { display: none; }
   .budget-chip { padding: 6px 11px; }
   .budget-chip__label { display: none; }
 
@@ -1296,6 +1328,8 @@ button.action-pill:hover { color: var(--ink); border-color: var(--line-strong); 
 
 @media (max-width: 560px) {
   .masthead__tools { gap: 4px; }
+  .masthead__tools .currency-switch { padding: 4px 7px; }
+  .currency-switch select { font-size: 10px; }
   .masthead__tools .budget-chip { padding: 5px 9px; }
   .budget-chip__value { font-size: 14px; }
   .chat-intro h2 { font-size: 25px; }

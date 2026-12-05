@@ -695,6 +695,12 @@ def search(query: str, vendor: str = "", max_price: float = 0, limit: int = 10) 
 
     results.sort(key=lambda item: _price_in(item["price"], item.get("currency") or "USD", target_currency) or 10 ** 9)
     results = results[:limit]
+    # Show every store in the brief's currency, not each shop's native one.
+    for item in results:
+        source = str(item.get("currency") or "USD").upper()
+        if source != target_currency:
+            item["price"] = money.convert(float(item.get("price") or 0), source, target_currency)
+            item["currency"] = target_currency
     with _search_lock:
         _search_cache[cache_key] = (now, results)
     return results

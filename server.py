@@ -21,7 +21,7 @@ ROOT = os.path.dirname(os.path.abspath(__file__))
 APP_DIR = os.path.join(ROOT, "app")
 sys.path.insert(0, ROOT)
 
-from lib import prompt2bot, render, state, store, stylist, vendors  # noqa: E402
+from lib import money, prompt2bot, render, state, store, stylist, vendors  # noqa: E402
 
 PORT = int(os.environ.get("PORT", "4175"))
 MAX_BODY = 1_500_000
@@ -236,7 +236,17 @@ class Handler(BaseHTTPRequestHandler):
             body = self._read_json()
 
             if path == "/api/profile":
-                profile = store.save_profile(body)
+                patch = dict(body)
+                current = store.load_profile()
+                new_currency = str(patch.get("currency") or "").upper()
+                old_currency = str(current.get("currency") or "USD").upper()
+                # A currency-only switch keeps the same real budget; the brief
+                # form sends its budget explicitly, so only convert when it is absent.
+                if new_currency and new_currency != old_currency and "budget" not in patch:
+                    patch["budget"] = round(money.convert(
+                        float(current.get("budget") or 0), old_currency, new_currency
+                    ))
+                profile = store.save_profile(patch)
                 self._json({
                     "profile": profile,
                     "wardrobe": state.wardrobe_payload(profile),

@@ -21,6 +21,46 @@ function updateUnitUI() {
   if (budgetUnit) budgetUnit.textContent = state.profile?.currency || "USD";
 }
 
+function syncCurrencySwitch() {
+  const select = document.getElementById("currency-switch");
+  if (!select) return;
+  const currency = String(state.profile?.currency || "USD").toUpperCase();
+  if (select.value !== currency) select.value = currency;
+}
+
+async function switchCurrency(event) {
+  const select = event.target;
+  const next = String(select.value || "").toUpperCase();
+  const current = String(state.profile?.currency || "USD").toUpperCase();
+  if (!next || next === current) {
+    syncCurrencySwitch();
+    return;
+  }
+  select.disabled = true;
+  try {
+    // Send only the currency so the server keeps the same real budget and
+    // converts it into the new denomination.
+    const result = await api.saveProfile({ currency: next });
+    patch({ profile: result.profile, wardrobe: result.wardrobe, outfit: result.outfit });
+    if (document.getElementById("modal-profile")?.classList.contains("is-open")) {
+      // Update only the currency and converted budget, leaving unsaved edits alone.
+      const modalCurrency = document.querySelector('[data-profile="currency"]');
+      if (modalCurrency) modalCurrency.value = state.profile?.currency || next;
+      const modalBudget = document.querySelector('[data-profile="budget"]');
+      if (modalBudget) modalBudget.value = state.profile?.budget ?? "";
+      const budgetUnit = document.getElementById("budget-unit");
+      if (budgetUnit) budgetUnit.textContent = state.profile?.currency || next;
+    }
+    toast(`Prices now shown in ${next}.`);
+  } catch (error) {
+    select.value = current;
+    toast(error.message, true);
+  } finally {
+    select.disabled = false;
+    syncCurrencySwitch();
+  }
+}
+
 function fillProfileForm(profile, preferredUnit) {
   const source = profile || state.profile || {};
   unit = preferredUnit || source.unit || "cm";
@@ -80,6 +120,7 @@ async function saveProfile(event) {
   try {
     const result = await api.saveProfile(readProfileForm());
     patch({ profile: result.profile, wardrobe: result.wardrobe, outfit: result.outfit });
+    syncCurrencySwitch();
     closeModal("modal-profile");
     toast("Brief saved — sizes recalculated.");
   } catch (error) {
@@ -584,6 +625,9 @@ export function initProfile() {
     if (budgetUnit) budgetUnit.textContent = currency.value;
   });
 
+  document.getElementById("currency-switch")?.addEventListener("change", switchCurrency);
+  syncCurrencySwitch();
+
   document.getElementById("settings-form")?.addEventListener("submit", (event) => {
     event.preventDefault();
     saveSettings();
@@ -614,8 +658,9 @@ export function initProfile() {
   });
 
   onChange(() => {
-    // Keep the currency suffix honest if the profile changes elsewhere.
+    // Keep the currency controls honest if the profile changes elsewhere.
     const budgetUnit = document.getElementById("budget-unit");
     if (budgetUnit && state.profile) budgetUnit.textContent = state.profile.currency || "USD";
+    syncCurrencySwitch();
   });
 }
