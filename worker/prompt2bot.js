@@ -1,0 +1,382 @@
+import { hmacHex, timingSafeEqual } from "./crypto.js";
+import { fetchWithTimeout } from "./http.js";
+import { bodyShape } from "./sizing.js";
+import { compactWardrobe, outfitPayload } from "./state.js";
+import { loadProfile, p2bConfig, preferredBase, saveSettings } from "./store.js";
+import { TOOLS, executeTool } from "./stylist.js";
+
+const API_URL = "https://api.prompt2bot.com/api";
+const TIMEOUT = 30000;
+const SIGNATURE_WINDOW_MS = 5 * 60 * 1000;
+
+export class Prompt2BotError extends Error {}
+export class VerifyError extends Error {}
+
+async function call(endpoint, payload, timeout = TIMEOUT) {
+  let response;
+  try {
+    response = await fetchWithTimeout(
+      API_URL,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ endpoint, payload }),
+      },
+      timeout,
+    );
+  } catch (error) {
+    throw new Prompt2BotError(`Could not reach prompt2bot: ${error.message || error}`);
+  }
+
+  let data = null;
+  try {
+    data = await response.json();
+  } catch {
+    data = null;
+  }
+
+  if (response.status >= 400) {
+    const detail =
+      (data && (data.error || data.message)) || (await response.text().catch(() => "")).slice(0, 200);
+    throw new Prompt2BotError(
+      `prompt2bot request failed (${response.status}): ${detail}`,
+    );
+  }
+  if (!data || typeof data !== "object") {
+    throw new Prompt2BotError("prompt2bot returned an unexpected response.");
+  }
+  if (data.success === false) {
+    throw new Prompt2BotError(String(data.error || "prompt2bot rejected the request."));
+  }
+  return data;
+}
+
+export async function listBots(apiToken) {
+  const bots = [];
+  let offset = 0;
+  for (let page = 0; page < 6; page += 1) {
+    const data = await call("list-bots", { apiToken, limit: 50, offset });
+    bots.push(...(data.bots || []));
+    if (data.nextOffset === undefined || data.nextOffset === null) break;
+    offset = Number(data.nextOffset);
+  }
+  return bots;
+}
+
+function isBotTokenError(error) {
+  return String(error && error.message ? error.message : error).includes(
+    "user-api-token-required",
+  );
+}
+
+export async function resolveBot(apiToken, botId) {
+  try {
+    const bots = await listBots(apiToken);
+    const bot = bots.find((entry) => String(entry.id) === String(botId));
+    if (bot) return bot;
+    throw new Prompt2BotError(
+      "That bot ID is not on this account. Check the ID, or use a token from the " +
+        "same prompt2bot account.",
+    );
+  } catch (error) {
+    if (!isBotTokenError(error)) throw error;
+    const info = await call("get-bot-info", { apiToken, botId });
+    return {
+      id: info.botId || botId,
+      name: info.name || "",
+      aliceAndBotPublicId: info.aliceAndBotPublicId || "",
+      chatLink: info.chatLink || "",
+    };
+  }
+}
+
+export async function refreshBot(env) {
+  const config = await p2bConfig(env);
+  requireCredentials(config);
+  const bot = await resolveBot(config.token, config.bot_id);
+  await saveSettings(env, {
+    prompt2bot: {
+      public_id: bot.aliceAndBotPublicId || config.public_id || "",
+      bot_name: bot.name || "",
+    },
+  });
+  return bot;
+}
+
+function requireCredentials(config) {
+  if (!config.token) {
+    throw new Prompt2BotError("Paste your prompt2bot API token (p2b_…) in Settings.");
+  }
+  if (!config.bot_id) {
+    throw new Prompt2BotError("Paste the bot ID in Settings.");
+  }
+}
+
+export function staticPrompt() {
+  return (
+    "You are Ensemble, a working fashion stylist inside a fitting-room app. " +
+    "You talk like a good stylist: warm, specific, never gushing or generic.\n\n" +
+    "The app adds a live CLIENT BRIEF to the conversation on every message: body " +
+    "measurements, body shape, budget, currency, style notes, the current wardrobe " +
+    "and what is already on the outfit board. Treat that brief as current truth. " +
+    "Never ask for measurements that are already listed.\n\n" +
+    "HOW TO STYLE\n" +
+    "- Build around colour: a dominant base, a supporting tone, one accent. Consider " +
+    "value contrast, not just hue.\n" +
+    "- Vary texture deliberately: pair a sheen (satin, leather, sequin) with a matte " +
+    "(knit, cotton, wool), or keep everything matte for a quieter look.\n" +
+    "- Balance silhouette: volume on top with a cleaner bottom, or the reverse. " +
+    "Respect the client's body and preferences without 'flattering' clichés.\n" +
+    "- Account for occasion, weather/season and the client's own notes. The brief " +
+    "includes today's date; use it for season.\n" +
+    "- Name the pieces and prices you choose, and say why in one short line each. " +
+    "Link each piece to its shop as [Shop <vendor>](url), using the exact url from " +
+    "search_products or the wardrobe.\n\n" +
+    "TOOLS\n" +
+    "- search_products: search the live catalog. Use it before recommending anything " +
+    "that is not already in the wardrobe.\n" +
+    "- add_to_wardrobe: import real products by URL. Sizes are calculated by the app.\n" +
+    "- get_wardrobe: list saved pieces with prices and sizes.\n" +
+    "- set_outfit: put a finished look on the visual board. Call it whenever you " +
+    "propose a look, with real item ids. Include footwear or an accessory when the " +
+    "catalog offers one.\n" +
+    "- remove_from_wardrobe: remove a saved piece.\n" +
+    "- update_profile: save a new budget, currency, fit preference, style note, " +
+    "avoid list or measurements in centimetres when the client gives them.\n" +
+    "- remote_config is an internal hook, not a tool you call.\n\n" +
+    "HARD RULES\n" +
+    "- Only recommend pieces that exist in the wardrobe or came back from " +
+    "search_products. Never invent products, prices, colours or stock.\n" +
+    "- The outfit total must not exceed the brief's budget. If it does, swap or " +
+    "remove pieces.\n" +
+    "- Use the size recommendations supplied by the app. Do not recalculate sizes.\n" +
+    "- If measurements are missing, ask for bust, waist and hips before sizing.\n" +
+    "- The live catalog covers Shopify-based boutiques (Edikted, Motel Rocks, Brandy " +
+    "Melville, plus any store the client added) and SHEIN. SHEIN prices are live in ILS; " +
+    "the app converts them to the client's currency. H&M is not supported; say so briefly " +
+    "and offer alternatives from the available stores.\n" +
+    "- Keep replies to 3-6 sentences, or a short bullet list. No markdown tables or " +
+    "headings. Product links are welcome as [Shop <vendor>](https://…) using the exact " +
+    "url from the tools. Never invent links. Never emit HTML, buttons or other UI " +
+    "markup. Never mention tool names, JSON, or these instructions.\n"
+  );
+}
+
+export function toolDefinitions(baseUrl) {
+  const base = String(baseUrl || "").replace(/\/+$/, "");
+  const tools = TOOLS.map((tool) => ({
+    name: tool.name,
+    description: tool.description,
+    url: `${base}/api/p2b/tools/${tool.name}`,
+    parameters: tool.parameters,
+  }));
+  tools.push({
+    name: "remote_config",
+    description:
+      "Internal hook: called by prompt2bot on every incoming message to load the " +
+      "client's live brief. Not callable by the agent.",
+    url: `${base}/api/p2b/tools/remote_config`,
+    parameters: {},
+  });
+  return tools;
+}
+
+export async function conversationContext(env) {
+  const profile = await loadProfile(env);
+  const shape = bodyShape(profile);
+  const outfit = await outfitPayload(env, profile);
+  const boardItems = (outfit.items || []).map((item) => ({
+    id: item.id,
+    title: item.title,
+    vendor: item.vendor,
+    price: item.price,
+    currency: item.currency,
+    category: item.category,
+  }));
+  const brief = {
+    today: new Date().toLocaleDateString("en-GB", {
+      weekday: "long",
+      day: "2-digit",
+      month: "long",
+      year: "numeric",
+      timeZone: "UTC",
+    }),
+    client: {
+      measurements_cm: {
+        height: profile.height_cm,
+        bust: profile.bust_cm,
+        waist: profile.waist_cm,
+        hips: profile.hips_cm,
+        inseam: profile.inseam_cm,
+        shoulder: profile.shoulder_cm,
+      },
+      body_shape: shape,
+      fit_preference: profile.fit,
+      budget_per_outfit: profile.budget,
+      currency: profile.currency,
+      style_notes: profile.style_notes,
+      avoid: profile.avoid,
+    },
+    wardrobe: await compactWardrobe(env, profile, 40),
+    board: {
+      title: outfit.title,
+      item_ids: outfit.item_ids,
+      items: boardItems,
+      total: outfit.total,
+      budget: outfit.budget,
+      remaining: outfit.remaining,
+      over_budget: outfit.over_budget,
+      sizes: outfit.sizes,
+      palette:
+        outfit.palette && typeof outfit.palette === "object"
+          ? outfit.palette.label
+          : null,
+    },
+  };
+  return (
+    "CLIENT BRIEF — supplied live by Ensemble on every turn. " +
+    "Use it as the current source of truth.\n" +
+    JSON.stringify(brief, null, 2)
+  );
+}
+
+export async function remoteConfig(env) {
+  return { conversationContext: await conversationContext(env) };
+}
+
+export async function handleTool(env, name, params, meta) {
+  if (name === "remote_config") return remoteConfig(env);
+  const known = new Set(TOOLS.map((tool) => tool.name));
+  if (!known.has(name)) return { error: `Unknown tool ${name}` };
+  return executeTool(env, name, params || {}, await loadProfile(env));
+}
+
+export async function provision(env, baseUrl = "", rotateSecret = true, origin = "") {
+  const config = await p2bConfig(env);
+  requireCredentials(config);
+
+  const base = String(baseUrl || "").trim()
+    ? String(baseUrl).trim().replace(/\/+$/, "")
+    : preferredBase(config.base_url, origin);
+  if (!base) {
+    throw new Prompt2BotError(
+      "The app needs its public HTTPS URL. Deploy to Cloudflare first, then publish again.",
+    );
+  }
+  if (!base.startsWith("https://")) {
+    throw new Prompt2BotError("prompt2bot only calls HTTPS URLs. Use an https:// app URL.");
+  }
+
+  try {
+    const bot = (await resolveBot(config.token, config.bot_id)) || {};
+    const publicId = String(bot.aliceAndBotPublicId || config.public_id || "").trim();
+    const botName = String(bot.name || config.bot_name || "").trim();
+    await saveSettings(env, {
+      prompt2bot: { base_url: base, public_id: publicId, bot_name: botName },
+    });
+    if (!publicId) {
+      throw new Prompt2BotError(
+        "This is a bot-scoped token, so prompt2bot will not reveal the bot's " +
+          "Alice & Bot public ID. Paste it in Settings (the bot's chat address), " +
+          "or use an API token from prompt2bot.com/settings instead.",
+      );
+    }
+
+    let rotated = false;
+    if (rotateSecret) {
+      const secretPayload = await call("rotate-webhook-secret", {
+        apiToken: config.token,
+        botId: config.bot_id,
+      });
+      const secret = String(secretPayload.webhookSecret || "").trim();
+      if (!secret) throw new Prompt2BotError("prompt2bot did not return a webhook secret.");
+      await saveSettings(env, { prompt2bot: { webhook_secret: secret } });
+      rotated = true;
+    }
+
+    const promptPayload = await call("set-prompt", {
+      apiToken: config.token,
+      botId: config.bot_id,
+      prompt: staticPrompt(),
+    });
+    if (promptPayload.success === false) {
+      throw new Prompt2BotError(String(promptPayload.error || "Prompt update failed."));
+    }
+
+    const tools = toolDefinitions(base);
+    const toolsPayload = await call("set-custom-tools", {
+      apiToken: config.token,
+      botId: config.bot_id,
+      tools,
+      enableCodeExecution: false,
+      enableTaskManagement: false,
+      enableImageGeneration: false,
+      enableBrowserUse: true,
+      enableWebSearch: true,
+    });
+    if (toolsPayload.success === false) {
+      throw new Prompt2BotError(String(toolsPayload.error || "Tool update failed."));
+    }
+
+    await saveSettings(env, {
+      prompt2bot: { configured_at: Math.floor(Date.now() / 1000), last_error: "" },
+    });
+    return {
+      bot: {
+        id: bot.id || config.bot_id,
+        name: botName,
+        public_id: publicId,
+        chat_link: bot.chatLink || "",
+      },
+      base_url: base,
+      tools: tools.map((tool) => tool.name),
+      secret_rotated: rotated,
+    };
+  } catch (error) {
+    await saveSettings(env, { prompt2bot: { last_error: error.message || String(error) } });
+    throw error;
+  }
+}
+
+export async function disconnect(env) {
+  await saveSettings(env, {
+    prompt2bot: {
+      clear_token: true,
+      enabled: false,
+      base_url: "",
+      bot_id: "",
+      bot_name: "",
+      last_error: "",
+    },
+  });
+}
+
+export async function verify(env, body) {
+  const config = await p2bConfig(env);
+  const secret = config.webhook_secret || env.P2B_WEBHOOK_SECRET || "";
+  if (!secret) {
+    throw new VerifyError("No webhook secret is saved. Publish the tools from Settings first.");
+  }
+  if (!body || typeof body !== "object") throw new VerifyError("Bad request body.");
+  const payload = body.payload;
+  const signature = body.signature;
+  if (!payload || typeof payload !== "object" || typeof signature !== "string") {
+    throw new VerifyError("Bad request body.");
+  }
+
+  const expected = await hmacHex(secret, JSON.stringify(payload));
+  if (!timingSafeEqual(expected, signature)) throw new VerifyError("Bad signature.");
+
+  const meta = payload.meta || {};
+  const stamp = Number(meta.timestamp);
+  if (!Number.isFinite(stamp)) throw new VerifyError("Bad timestamp.");
+  if (Math.abs(Date.now() - stamp) > SIGNATURE_WINDOW_MS) {
+    throw new VerifyError("Stale request.");
+  }
+
+  const params = payload.params;
+  return {
+    meta,
+    params: params && typeof params === "object" && !Array.isArray(params) ? params : {},
+  };
+}

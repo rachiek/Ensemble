@@ -28,6 +28,74 @@ Open **http://127.0.0.1:4175**.
 
 Set `PORT` to use another port: `PORT=4300 .venv/bin/python ensemble/server.py`.
 
+## Run it on Cloudflare (no Mac required)
+
+The `worker/` directory is the same app rewritten for **Cloudflare Workers + Pages
+assets**. It needs no Python process and keeps running when your Mac is asleep. State
+lives in **D1**, mannequin images and the product-image cache live in **KV**, and the
+existing `app/` frontend is served as static assets.
+
+Free plan only: a `https://ensemble.<your-subdomain>.workers.dev` address, no domain
+and no card. D1/KV free tiers are plenty for a personal stylist.
+
+**Prerequisites:** Node 18+ and a free Cloudflare account.
+
+```bash
+cd ensemble
+npm install
+
+# local database + optional seed from the Python app's ./data JSON
+npx wrangler d1 execute ensemble --local --file=./schema.sql
+node scripts/seed-d1.mjs          # writes seed.sql from ./data
+npx wrangler d1 execute ensemble --local --file=./seed.sql
+
+# .dev.vars holds local secrets
+printf 'APP_SECRET=%s\n' "$(openssl rand -hex 32)" > .dev.vars
+npx wrangler dev
+```
+
+Open **http://127.0.0.1:8788**. The Worker reads the same API paths as the Python server.
+
+**Deploy**
+
+```bash
+npx wrangler login
+
+# once: create the database and cache, then paste the ids into wrangler.jsonc
+npx wrangler d1 create ensemble
+npx wrangler kv namespace create CACHE
+
+npx wrangler d1 execute ensemble --remote --file=./schema.sql
+npx wrangler d1 execute ensemble --remote --file=./seed.sql   # first deploy only
+npx wrangler secret put APP_SECRET
+npx wrangler deploy
+```
+
+Then open the `*.workers.dev` URL, add your model key in **Settings**, and press
+**Connect & publish tools** under the prompt2bot section. The public app URL fills
+itself in, so there is no tunnel to keep alive.
+
+**Secrets and privacy**
+
+| Name | Purpose |
+|---|---|
+| `APP_SECRET` | Encrypts model keys, the prompt2bot token and its webhook secret in D1 (AES-GCM). Set it once and keep it. |
+| `APP_PASSWORD` | Optional HTTP Basic Auth for the whole app. The signed prompt2bot tool endpoints still work without it; everything else asks for a username (any) and this password. |
+
+Provider keys and the prompt2bot secrets are encrypted at rest, but `APP_SECRET` itself
+lives in Cloudflare's secret store, so treat the Worker as the trust boundary.
+
+**Free-plan notes**
+
+- Workers allow ~10 ms CPU per request. Time spent waiting on shops and model APIs does
+  not count; the JSON work here is small.
+- Cloudflare egress IPs are shared. Shopify sometimes rate-limits its product JSON, so
+  imports retry and fall back to its `search/suggest.json` endpoint. SHEIN is the open
+  risk: if Cloudflare's IPs are blocked, search still works through the BFF endpoint on
+  a normal IP, but the deployed Worker may need a proxy for SHEIN.
+- `APP_PASSWORD` is recommended while the URL is public. Without it anyone who finds the
+  URL can use your saved model keys.
+
 ## Connect a model
 
 Click the gear icon → **Model & shops**.
@@ -45,7 +113,8 @@ Keys can also come from the environment instead of the UI:
 `ENSEMBLE_API_KEY` (any provider), or `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`,
 `OPENROUTER_API_KEY`, `GEMINI_API_KEY`.
 
-Everything runs locally. There is no account, no cloud sync, and no telemetry.
+Everything runs locally in the Python app: there is no account, no cloud sync, and no
+telemetry. The Cloudflare Worker version above keeps state in your own D1 database.
 
 ## Run the stylist on prompt2bot
 
@@ -268,6 +337,32 @@ ensemble/
 
 State is human-readable JSON in `ensemble/data/`, so you can inspect, back it up, or reset it
 by deleting files there.
+
+The Cloudflare runtime mirrors those modules in `worker/`:
+
+```
+worker/
+├── index.js         Router, Basic Auth, image proxy, static-asset fallback
+├── store.js         D1 documents, encrypted settings, render metadata
+├── vendors.js       Shopify + SHEIN search/fetch, image URL normalising
+├── cart.js          Shopify cart permalinks and variant matching
+├── sizing.js        Size charts and measurement matching
+├── state.js         Serialisation and outfit/wardrobe payloads
+├── colors.js        Tag/text-derived palettes and HSL harmony
+├── money.js         FX rates, D1 cache, fallback table
+├── render.js        Mannequin prompt, provider calls, KV render cache
+├── stylist.js       LLM clients, tools, system prompt, agent loop
+├── prompt2bot.js    Provisioning, HMAC verification, remote brief
+├── http.js          Timeouts, retries, JSON helpers
+└── crypto.js        AES-GCM settings encryption and HMAC helpers
+
+schema.sql           D1 `kv` table
+wrangler.jsonc       Assets, D1 and KV bindings
+scripts/seed-d1.mjs  Convert ./data JSON into seed.sql for D1
+```
+
+The Worker has no `server.py` equivalent: the `fetch` handler in `worker/index.js` is the
+server. See **Run it on Cloudflare** above for setup.
 
 ## Testing without an API key
 

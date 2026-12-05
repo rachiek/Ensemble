@@ -2,5 +2,10 @@ data/
 __pycache__/
 *.pyc
 .env
+.dev.vars
 .DS_Store
 dev/bin/
+node_modules/
+.wrangler/
+seed.sql
+seed.local.sql

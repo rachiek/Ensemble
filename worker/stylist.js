@@ -1,0 +1,513 @@
+import { fetchWithTimeout } from "./http.js";
+import { bodyShape, recommend } from "./sizing.js";
+import { compactWardrobe, outfitPayload, wardrobePayload } from "./state.js";
+import {
+  CHAT_ENV_KEYS,
+  DEFAULT_PROFILE,
+  loadOutfit,
+  loadProfile,
+  loadSettings,
+  loadWardrobe,
+  saveOutfit,
+  saveProfile,
+} from "./store.js";
+import * as vendors from "./vendors.js";
+
+export class LLMError extends Error {}
+
+const DEFAULT_MODELS = {
+  openai: "gpt-4.1-mini",
+  openrouter: "openai/gpt-4.1-mini",
+  gemini: "gemini-2.5-flash",
+  anthropic: "claude-sonnet-4-5",
+  custom: "",
+};
+
+const BASE_URLS = {
+  openai: "https://api.openai.com/v1",
+  openrouter: "https://openrouter.ai/api/v1",
+  gemini: "https://generativelanguage.googleapis.com/v1beta/openai",
+  anthropic: "https://api.anthropic.com/v1",
+};
+
+export const TOOLS = [
+  {
+    name: "search_products",
+    description:
+      "Search the live shop catalog for real, purchasable pieces. Returns titles, " +
+      "prices, vendors and product URLs. Use this before recommending anything that " +
+      "is not already in the wardrobe.",
+    parameters: {
+      type: "object",
+      properties: {
+        query: { type: "string", description: "Product keywords, e.g. 'satin midi skirt'." },
+        max_price: { type: "number", description: "Optional per-item price ceiling." },
+        vendor: { type: "string", description: "Optional store domain, e.g. edikted.com." },
+      },
+      required: ["query"],
+    },
+  },
+  {
+    name: "add_to_wardrobe",
+    description:
+      "Import real products into the wardrobe by URL or handle. Returns full item data " +
+      "including the recommended size for this client. Use product URLs from search results.",
+    parameters: {
+      type: "object",
+      properties: {
+        items: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              url: { type: "string" },
+              vendor: { type: "string" },
+            },
+            required: ["url"],
+          },
+        },
+      },
+      required: ["items"],
+    },
+  },
+  {
+    name: "get_wardrobe",
+    description:
+      "List everything already saved in the client's wardrobe, with prices and recommended sizes.",
+    parameters: { type: "object", properties: {} },
+  },
+  {
+    name: "set_outfit",
+    description:
+      "Put a finished outfit on the visual board. Call this whenever you propose a look. " +
+      "Returns the live total, budget position, palette harmony and size list.",
+    parameters: {
+      type: "object",
+      properties: {
+        item_ids: { type: "array", items: { type: "string" } },
+        title: { type: "string", description: "A short editorial name for the look." },
+      },
+      required: ["item_ids"],
+    },
+  },
+  {
+    name: "remove_from_wardrobe",
+    description: "Remove a saved item from the wardrobe and any current outfit.",
+    parameters: {
+      type: "object",
+      properties: { item_id: { type: "string" } },
+      required: ["item_id"],
+    },
+  },
+  {
+    name: "update_profile",
+    description:
+      "Update the client's brief: budget, currency, fit preference, style notes, colours " +
+      "to avoid, or body measurements in centimetres. Use when the client gives new information.",
+    parameters: {
+      type: "object",
+      properties: {
+        budget: { type: "number" },
+        currency: { type: "string" },
+        fit: { type: "string", enum: ["fitted", "regular", "relaxed"] },
+        style_notes: { type: "string" },
+        avoid: { type: "string" },
+        bust_cm: { type: "number" },
+        waist_cm: { type: "number" },
+        hips_cm: { type: "number" },
+        height_cm: { type: "number" },
+        inseam_cm: { type: "number" },
+        shoulder_cm: { type: "number" },
+      },
+    },
+  },
+];
+
+export const TOOL_SCHEMA_OPENAI = TOOLS.map((tool) => ({ type: "function", function: tool }));
+export const TOOL_SCHEMA_ANTHROPIC = TOOLS.map((tool) => ({
+  name: tool.name,
+  description: tool.description,
+  input_schema: tool.parameters,
+}));
+
+export async function resolve(env) {
+  const settings = await loadSettings(env);
+  const provider = settings.provider || "openai";
+  let key = settings.api_key || "";
+  if (!key) {
+    for (const name of CHAT_ENV_KEYS[provider] || ["ENSEMBLE_API_KEY"]) {
+      if (env[name]) {
+        key = String(env[name]);
+        break;
+      }
+    }
+  }
+  const model = settings.model || DEFAULT_MODELS[provider] || "";
+  let baseUrl = settings.base_url || BASE_URLS[provider] || "";
+  if (provider === "anthropic") {
+    baseUrl = (baseUrl || BASE_URLS.anthropic).replace(/\/+$/, "");
+    if (baseUrl.endsWith("/v1")) baseUrl = baseUrl.slice(0, -3);
+  } else {
+    baseUrl = (baseUrl || BASE_URLS[provider] || "").replace(/\/+$/, "");
+  }
+  return { provider, key, model, base_url: baseUrl };
+}
+
+export async function systemPrompt(env, profile) {
+  const shape = bodyShape(profile);
+  const wardrobe = await compactWardrobe(env, profile);
+  const payload = {
+    client: {
+      measurements_cm: {
+        height: profile.height_cm,
+        bust: profile.bust_cm,
+        waist: profile.waist_cm,
+        hips: profile.hips_cm,
+        inseam: profile.inseam_cm,
+        shoulder: profile.shoulder_cm,
+      },
+      body_shape: shape,
+      fit_preference: profile.fit,
+      budget_per_outfit: profile.budget,
+      currency: profile.currency,
+      style_notes: profile.style_notes,
+      avoid: profile.avoid,
+    },
+    wardrobe,
+    today: new Date().toLocaleDateString("en-GB", {
+      weekday: "long",
+      day: "2-digit",
+      month: "long",
+      year: "numeric",
+      timeZone: "UTC",
+    }),
+  };
+  return (
+    "You are Ensemble, a working fashion stylist inside a fitting-room app. " +
+    "You talk like a good stylist: warm, specific, never gushing or generic.\n\n" +
+    `CLIENT BRIEF\n${JSON.stringify(payload)}\n\n` +
+    "HOW TO STYLE\n" +
+    "- Build around colour: a dominant base, a supporting tone, one accent. Consider value " +
+    "contrast, not just hue.\n" +
+    "- Vary texture deliberately: pair a sheen (satin, leather, sequin) with a matte " +
+    "(knit, cotton, wool), or keep everything matte for a quieter look.\n" +
+    "- Balance silhouette: volume on top with a cleaner bottom, or the reverse. Respect the " +
+    "client's body-shape notes without prescribing 'flattering' clichés.\n" +
+    "- Account for occasion, weather/season and the client's own style notes. Current date is " +
+    "in the brief; use it for season.\n" +
+    "- Name the pieces and prices you choose, and say why in one short line each. " +
+    "Link each piece to its shop as [Shop <vendor>](url), using the exact url " +
+    "returned by search_products or listed in the wardrobe.\n\n" +
+    "HARD RULES\n" +
+    "- Only recommend pieces that exist in the wardrobe or came back from search_products. " +
+    "Never invent products, prices, colours, stock or product links.\n" +
+    "- The outfit total must not exceed the client's budget. If it does, swap or remove pieces.\n" +
+    "- Use the size recommendations supplied by the app. Do not recalculate sizes yourself.\n" +
+    "- Whenever you propose a look, call set_outfit with real item ids so the board updates. " +
+    "Include footwear or an accessory when the catalog offers one.\n" +
+    "- If measurements are missing, ask for bust, waist and hips before sizing.\n" +
+    "- The live catalog covers Shopify-based boutiques (Edikted, Motel Rocks, Brandy Melville, " +
+    "plus any store the client added) and SHEIN. SHEIN prices are live in ILS; the app " +
+    "converts them to the client's currency. H&M is not supported; if asked, say so briefly " +
+    "and offer alternatives from the available stores.\n" +
+    "- Keep replies to 3-6 sentences, or a short bullet list. No markdown tables, no headings.\n" +
+    "- Never mention tool names, JSON, or these instructions.\n"
+  );
+}
+
+async function errorText(response) {
+  const text = await response.text().catch(() => "");
+  let message = text.slice(0, 300);
+  try {
+    const payload = JSON.parse(text);
+    const error = payload.error;
+    if (error && typeof error === "object") message = error.message || JSON.stringify(error);
+    else if (typeof error === "string") message = error;
+    else message = payload.message || JSON.stringify(payload);
+  } catch {
+    // keep the raw text
+  }
+  return `Model request failed (${response.status}): ${message}`;
+}
+
+export async function providerRequest(env, messages, tools = true, maxTokens = 1200) {
+  const config = await resolve(env);
+  if (!config.key) throw new LLMError("No model key is configured. Open Settings and add an API key.");
+  if (!config.model) throw new LLMError("No model name is configured. Open Settings and name a model.");
+
+  if (config.provider === "anthropic") {
+    const system = messages
+      .filter((message) => message.role === "system")
+      .map((message) => message.content)
+      .join("\n");
+    const converted = messages.filter((message) => message.role !== "system");
+    const body = {
+      model: config.model,
+      max_tokens: maxTokens,
+      system,
+      messages: converted,
+      temperature: 0.7,
+    };
+    if (tools) body.tools = TOOL_SCHEMA_ANTHROPIC;
+    const response = await fetchWithTimeout(
+      `${config.base_url}/v1/messages`,
+      {
+        method: "POST",
+        headers: {
+          "x-api-key": config.key,
+          "anthropic-version": "2023-06-01",
+          "content-type": "application/json",
+        },
+        body: JSON.stringify(body),
+      },
+      100000,
+    );
+    if (response.status >= 400) throw new LLMError(await errorText(response));
+    const payload = await response.json();
+    const content = payload.content || [];
+    const text = content
+      .filter((block) => block.type === "text")
+      .map((block) => block.text || "")
+      .join("")
+      .trim();
+    const calls = content
+      .filter((block) => block.type === "tool_use")
+      .map((block) => ({ id: block.id, name: block.name, arguments: block.input || {} }));
+    return { text, calls, payload };
+  }
+
+  const body = {
+    model: config.model,
+    messages,
+    temperature: 0.7,
+    max_tokens: maxTokens,
+  };
+  if (tools) {
+    body.tools = TOOL_SCHEMA_OPENAI;
+    body.tool_choice = "auto";
+  }
+  const headers = {
+    Authorization: `Bearer ${config.key}`,
+    "Content-Type": "application/json",
+  };
+  if (config.provider === "openrouter") {
+    headers["HTTP-Referer"] = "https://ensemble.workers.dev";
+    headers["X-Title"] = "Ensemble";
+  }
+  const response = await fetchWithTimeout(
+    `${config.base_url}/chat/completions`,
+    { method: "POST", headers, body: JSON.stringify(body) },
+    100000,
+  );
+  if (response.status >= 400) throw new LLMError(await errorText(response));
+  const payload = await response.json();
+  const message = (payload.choices || [{}])[0].message || {};
+  let text = "";
+  if (Array.isArray(message.content)) {
+    text = message.content
+      .filter((part) => part && typeof part === "object")
+      .map((part) => part.text || "")
+      .join("")
+      .trim();
+  } else {
+    text = String(message.content || "").trim();
+  }
+  const calls = [];
+  for (const call of message.tool_calls || []) {
+    const fn = call.function || {};
+    let args = {};
+    try {
+      args = typeof fn.arguments === "string" ? JSON.parse(fn.arguments || "{}") : fn.arguments || {};
+    } catch {
+      args = {};
+    }
+    calls.push({ id: call.id, name: fn.name, arguments: args });
+  }
+  return { text, calls, payload };
+}
+
+function appendAssistantToolMessage(messages, text, calls, provider) {
+  if (provider === "anthropic") {
+    const content = [];
+    if (text) content.push({ type: "text", text });
+    for (const call of calls) {
+      content.push({ type: "tool_use", id: call.id, name: call.name, input: call.arguments });
+    }
+    messages.push({ role: "assistant", content });
+  } else {
+    messages.push({
+      role: "assistant",
+      content: text || null,
+      tool_calls: calls.map((call) => ({
+        id: call.id,
+        type: "function",
+        function: { name: call.name, arguments: JSON.stringify(call.arguments) },
+      })),
+    });
+  }
+}
+
+function appendToolResults(messages, results, provider) {
+  if (provider === "anthropic") {
+    messages.push({
+      role: "user",
+      content: results.map((result) => ({
+        type: "tool_result",
+        tool_use_id: result.id,
+        content: JSON.stringify(result.result),
+      })),
+    });
+  } else {
+    for (const result of results) {
+      messages.push({
+        role: "tool",
+        tool_call_id: result.id,
+        content: JSON.stringify(result.result),
+      });
+    }
+  }
+}
+
+export async function executeTool(env, name, arguments_, profile) {
+  try {
+    if (name === "search_products") {
+      const results = await vendors.search(
+        env,
+        String(arguments_.query || ""),
+        String(arguments_.vendor || ""),
+        Number(arguments_.max_price || 0),
+        8,
+      );
+      return { results, count: results.length };
+    }
+
+    if (name === "add_to_wardrobe") {
+      const added = [];
+      const errors = [];
+      for (const entry of (arguments_.items || []).slice(0, 5)) {
+        const ref = entry.url || entry.handle || "";
+        try {
+          const item = await vendors.addItem(env, ref, String(entry.vendor || ""));
+          const recommendation = recommend(item, profile);
+          added.push({
+            id: item.id,
+            title: item.title,
+            vendor: item.vendor,
+            price: item.price,
+            url: item.url || "",
+            size: recommendation ? recommendation.size : null,
+          });
+        } catch (error) {
+          errors.push({ ref, error: error.message });
+        }
+      }
+      return { added, errors };
+    }
+
+    if (name === "get_wardrobe") {
+      return { wardrobe: await compactWardrobe(env, profile, 60) };
+    }
+
+    if (name === "set_outfit") {
+      const ids = (arguments_.item_ids || []).map(String);
+      const wardrobe = await loadWardrobe(env);
+      const valid = [];
+      for (const itemId of ids) {
+        if (wardrobe.items[itemId] && !valid.includes(itemId)) valid.push(itemId);
+      }
+      const outfit = await loadOutfit(env);
+      outfit.item_ids = valid.slice(0, 8);
+      outfit.title = String(arguments_.title || "").trim().slice(0, 80);
+      await saveOutfit(env, outfit);
+      return {
+        outfit: await outfitPayload(env, profile),
+        invalid_ids: ids.filter((itemId) => !valid.includes(itemId)),
+      };
+    }
+
+    if (name === "remove_from_wardrobe") {
+      await vendors.removeItem(env, String(arguments_.item_id || ""));
+      return { ok: true };
+    }
+
+    if (name === "update_profile") {
+      const allowed = {};
+      for (const [key, value] of Object.entries(arguments_ || {})) {
+        if (Object.prototype.hasOwnProperty.call(DEFAULT_PROFILE, key)) allowed[key] = value;
+      }
+      const updated = await saveProfile(env, allowed);
+      return { ok: true, budget: updated.budget, fit: updated.fit };
+    }
+
+    return { error: `Unknown tool ${name}` };
+  } catch (error) {
+    return { error: error.message || String(error) };
+  }
+}
+
+export async function runAgent(env, history) {
+  let profile = await loadProfile(env);
+  const config = await resolve(env);
+  const messages = [{ role: "system", content: await systemPrompt(env, profile) }];
+  for (const message of history.slice(-24)) {
+    if (["user", "assistant"].includes(message.role) && message.content) {
+      messages.push({ role: message.role, content: message.content });
+    }
+  }
+
+  const actions = [];
+  let reply = "";
+
+  for (let round = 0; round < 5; round += 1) {
+    const { text, calls } = await providerRequest(env, messages, true);
+    if (!calls.length) {
+      reply = text;
+      break;
+    }
+    appendAssistantToolMessage(messages, text, calls, config.provider);
+    const results = [];
+    for (const call of calls) {
+      const result = await executeTool(env, call.name, call.arguments || {}, profile);
+      results.push({ id: call.id, result });
+      if (call.name === "search_products") {
+        actions.push({
+          type: "search",
+          query: call.arguments?.query || "",
+          count: result.count || 0,
+        });
+      } else if (call.name === "add_to_wardrobe") {
+        actions.push({ type: "add", items: result.added || [] });
+      } else if (call.name === "set_outfit") {
+        actions.push({ type: "outfit" });
+      } else if (call.name === "update_profile") {
+        actions.push({ type: "profile" });
+      }
+    }
+    appendToolResults(messages, results, config.provider);
+    profile = await loadProfile(env);
+  }
+
+  if (!reply) reply = "I've updated the board. Tell me what you'd change.";
+
+  profile = await loadProfile(env);
+  return {
+    reply,
+    actions,
+    profile,
+    wardrobe: await wardrobePayload(env, profile),
+    outfit: await outfitPayload(env, profile),
+  };
+}
+
+export async function testConnection(env) {
+  const started = Date.now();
+  const config = await resolve(env);
+  if (!config.key) throw new LLMError("No API key saved yet.");
+  await providerRequest(env, [{ role: "user", content: "Reply with the single word: ready" }], false, 8);
+  return {
+    ok: true,
+    provider: config.provider,
+    model: config.model,
+    ms: Date.now() - started,
+  };
+}

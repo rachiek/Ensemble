@@ -1,0 +1,20 @@
+{
+  "name": "ensemble",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Ensemble — AI stylist, on Cloudflare Workers",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "seed": "node scripts/seed-d1.mjs",
+    "db:local": "wrangler d1 execute ensemble --local --file=./schema.sql",
+    "db:remote": "wrangler d1 execute ensemble --remote --file=./schema.sql",
+    "db:seed:local": "node scripts/seed-d1.mjs && wrangler d1 execute ensemble --local --file=./seed.sql",
+    "db:seed:remote": "node scripts/seed-d1.mjs && wrangler d1 execute ensemble --remote --file=./seed.sql",
+    "d1:create": "wrangler d1 create ensemble",
+    "kv:create": "wrangler kv namespace create CACHE"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  }
+}

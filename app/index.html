@@ -309,7 +309,7 @@
 
       <div class="settings-section" id="p2b-section">
         <span class="meta-label">Stylist agent · prompt2bot</span>
-        <p class="settings-note">Run the stylist on prompt2bot instead of the model above. Ensemble publishes its tools through your public tunnel, and the chat is end-to-end encrypted through Alice &amp; Bot.</p>
+        <p class="settings-note">Run the stylist on prompt2bot instead of the model above. Ensemble publishes its tools at this app's public HTTPS address, and the chat is end-to-end encrypted through Alice &amp; Bot.</p>
         <label class="check-row">
           <input type="checkbox" id="p2b-enabled" />
           <span>Use prompt2bot for the stylist chat</span>
@@ -326,9 +326,9 @@
           <input id="p2b-public-id" type="text" autocomplete="off" placeholder="Paste it if the token cannot list bots" />
           <small>A token created inside a single bot cannot list your bots, so prompt2bot will not reveal its chat address. An account token from prompt2bot.com/settings fills this in automatically.</small>
         </label>
-        <label class="field field--block"><span>Public tunnel URL <em>HTTPS</em></span>
-          <input id="p2b-base-url" type="text" autocomplete="off" placeholder="https://example.trycloudflare.com" />
-          <small>Point cloudflared or ngrok at 127.0.0.1:4175. Only the signed tool endpoints are reachable through the tunnel.</small>
+        <label class="field field--block"><span>Public app URL <em>HTTPS</em></span>
+          <input id="p2b-base-url" type="text" autocomplete="off" placeholder="https://ensemble.example.workers.dev" />
+          <small>Filled in automatically from this app's address. Only the signed tool endpoints are reachable there.</small>
         </label>
         <div class="settings-actions">
           <button type="button" class="btn btn--line btn--sm" id="btn-p2b-publish">Connect &amp; publish tools</button>

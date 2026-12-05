@@ -281,7 +281,7 @@ function updateP2bUI() {
   } else if (!p2b.public_id && !typedPublic) {
     text = "Add the bot's Alice & Bot public ID, then press Connect & publish.";
   } else if (!p2b.base_url && !typedBase) {
-    text = "Add the public HTTPS tunnel URL, then publish the tools.";
+    text = "Add the public HTTPS app URL, then publish the tools.";
   } else if (p2b.last_error) {
     text = p2b.last_error;
     kind = "is-error";
@@ -323,7 +323,7 @@ async function provisionP2b() {
     return;
   }
   if (!p2b.base_url) {
-    toast("Add the public HTTPS tunnel URL first.", true);
+    toast("Add the public HTTPS app URL first.", true);
     return;
   }
   if (button) {
