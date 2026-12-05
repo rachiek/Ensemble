@@ -22,14 +22,27 @@ INTERVAL="${INTERVAL:-60}"
 log() { printf '%s %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$*" >> "$WATCH_LOG"; }
 
 # Only one watchdog at a time: launchd, start.sh and a manual run can all try.
-# macOS has no flock(1), so use an atomic mkdir lock with a stale-PID check.
+# macOS has no flock(1), so use an atomic mkdir lock. A new process must not
+# remove the lock while its owner is between mkdir and writing the pid file.
 LOCK_DIR="/tmp/ensemble-watch.lock"
 if ! mkdir "$LOCK_DIR" 2>/dev/null; then
+  # Give the owner a moment to publish its pid before deciding it is stale.
+  for _ in 1 2 3 4 5 6 7 8 9 10; do
+    [ -s "$LOCK_DIR/pid" ] && break
+    sleep 0.2
+  done
   other="$(cat "$LOCK_DIR/pid" 2>/dev/null || true)"
-  if [ -n "$other" ] && kill -0 "$other" 2>/dev/null; then
+  if [ -z "$other" ]; then
+    age=$(( $(date +%s) - $(stat -f %m "$LOCK_DIR" 2>/dev/null || echo 0) ))
+    if [ "$age" -lt 10 ]; then
+      echo "watchdog is already starting (lock held); exiting" >&2
+      exit 0
+    fi
+  elif kill -0 "$other" 2>/dev/null; then
     echo "watchdog already running (pid $other)" >&2
     exit 0
   fi
+  # Owner is gone (or never wrote a pid): take over the stale lock.
   rm -rf "$LOCK_DIR"
   mkdir "$LOCK_DIR" 2>/dev/null || { echo "could not take watchdog lock" >&2; exit 1; }
 fi
