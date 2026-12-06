@@ -363,7 +363,11 @@ export function initChat() {
     updateTyping();
     const grew = next.thread.length > (previous.thread?.length || 0);
     const last = next.thread[next.thread.length - 1];
-    if (grew && last?.role === "assistant") syncBoard();
+    if (grew && last?.role === "assistant") {
+      syncBoard();
+      // A tool write can land a beat after the reply; read once more.
+      setTimeout(syncBoard, 1500);
+    }
   });
 
   document.addEventListener("ensemble:chat-reset", () => {

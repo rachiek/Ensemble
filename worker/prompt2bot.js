@@ -251,6 +251,35 @@ export async function handleTool(env, name, params, meta) {
   return executeTool(env, name, params || {}, await loadProfile(env));
 }
 
+async function publishTools(apiToken, botId, tools, base) {
+  const expected = `${String(base).replace(/\/+$/, "")}/api/p2b/tools/`;
+  const payload = {
+    apiToken,
+    botId,
+    tools,
+    enableCodeExecution: false,
+    enableTaskManagement: false,
+    enableImageGeneration: false,
+    enableBrowserUse: true,
+    enableWebSearch: true,
+  };
+  let lastUrls = [];
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const result = await call("set-custom-tools", payload);
+    if (result.success === false) {
+      throw new Prompt2BotError(String(result.error || "Tool update failed."));
+    }
+    const info = await call("get-bot-info", { apiToken, botId });
+    lastUrls = (info.tools || []).map((tool) => String(tool.url || ""));
+    if (lastUrls.length && lastUrls.every((url) => url.startsWith(expected))) {
+      return lastUrls;
+    }
+  }
+  throw new Prompt2BotError(
+    "prompt2bot accepted the tools but kept older URLs. Press Connect & publish tools again.",
+  );
+}
+
 export async function provision(env, baseUrl = "", rotateSecret = true, origin = "") {
   const config = await p2bConfig(env);
   requireCredentials(config);
@@ -304,19 +333,7 @@ export async function provision(env, baseUrl = "", rotateSecret = true, origin =
     }
 
     const tools = toolDefinitions(base);
-    const toolsPayload = await call("set-custom-tools", {
-      apiToken: config.token,
-      botId: config.bot_id,
-      tools,
-      enableCodeExecution: false,
-      enableTaskManagement: false,
-      enableImageGeneration: false,
-      enableBrowserUse: true,
-      enableWebSearch: true,
-    });
-    if (toolsPayload.success === false) {
-      throw new Prompt2BotError(String(toolsPayload.error || "Tool update failed."));
-    }
+    const published = await publishTools(config.token, config.bot_id, tools, base);
 
     await saveSettings(env, {
       prompt2bot: { configured_at: Math.floor(Date.now() / 1000), last_error: "" },
@@ -330,6 +347,7 @@ export async function provision(env, baseUrl = "", rotateSecret = true, origin =
       },
       base_url: base,
       tools: tools.map((tool) => tool.name),
+      published_urls: published,
       secret_rotated: rotated,
     };
   } catch (error) {
