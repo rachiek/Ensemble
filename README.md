@@ -89,10 +89,12 @@ lives in Cloudflare's secret store, so treat the Worker as the trust boundary.
 
 - Workers allow ~10 ms CPU per request. Time spent waiting on shops and model APIs does
   not count; the JSON work here is small.
-- Cloudflare egress IPs are shared. Shopify sometimes rate-limits its product JSON, so
-  imports retry and fall back to its `search/suggest.json` endpoint. SHEIN is the open
-  risk: if Cloudflare's IPs are blocked, search still works through the BFF endpoint on
-  a normal IP, but the deployed Worker may need a proxy for SHEIN.
+- Cloudflare egress IPs are shared, and Shopify sometimes answers them with a bot
+  challenge instead of product JSON. The Worker retries, falls back to Shopify's
+  `search/suggest.json` endpoint, and finally fetches the same public JSON through
+  [Jina Reader](https://r.jina.ai) (`https://r.jina.ai/<url>`), which is stateless and
+  needs no key. SHEIN's BFF endpoints answer Cloudflare directly today, so no proxy is
+  configured.
 - `APP_PASSWORD` is recommended while the URL is public. Without it anyone who finds the
   URL can use your saved model keys.
 

@@ -13,14 +13,14 @@
       "binding": "DB",
       "database_name": "ensemble",
       // Replace with the database_id printed by `wrangler d1 create ensemble`.
-      "database_id": "00000000-0000-0000-0000-000000000000"
+      "database_id": "377c5822-1603-4757-aaf4-414279b7c795"
     }
   ],
   "kv_namespaces": [
     {
       "binding": "CACHE",
       // Replace with the id printed by `wrangler kv namespace create CACHE`.
-      "id": "00000000000000000000000000000000"
+      "id": "07af9a74ae7347c3bb2cc23bb5e73fd7"
     }
   ],
   "observability": {

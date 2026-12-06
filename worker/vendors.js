@@ -1,5 +1,5 @@
 import { NAMED } from "./colors.js";
-import { fetchWithTimeout, retryFetch, UA } from "./http.js";
+import { fetchWithTimeout, UA } from "./http.js";
 import { convert } from "./money.js";
 import { loadProfile, loadVendors, loadWardrobe, saveWardrobe } from "./store.js";
 
@@ -609,29 +609,76 @@ async function fetchShein(domain, goodsId, ref, vendors) {
   };
 }
 
+const SHOPIFY_HEADERS = {
+  "User-Agent": UA,
+  Accept: "application/json",
+  "Accept-Language": "en-US,en;q=0.9",
+};
+
+function parseJsonText(text) {
+  let body = String(text || "").trim();
+  const marker = "Markdown Content:";
+  const index = body.indexOf(marker);
+  if (index >= 0) body = body.slice(index + marker.length).trim();
+  if (body.startsWith("```")) {
+    body = body
+      .replace(/^```[a-zA-Z0-9_-]*\s*/, "")
+      .replace(/```\s*$/, "")
+      .trim();
+  }
+  const start = body.indexOf("{");
+  const end = body.lastIndexOf("}");
+  if (start >= 0 && end > start) body = body.slice(start, end + 1);
+  try {
+    return JSON.parse(body);
+  } catch {
+    return null;
+  }
+}
+
+// Shopify serves a bot challenge to Cloudflare's shared egress IPs. Jina
+// Reader fetches the same public JSON from its own network, so it is a
+// stateless fallback when the direct request is challenged.
+async function jinaJson(url, timeout = 25000) {
+  let response;
+  try {
+    response = await fetchWithTimeout(
+      `https://r.jina.ai/${url}`,
+      { headers: { Accept: "text/plain", "X-No-Cache": "true" } },
+      timeout,
+    );
+  } catch {
+    return null;
+  }
+  if (!response.ok) return null;
+  return parseJsonText(await response.text());
+}
+
+async function fetchShopifyJson(url, timeout = 12000) {
+  let response = null;
+  try {
+    response = await fetchWithTimeout(url, { headers: SHOPIFY_HEADERS }, timeout);
+    if (response.ok) {
+      try {
+        return { data: await response.json(), status: response.status };
+      } catch {
+        // fall through to Jina
+      }
+    }
+  } catch {
+    // fall through to Jina
+  }
+  const data = await jinaJson(url);
+  return { data, status: response ? response.status : 0 };
+}
+
 async function shopifySearch(entry, query, limit) {
   const domain = entry.domain;
   const url =
     `https://${domain}/search/suggest.json?q=${encodeURIComponent(query)}` +
     `&resources[type]=product&resources[limit]=${limit}`;
-  let payload;
-  try {
-    const response = await retryFetch(
-      url,
-      {
-        headers: {
-          "User-Agent": UA,
-          Accept: "application/json",
-          "Accept-Language": "en-US,en;q=0.9",
-        },
-      },
-      2,
-    );
-    if (!response.ok) return [];
-    payload = await response.json();
-  } catch {
-    return [];
-  }
+  const { data: payload } = await fetchShopifyJson(url);
+  if (!payload) return [];
   const products = payload?.resources?.results?.products || [];
   const items = [];
   for (const product of products) {
@@ -687,29 +734,14 @@ function colourLike(value) {
 }
 
 async function fetchShopify(domain, handle, vendors) {
-  const response = await retryFetch(
+  const { data: productData, status } = await fetchShopifyJson(
     `https://${domain}/products/${encodeURIComponent(handle)}.json`,
-    {
-      headers: {
-        "User-Agent": UA,
-        Accept: "application/json",
-        "Accept-Language": "en-US,en;q=0.9",
-      },
-    },
-    2,
   );
-  if (response.status === 404) {
+  if (status === 404) {
     throw new Error("That product page no longer exists — it may have sold out or moved.");
   }
 
-  let product = {};
-  if (response.ok) {
-    try {
-      product = (await response.json()).product || {};
-    } catch {
-      product = {};
-    }
-  }
+  let product = productData?.product || {};
 
   // Shopify's product endpoint is rate-limited aggressively. Its search
   // suggest endpoint usually still answers, and it carries enough detail to
@@ -719,26 +751,8 @@ async function fetchShopify(domain, handle, vendors) {
     const suggestUrl =
       `https://${domain}/search/suggest.json?q=${query}` +
       "&resources[type]=product&resources[limit]=10";
-    let suggested = [];
-    try {
-      const suggest = await retryFetch(
-        suggestUrl,
-        {
-          headers: {
-            "User-Agent": UA,
-            Accept: "application/json",
-            "Accept-Language": "en-US,en;q=0.9",
-          },
-        },
-        2,
-      );
-      if (suggest.ok) {
-        const payload = await suggest.json();
-        suggested = payload?.resources?.results?.products || [];
-      }
-    } catch {
-      suggested = [];
-    }
+    const { data: payload } = await fetchShopifyJson(suggestUrl);
+    const suggested = payload?.resources?.results?.products || [];
     const match =
       suggested.find((entry) => String(entry.handle) === String(handle)) || suggested[0];
     if (match) {
@@ -979,39 +993,18 @@ export async function removeItem(env, itemId) {
 
 export async function fetchVariants(domain, handle) {
   try {
-    const response = await retryFetch(
+    const { data } = await fetchShopifyJson(
       `https://${domain}/products/${encodeURIComponent(handle)}.js`,
-      {
-        headers: {
-          "User-Agent": UA,
-          Accept: "application/json",
-          "Accept-Language": "en-US,en;q=0.9",
-        },
-      },
-      2,
     );
-    if (!response.ok) return [];
-    const payload = await response.json();
-    return compactVariants(payload || {});
+    return data ? compactVariants(data || {}) : [];
   } catch {
     return [];
   }
 }
 
 export async function probeStore(domain) {
-  const response = await retryFetch(
-    `https://${domain}/products.json?limit=1`,
-    {
-      headers: {
-        "User-Agent": UA,
-        Accept: "application/json",
-        "Accept-Language": "en-US,en;q=0.9",
-      },
-    },
-    1,
-  );
-  if (!response.ok) throw new Error("This store does not expose product data.");
-  await response.json();
+  const { data } = await fetchShopifyJson(`https://${domain}/products.json?limit=1`);
+  if (!data) throw new Error("This store does not expose product data.");
   return true;
 }
 
