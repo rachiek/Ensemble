@@ -96,7 +96,10 @@
           </svg>
         </button>
       </form>
-      <p class="composer__hint"><span id="chat-engine">Ensemble</span> · Enter to send · Shift + Enter for a new line</p>
+      <div class="composer__foot">
+        <p class="composer__hint"><span id="chat-engine">Ensemble</span> · Enter to send · Shift + Enter for a new line</p>
+        <button type="button" class="text-link composer__clear" id="btn-clear-chat">Clear chat</button>
+      </div>
     </div>
 
     <div class="view" id="view-wardrobe">
@@ -215,9 +218,8 @@
         <div id="size-list" class="size-list"><p class="muted">Add pieces to see size matches from your measurements.</p></div>
       </div>
 
-      <div class="look-actions">
-        <button class="btn btn--line btn--sm" id="btn-copy-list">Copy shopping list</button>
-        <button class="btn btn--ghost btn--sm" id="btn-clear-look">Clear board</button>
+      <div class="look-actions look-actions--single">
+        <button class="btn btn--line" id="btn-clear-look">Clear board</button>
       </div>
     </div>
   </section>

@@ -471,41 +471,6 @@ async function clearBoard() {
   }
 }
 
-async function copyShoppingList() {
-  const outfit = state.outfit;
-  const items = outfit?.items || [];
-  if (!items.length) {
-    toast("Add a piece first.", true);
-    return;
-  }
-  const lines = [`ENSEMBLE — ${outfit.title || "Current edit"}`, ""];
-  items.forEach((item, index) => {
-    const rec = item.size_recommendation;
-    lines.push(
-      `${index + 1}. ${item.title} — ${item.vendor}${rec ? ` — size ${rec.size}` : ""} — ${money(
-        item.price,
-        outfit.currency
-      )}`
-    );
-    lines.push(`   ${item.url}`);
-  });
-  lines.push("");
-  lines.push(`Total: ${money(outfit.total, outfit.currency)}${outfit.budget ? ` of ${money(outfit.budget, outfit.currency)}` : ""}`);
-  const text = lines.join("\n");
-  try {
-    await navigator.clipboard.writeText(text);
-    toast("Shopping list copied.");
-  } catch {
-    const area = document.createElement("textarea");
-    area.value = text;
-    document.body.appendChild(area);
-    area.select();
-    document.execCommand("copy");
-    area.remove();
-    toast("Shopping list copied.");
-  }
-}
-
 export function initBoard() {
   const canvas = document.getElementById("look-canvas");
   if (canvas) {
@@ -542,7 +507,6 @@ export function initBoard() {
     });
   }
   document.getElementById("btn-clear-look")?.addEventListener("click", clearBoard);
-  document.getElementById("btn-copy-list")?.addEventListener("click", copyShoppingList);
 
   document.querySelectorAll("[data-board-view]").forEach((button) => {
     button.addEventListener("click", () => setBoardView(button.dataset.boardView));

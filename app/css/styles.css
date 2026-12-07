@@ -498,8 +498,16 @@ button.action-pill:hover { color: var(--ink); border-color: var(--line-strong); 
   font-size: 9.5px;
   letter-spacing: 0.05em;
   color: var(--faint);
+}
+
+.composer__foot {
+  display: flex;
+  align-items: center;
+  gap: 12px;
   padding: 0 clamp(20px, 4vw, 52px) 12px;
 }
+.composer__hint { flex: 1; min-width: 0; }
+.composer__clear { margin-left: auto; flex-shrink: 0; }
 
 /* ---------- wardrobe ---------- */
 
@@ -1237,6 +1245,12 @@ button.action-pill:hover { color: var(--ink); border-color: var(--line-strong); 
 .size-row__note .low { color: var(--error); }
 
 .look-actions { display: flex; gap: 8px; margin-top: 15px; }
+.look-actions--single .btn {
+  width: 100%;
+  padding: 13px 18px;
+  font-size: 11.5px;
+  letter-spacing: 0.14em;
+}
 
 /* ---------- modals ---------- */
 

@@ -666,6 +666,7 @@ export function initProfile() {
   document.getElementById("btn-p2b-publish")?.addEventListener("click", provisionP2b);
   document.getElementById("btn-p2b-disconnect")?.addEventListener("click", disconnectP2b);
   document.getElementById("btn-reset-chat")?.addEventListener("click", resetChat);
+  document.getElementById("btn-clear-chat")?.addEventListener("click", resetChat);
 
   document.getElementById("btn-add-vendor")?.addEventListener("click", addVendor);
   for (const id of ["vendor-domain", "vendor-name"]) {
