@@ -215,6 +215,7 @@ async function syncBoard() {
       profile: data.profile,
       wardrobe: data.wardrobe,
       outfit: data.outfit,
+      saved: data.saved,
     });
   } catch (error) {
     console.warn("Could not refresh the board after a bot turn.", error);

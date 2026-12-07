@@ -1,7 +1,7 @@
 import { NAMED } from "./colors.js";
 import { fetchWithTimeout, UA } from "./http.js";
 import { convert } from "./money.js";
-import { loadProfile, loadVendors, loadWardrobe, saveWardrobe } from "./store.js";
+import { loadProfile, loadSaved, loadVendors, loadWardrobe, saveSaved, saveWardrobe } from "./store.js";
 
 const SHEIN_CURRENCY_SYMBOLS = [
   ["C$", "CAD"],
@@ -988,6 +988,11 @@ export async function removeItem(env, itemId) {
   const wardrobe = await loadWardrobe(env);
   delete wardrobe.items[itemId];
   await saveWardrobe(env, wardrobe);
+  const saved = await loadSaved(env);
+  if (saved.item_ids.includes(itemId)) {
+    saved.item_ids = saved.item_ids.filter((id) => id !== itemId);
+    await saveSaved(env, saved);
+  }
   return wardrobe;
 }
 

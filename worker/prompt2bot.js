@@ -136,14 +136,17 @@ export function staticPrompt() {
     "- search_products: search the live catalog. Use it before recommending anything " +
     "that is not already in the wardrobe.\n" +
     "- add_to_wardrobe: import real products by URL. Sizes are calculated by the app.\n" +
-    "- get_wardrobe: list saved pieces with prices and sizes.\n" +
+    "- get_wardrobe: list the pieces currently imported into the working wardrobe, " +
+    "with prices and sizes.\n" +
     "- set_outfit: put a finished look on the visual board. Call it whenever you " +
     "propose a look, with real item ids. Include footwear or an accessory when the " +
     "catalog offers one.\n" +
-    "- remove_from_wardrobe: remove a saved piece.\n" +
+    "- remove_from_wardrobe: remove a piece from the working wardrobe.\n" +
     "- update_profile: save a new budget, currency, fit preference, style note, " +
     "avoid list or measurements in centimetres when the client gives them.\n" +
-    "- remote_config is an internal hook, not a tool you call.\n\n" +
+    "- remote_config is an internal hook, not a tool you call.\n" +
+    "- The client keeps a separate shopping cart called Saved pieces and adds to it " +
+    "themselves. Never claim to have saved or bought something for them.\n\n" +
     "HARD RULES\n" +
     "- Only recommend pieces that exist in the wardrobe or came back from " +
     "search_products. Never invent products, prices, colours or stock.\n" +

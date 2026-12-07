@@ -372,6 +372,21 @@ export async function saveWardrobe(env, wardrobe) {
   return wardrobe;
 }
 
+export async function loadSaved(env) {
+  const data = await doc(env, "saved", { item_ids: [] });
+  if (!data || typeof data !== "object" || !Array.isArray(data.item_ids)) {
+    return { item_ids: [] };
+  }
+  return { item_ids: [...new Set(data.item_ids.map(String))] };
+}
+
+export async function saveSaved(env, saved) {
+  const itemIds = [...new Set((saved.item_ids || []).map(String))];
+  const data = { item_ids: itemIds, updated_at: Math.floor(Date.now() / 1000) };
+  await putDoc(env, "saved", data);
+  return data;
+}
+
 export async function loadOutfit(env) {
   const data = await doc(env, "outfit", { item_ids: [], title: "", updated_at: 0 });
   if (!data || typeof data !== "object" || Array.isArray(data)) {

@@ -10,6 +10,11 @@ The cards use the shops' own photography, so they are faithful but fragmented: e
 shot shows one piece on its own. The mannequin view sends the selected product shots to an
 image model and asks for one studio picture of a dress form wearing exactly those pieces.
 
+The app has three tabs: **Stylist** for the conversation, **Wardrobe** for free search across
+the live shops, and **Saved pieces** for a shopping-cart-style list. Search results can go onto
+the look for comparison or be saved; only pieces the user actively saves land in the cart, which
+shows a running total and can be cleared in one press.
+
 ---
 
 ## Run it
@@ -154,9 +159,9 @@ The tools are:
 |---|---|
 | `search_products` | Search the live catalog |
 | `add_to_wardrobe` | Import a real product by URL |
-| `get_wardrobe` | List saved pieces, prices and sizes |
+| `get_wardrobe` | List the working wardrobe, prices and sizes |
 | `set_outfit` | Put a look on the board |
-| `remove_from_wardrobe` | Remove a piece |
+| `remove_from_wardrobe` | Remove a piece from the working wardrobe |
 | `update_profile` | Save budget, fit, notes or measurements |
 | `remote_config` | Internal hook; injects the live client brief on every message |
 
@@ -251,10 +256,10 @@ describing outfits:
 | Tool | Effect |
 |---|---|
 | `search_products` | Searches the connected shops for real, purchasable pieces |
-| `add_to_wardrobe` | Imports products by URL into your rail |
-| `get_wardrobe` | Lists saved pieces with recommended sizes |
+| `add_to_wardrobe` | Imports products by URL into the working wardrobe |
+| `get_wardrobe` | Lists the working wardrobe with recommended sizes |
 | `set_outfit` | Puts a finished look on the board |
-| `remove_from_wardrobe` | Clears a piece from rail and board |
+| `remove_from_wardrobe` | Removes a piece from the working wardrobe and board |
 | `update_profile` | Changes budget, fit preference, style notes or measurements |
 
 Every reply is grounded in the tool results; the system prompt forbids inventing products,
@@ -332,10 +337,10 @@ ensemble/
 ├── app/                 Vanilla ES-module frontend
 │   ├── index.html
 │   ├── css/styles.css
-│   └── js/              api, state, dom, buy, board, wardrobe, chat, p2b-chat, profile, main
+│   └── js/              api, state, dom, buy, board, wardrobe, saved, chat, p2b-chat, profile, main
 ├── dev/mock_llm.py      Keyless mock model for testing the agent loop
 ├── dev/mock_image.py    Keyless mock image endpoint for testing the mannequin view
-└── data/                Runtime state (git-ignored): profile, wardrobe, chat, media cache
+└── data/                Runtime state (git-ignored): profile, wardrobe, saved, chat, media cache
 ```
 
 State is human-readable JSON in `ensemble/data/`, so you can inspect, back it up, or reset it

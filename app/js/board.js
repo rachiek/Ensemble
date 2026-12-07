@@ -49,6 +49,7 @@ function harmonyMarkup(outfit) {
 function cardMarkup(item, index) {
   const rec = item.size_recommendation;
   const low = rec && rec.confidence < 0.55;
+  const saved = (state.saved?.items || []).some((piece) => piece.id === item.id);
   const sizePill = rec
     ? `<span class="size-pill ${low ? "size-pill--low" : ""}" title="${escapeHtml(rec.note || "")}">Size ${escapeHtml(
         rec.size
@@ -76,6 +77,11 @@ function cardMarkup(item, index) {
           ${sizePill}
         </div>
         ${buyMarkup(item, rec?.size || "")}
+        <button type="button" class="look-card__save ${saved ? "is-saved" : ""}" data-save-board="${escapeHtml(
+          item.id
+        )}" aria-pressed="${saved ? "true" : "false"}" title="${
+          saved ? "Remove from saved pieces" : "Save this piece to buy"
+        }">${saved ? "Saved to shop" : "Save to shop"}</button>
       </div>
     </article>`;
 }
@@ -413,6 +419,19 @@ export function updateChrome(outfit = state.outfit) {
   if (wrap) wrap.classList.toggle("is-over", Boolean(outfit?.over_budget));
 }
 
+async function toggleSaved(itemId) {
+  const saved = (state.saved?.items || []).some((piece) => piece.id === itemId);
+  try {
+    const result = saved
+      ? await api.saved({ action: "remove", id: itemId })
+      : await api.saved({ action: "add", id: itemId });
+    patch({ saved: result.saved });
+    toast(saved ? "Removed from saved pieces." : "Saved for your shopping list.");
+  } catch (error) {
+    toast(error.message, true);
+  }
+}
+
 export async function addToBoard(itemId, { silent = false } = {}) {
   const current = state.outfit?.item_ids || [];
   if (current.includes(itemId)) return false;
@@ -513,6 +532,12 @@ export function initBoard() {
       if (remove) {
         event.preventDefault();
         removeFromBoard(remove.dataset.remove);
+        return;
+      }
+      const save = event.target.closest("[data-save-board]");
+      if (save) {
+        event.preventDefault();
+        toggleSaved(save.dataset.saveBoard);
       }
     });
   }

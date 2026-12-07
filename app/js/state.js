@@ -2,6 +2,7 @@ export const state = {
   profile: null,
   wardrobe: { items: [], count: 0 },
   outfit: { item_ids: [], items: [], total: 0, budget: 0, currency: "USD", palette: null, sizes: [] },
+  saved: { item_ids: [], items: [], count: 0, total: 0, currency: "USD" },
   chat: { messages: [] },
   settings: { provider: "openai", model: "", has_key: false },
   vendors: [],
@@ -38,6 +39,7 @@ export function hydrate(data) {
     profile: data.profile,
     wardrobe: data.wardrobe || { items: [] },
     outfit: data.outfit || state.outfit,
+    saved: data.saved || state.saved,
     chat: data.chat || { messages: [] },
     settings: data.settings || state.settings,
     vendors: data.vendors || [],
@@ -48,7 +50,7 @@ export function hydrate(data) {
 
 export function applyChatResult(result) {
   const partial = {};
-  for (const key of ["profile", "wardrobe", "outfit", "chat"]) {
+  for (const key of ["profile", "wardrobe", "outfit", "saved", "chat"]) {
     if (result[key]) partial[key] = result[key];
   }
   patch(partial);

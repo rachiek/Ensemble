@@ -39,7 +39,7 @@ async function switchCurrency(event) {
     // Send only the currency so the server keeps the same real budget and
     // converts it into the new denomination.
     const result = await api.saveProfile({ currency: next });
-    patch({ profile: result.profile, wardrobe: result.wardrobe, outfit: result.outfit });
+    patch({ profile: result.profile, wardrobe: result.wardrobe, outfit: result.outfit, saved: result.saved });
     const budgetUnit = document.getElementById("budget-modal-unit");
     if (budgetUnit) budgetUnit.textContent = state.profile?.currency || next;
     toast(`Prices now shown in ${next}.`);
@@ -104,7 +104,7 @@ async function saveProfile(event) {
   if (submit) submit.disabled = true;
   try {
     const result = await api.saveProfile(readProfileForm());
-    patch({ profile: result.profile, wardrobe: result.wardrobe, outfit: result.outfit });
+    patch({ profile: result.profile, wardrobe: result.wardrobe, outfit: result.outfit, saved: result.saved });
     syncCurrencySwitch();
     closeModal("modal-profile");
     toast("Brief saved — sizes recalculated.");
@@ -143,7 +143,7 @@ async function saveBudget(event) {
   if (submit) submit.disabled = true;
   try {
     const result = await api.saveProfile({ budget: value });
-    patch({ profile: result.profile, wardrobe: result.wardrobe, outfit: result.outfit });
+    patch({ profile: result.profile, wardrobe: result.wardrobe, outfit: result.outfit, saved: result.saved });
     closeModal("modal-budget");
     toast(value ? `Budget set to ${money(value, budgetCurrency())}.` : "Budget cleared.");
   } catch (error) {
@@ -156,7 +156,7 @@ async function saveBudget(event) {
 async function clearBudget() {
   try {
     const result = await api.saveProfile({ budget: 0 });
-    patch({ profile: result.profile, wardrobe: result.wardrobe, outfit: result.outfit });
+    patch({ profile: result.profile, wardrobe: result.wardrobe, outfit: result.outfit, saved: result.saved });
     closeModal("modal-budget");
     toast("Budget cleared.");
   } catch (error) {

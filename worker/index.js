@@ -2,19 +2,21 @@ import { timingSafeEqual } from "./crypto.js";
 import { fail, json, readJson, fetchWithTimeout } from "./http.js";
 import { convert } from "./money.js";
 import { generate, RenderError, serveRender } from "./render.js";
-import { outfitPayload, wardrobePayload } from "./state.js";
+import { outfitPayload, savedPayload, wardrobePayload } from "./state.js";
 import {
   DEFAULT_PROFILE,
   IMAGE_MODELS,
   loadChat,
   loadOutfit,
   loadProfile,
+  loadSaved,
   loadVendors,
   loadWardrobe,
   publicSettings,
   saveChat,
   saveOutfit,
   saveProfile,
+  saveSaved,
   saveSettings,
   saveVendors,
 } from "./store.js";
@@ -68,6 +70,7 @@ async function bootstrap(env, origin) {
     profile,
     wardrobe: await wardrobePayload(env, profile),
     outfit: await outfitPayload(env, profile),
+    saved: await savedPayload(env, profile),
     chat: await loadChat(env),
     settings: await publicSettings(env, origin),
     vendors: await loadVendors(env),
@@ -240,6 +243,7 @@ async function handlePost(env, request, path, origin) {
         profile,
         wardrobe: await wardrobePayload(env, profile),
         outfit: await outfitPayload(env, profile),
+        saved: await savedPayload(env, profile),
       });
     }
 
@@ -252,6 +256,7 @@ async function handlePost(env, request, path, origin) {
         item,
         wardrobe: await wardrobePayload(env, profile),
         outfit: await outfitPayload(env, profile),
+        saved: await savedPayload(env, profile),
       });
     }
 
@@ -263,7 +268,35 @@ async function handlePost(env, request, path, origin) {
       return json({
         wardrobe: await wardrobePayload(env, profile),
         outfit: await outfitPayload(env, profile),
+        saved: await savedPayload(env, profile),
       });
+    }
+
+    if (path === "/api/saved") {
+      const action = String(body.action || "add").toLowerCase();
+      const saved = await loadSaved(env);
+      if (action === "clear") {
+        saved.item_ids = [];
+      } else if (action === "set") {
+        const wardrobe = await loadWardrobe(env);
+        const requested = Array.isArray(body.item_ids) ? body.item_ids : [];
+        saved.item_ids = requested
+          .map(String)
+          .filter((id, index, list) => wardrobe.items[id] && list.indexOf(id) === index);
+      } else {
+        const itemId = String(body.id || "").trim();
+        if (!itemId) return fail("Missing item id.", 400);
+        const wardrobe = await loadWardrobe(env);
+        if (!wardrobe.items[itemId]) return fail("That piece is not in your wardrobe yet.", 400);
+        if (action === "remove") {
+          saved.item_ids = saved.item_ids.filter((id) => id !== itemId);
+        } else {
+          if (!saved.item_ids.includes(itemId)) saved.item_ids.push(itemId);
+        }
+      }
+      await saveSaved(env, saved);
+      const profile = await loadProfile(env);
+      return json({ saved: await savedPayload(env, profile) });
     }
 
     if (path === "/api/search") {
@@ -476,6 +509,7 @@ async function handleGet(env, request, url, origin) {
       profile,
       wardrobe: await wardrobePayload(env, profile),
       outfit: await outfitPayload(env, profile),
+      saved: await savedPayload(env, profile),
       settings: await publicSettings(env, origin),
     });
   }

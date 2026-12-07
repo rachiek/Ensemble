@@ -2,7 +2,7 @@ import * as cart from "./cart.js";
 import { evaluatePalette } from "./colors.js";
 import { convert } from "./money.js";
 import { recommend, serialiseItem } from "./sizing.js";
-import { loadOutfit, loadWardrobe, renderFor } from "./store.js";
+import { loadOutfit, loadSaved, loadWardrobe, renderFor } from "./store.js";
 
 const money = (value) => Math.round(Number(value || 0) * 100) / 100;
 
@@ -32,6 +32,25 @@ export async function wardrobePayload(env, profile) {
   );
   items.sort((a, b) => Number(b.added_at || 0) - Number(a.added_at || 0));
   return { items, count: items.length };
+}
+
+export async function savedPayload(env, profile) {
+  const saved = await loadSaved(env);
+  const wardrobe = await loadWardrobe(env);
+  const items = [];
+  for (const itemId of saved.item_ids) {
+    const item = wardrobe.items[itemId];
+    if (!item) continue;
+    items.push(await presentItem(env, item, profile));
+  }
+  const total = money(items.reduce((sum, item) => sum + Number(item.price || 0), 0));
+  return {
+    item_ids: items.map((item) => item.id),
+    items,
+    count: items.length,
+    total,
+    currency: profile.currency || "USD",
+  };
 }
 
 export async function outfitPayload(env, profile) {

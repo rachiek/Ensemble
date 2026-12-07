@@ -3,6 +3,7 @@ import { initBoard } from "./board.js";
 import { initChat } from "./chat.js";
 import { initOverlays, toast } from "./dom.js";
 import { initProfile } from "./profile.js";
+import { initSaved } from "./saved.js";
 import { hydrate, onChange, state } from "./state.js";
 import { initWardrobe } from "./wardrobe.js";
 
@@ -70,6 +71,7 @@ async function boot() {
     initBoard();
     initChat();
     initWardrobe();
+    initSaved();
     initProfile();
 
     onChange(updateModelBanner);

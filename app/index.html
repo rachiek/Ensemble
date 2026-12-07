@@ -25,6 +25,7 @@
   <nav class="viewnav" aria-label="Views">
     <button class="viewnav__btn is-active" data-view="stylist">Stylist</button>
     <button class="viewnav__btn" data-view="wardrobe">Wardrobe</button>
+    <button class="viewnav__btn" data-view="saved">Saved <span class="viewnav__count" id="saved-nav-count" hidden>0</span></button>
   </nav>
 
   <div class="masthead__tools">
@@ -105,7 +106,7 @@
             <p class="eyebrow">Live catalog</p>
             <h2>Find a piece</h2>
           </div>
-          <span class="count-pill" id="wardrobe-count">0 saved</span>
+          <span class="count-pill" id="wardrobe-count">0 stores</span>
         </div>
 
         <form class="searchbar" id="search-form">
@@ -126,19 +127,39 @@
 
         <div id="search-status" class="search-status is-hidden"></div>
         <div id="search-results" class="result-grid"></div>
+        <div id="search-empty" class="search-empty">
+          <span aria-hidden="true">◇</span>
+          <p>Search the live rail.</p>
+          <small>Every result can go straight onto the look, or into Saved pieces if you'd actually buy it.</small>
+        </div>
+      </div>
+    </div>
 
-        <div class="section-head section-head--saved">
+    <div class="view" id="view-saved">
+      <div class="wardrobe-scroll">
+        <div class="section-head">
           <div>
-            <p class="eyebrow">Your rail</p>
+            <p class="eyebrow">The shopping list</p>
             <h2>Saved pieces</h2>
           </div>
+          <span class="count-pill" id="saved-count">0 pieces</span>
         </div>
-        <div id="wardrobe-empty" class="empty-rail">
+
+        <div id="saved-empty" class="empty-rail">
           <span aria-hidden="true">◇</span>
-          <p>Nothing on the rail yet.</p>
-          <small>Search above, import a link, or ask the stylist to pull pieces for you.</small>
+          <p>Nothing saved yet.</p>
+          <small>Find pieces in the Wardrobe and press Save on the ones you'd actually buy. They collect here with a running total.</small>
         </div>
-        <div id="wardrobe-grid" class="result-grid"></div>
+
+        <div id="saved-list" class="saved-list"></div>
+
+        <div class="saved-cart is-hidden" id="saved-cart">
+          <div class="saved-cart__total">
+            <span class="meta-label">Total to buy</span>
+            <strong id="saved-total">$0</strong>
+          </div>
+          <button class="btn btn--ghost btn--sm" id="btn-clear-saved">Clear saved pieces</button>
+        </div>
       </div>
     </div>
   </section>
@@ -206,6 +227,7 @@
   <button class="mobilenav__btn is-active" data-mobile="stylist">Stylist</button>
   <button class="mobilenav__btn" data-mobile="look">Look</button>
   <button class="mobilenav__btn" data-mobile="wardrobe">Wardrobe</button>
+  <button class="mobilenav__btn" data-mobile="saved">Saved</button>
 </nav>
 
 <!-- PROFILE MODAL -->

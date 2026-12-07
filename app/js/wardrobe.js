@@ -7,8 +7,12 @@ import { money, onChange, patch, state } from "./state.js";
 const searchState = { results: [], query: "", loading: false };
 let importing = false;
 
-function savedIds() {
+function wardrobeIds() {
   return new Set((state.wardrobe?.items || []).map((item) => item.id));
+}
+
+function savedIds() {
+  return new Set((state.saved?.items || []).map((item) => item.id));
 }
 
 function onBoardIds() {
@@ -27,11 +31,16 @@ function renderVendors() {
     '<option value="">All stores</option>' +
     state.vendors.map((vendor) => `<option value="${escapeHtml(vendor.domain)}">${escapeHtml(vendor.name)}</option>`).join("");
   select.value = current && state.vendors.some((v) => v.domain === current) ? current : "";
+  const count = document.getElementById("wardrobe-count");
+  if (count) {
+    const total = state.vendors.length;
+    count.textContent = `${total} store${total === 1 ? "" : "s"}`;
+  }
 }
 
-function cardMarkup(item, { saved = false } = {}) {
+function cardMarkup(item) {
   const onBoard = onBoardIds().has(item.id);
-  const inRail = savedIds().has(item.id);
+  const saved = savedIds().has(item.id);
   const badge = item.category && item.category !== "other" ? item.category : "";
   const image = imageTag(item.image, item.title);
   const linkedImage = item.url
@@ -44,38 +53,36 @@ function cardMarkup(item, { saved = false } = {}) {
       <div class="result-card__img">
         ${linkedImage}
         ${badge ? `<span class="result-card__badge">${escapeHtml(badge)}</span>` : ""}
-        <button class="result-card__add ${onBoard ? "is-added" : ""}" data-add-${saved ? "saved" : "result"}="${escapeHtml(
+        <button class="result-card__add ${onBoard ? "is-added" : ""}" data-add-result="${escapeHtml(
           item.id
         )}" data-url="${escapeHtml(item.url)}" title="${
-          onBoard ? "Already on the board" : inRail ? "Add to the board" : "Save and add to the board"
-        }" aria-label="Add ${escapeHtml(item.title)}">${onBoard ? "✓" : "+"}</button>
-        ${saved ? `<button class="result-card__remove" data-remove-saved="${escapeHtml(item.id)}" aria-label="Remove from wardrobe" title="Remove from wardrobe">×</button>` : ""}
+          onBoard ? "Already on the board" : "Add to the look"
+        }" aria-label="Add ${escapeHtml(item.title)} to the look">${onBoard ? "✓" : "+"}</button>
       </div>
       <div class="result-card__meta">
         <span class="result-card__vendor">${escapeHtml(item.vendor || vendorName(item.domain))}</span>
         <p class="result-card__title">${escapeHtml(item.title)}</p>
-        <span class="result-card__price">${money(item.price, item.currency || state.profile?.currency)}</span>
+        <div class="result-card__row">
+          <span class="result-card__price">${money(item.price, item.currency || state.profile?.currency)}</span>
+          <button type="button" class="result-card__save ${saved ? "is-saved" : ""}" data-save-result="${escapeHtml(
+            item.id
+          )}" data-url="${escapeHtml(item.url)}" aria-pressed="${saved ? "true" : "false"}" title="${
+            saved ? "Remove from saved pieces" : "Save this piece to buy"
+          }">${saved ? "Saved" : "Save"}</button>
+        </div>
         ${buyMarkup(item, item.size_recommendation?.size || "", { compact: true })}
       </div>
     </article>`;
 }
 
-function renderSaved() {
-  const items = state.wardrobe?.items || [];
-  const count = document.getElementById("wardrobe-count");
-  if (count) count.textContent = `${items.length} saved`;
-  const grid = document.getElementById("wardrobe-grid");
-  const empty = document.getElementById("wardrobe-empty");
-  if (empty) empty.classList.toggle("is-hidden", items.length > 0);
-  if (grid) grid.innerHTML = items.map((item) => cardMarkup(item, { saved: true })).join("");
-}
-
 function renderSearch() {
   const resultsEl = document.getElementById("search-results");
   const statusEl = document.getElementById("search-status");
+  const emptyEl = document.getElementById("search-empty");
   if (!resultsEl || !statusEl) return;
 
   resultsEl.innerHTML = searchState.results.map((item) => cardMarkup(item)).join("");
+  if (emptyEl) emptyEl.classList.toggle("is-hidden", searchState.loading || Boolean(searchState.query));
 
   if (searchState.loading) {
     statusEl.classList.remove("is-hidden");
@@ -124,16 +131,22 @@ async function runSearch(event) {
   }
 }
 
+async function importIntoWardrobe(url) {
+  const result = await api.addItem(url);
+  patch({ wardrobe: result.wardrobe, outfit: result.outfit, saved: result.saved });
+  return result.item;
+}
+
 async function handleAddResult(button) {
   const id = button.dataset.addResult;
   const url = button.dataset.url;
-  if (!id || !url || button.dataset.busy) return;
+  if (!id || button.dataset.busy) return;
   if (onBoardIds().has(id)) {
     toast("Already on the board.");
     return;
   }
 
-  if (savedIds().has(id)) {
+  if (wardrobeIds().has(id)) {
     await addToBoard(id);
     return;
   }
@@ -142,10 +155,9 @@ async function handleAddResult(button) {
   const original = button.textContent;
   button.textContent = "…";
   try {
-    const result = await api.addItem(url);
-    patch({ wardrobe: result.wardrobe, outfit: result.outfit });
-    const added = await addToBoard(result.item.id);
-    toast(added ? `${truncate(result.item.title, 32)} added to the board.` : "Saved to your rail.");
+    const item = await importIntoWardrobe(url);
+    const added = await addToBoard(item.id);
+    toast(added ? `${truncate(item.title, 32)} added to the look.` : "Piece added to your wardrobe.");
   } catch (error) {
     toast(error.message, true);
   } finally {
@@ -155,25 +167,33 @@ async function handleAddResult(button) {
   }
 }
 
-async function handleAddSaved(button) {
-  const id = button.dataset.addSaved;
-  if (!id) return;
-  if (onBoardIds().has(id)) {
-    toast("Already on the board.");
-    return;
-  }
-  await addToBoard(id);
-}
+async function handleSaveResult(button) {
+  const id = button.dataset.saveResult;
+  const url = button.dataset.url;
+  if (!id || button.dataset.busy) return;
 
-async function handleRemoveSaved(button) {
-  const id = button.dataset.removeSaved;
-  if (!id) return;
+  button.dataset.busy = "1";
+  button.textContent = "…";
   try {
-    const result = await api.removeItem(id);
-    patch({ wardrobe: result.wardrobe, outfit: result.outfit });
-    toast("Removed from your rail.");
+    if (savedIds().has(id)) {
+      const result = await api.saved({ action: "remove", id });
+      patch({ saved: result.saved });
+      toast("Removed from saved pieces.");
+      return;
+    }
+    let itemId = id;
+    if (!wardrobeIds().has(id)) {
+      const item = await importIntoWardrobe(url);
+      itemId = item.id;
+    }
+    const result = await api.saved({ action: "add", id: itemId });
+    patch({ saved: result.saved });
+    toast("Saved for your shopping list.");
   } catch (error) {
     toast(error.message, true);
+  } finally {
+    delete button.dataset.busy;
+    renderSearch();
   }
 }
 
@@ -194,10 +214,9 @@ async function importProduct(event) {
     submit.textContent = "Importing…";
   }
   try {
-    const result = await api.addItem(url);
-    patch({ wardrobe: result.wardrobe, outfit: result.outfit });
-    const added = await addToBoard(result.item.id);
-    toast(added ? `${truncate(result.item.title, 34)} imported and placed on the board.` : "Piece saved to your rail.");
+    const item = await importIntoWardrobe(url);
+    const added = await addToBoard(item.id);
+    toast(added ? `${truncate(item.title, 34)} imported and placed on the look.` : "Piece added to your wardrobe.");
     if (input) input.value = "";
   } catch (error) {
     toast(error.message, true);
@@ -212,30 +231,23 @@ async function importProduct(event) {
 
 export function initWardrobe() {
   renderVendors();
-  renderSaved();
   renderSearch();
 
   document.getElementById("search-form")?.addEventListener("submit", runSearch);
   document.getElementById("import-form")?.addEventListener("submit", importProduct);
 
   document.getElementById("search-results")?.addEventListener("click", (event) => {
-    const button = event.target.closest("[data-add-result]");
-    if (button) handleAddResult(button);
-  });
-
-  document.getElementById("wardrobe-grid")?.addEventListener("click", (event) => {
-    const add = event.target.closest("[data-add-saved]");
-    if (add) {
-      handleAddSaved(add);
+    const save = event.target.closest("[data-save-result]");
+    if (save) {
+      handleSaveResult(save);
       return;
     }
-    const remove = event.target.closest("[data-remove-saved]");
-    if (remove) handleRemoveSaved(remove);
+    const add = event.target.closest("[data-add-result]");
+    if (add) handleAddResult(add);
   });
 
   onChange(() => {
     renderVendors();
-    renderSaved();
     renderSearch();
   });
 }
