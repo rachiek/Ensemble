@@ -373,7 +373,7 @@ async function handlePost(env, request, path, origin) {
         const summary = await p2b.provision(
           env,
           String(body.base_url || "").trim(),
-          body.rotate_secret === undefined ? true : Boolean(body.rotate_secret),
+          body.rotate_secret === undefined ? null : Boolean(body.rotate_secret),
           origin,
         );
         return json({

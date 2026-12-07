@@ -359,7 +359,7 @@ async function provisionP2b() {
     status.textContent = "Rotating the webhook secret and publishing tools…";
   }
   try {
-    const result = await api.p2bProvision({ rotate_secret: true });
+    const result = await api.p2bProvision();
     patch({ settings: result.settings });
     fillP2bSettings(result.settings);
     const name = result.prompt2bot?.bot?.name || "your bot";

@@ -280,7 +280,7 @@ async function publishTools(apiToken, botId, tools, base) {
   );
 }
 
-export async function provision(env, baseUrl = "", rotateSecret = true, origin = "") {
+export async function provision(env, baseUrl = "", rotateSecret = null, origin = "") {
   const config = await p2bConfig(env);
   requireCredentials(config);
 
@@ -312,7 +312,11 @@ export async function provision(env, baseUrl = "", rotateSecret = true, origin =
     }
 
     let rotated = false;
-    if (rotateSecret) {
+    // Only mint a new webhook secret when one is missing or the caller asks for
+    // it explicitly. Re-publishing tools must not invalidate the stored secret.
+    const shouldRotate =
+      rotateSecret === true || (rotateSecret !== false && !config.webhook_secret);
+    if (shouldRotate) {
       const secretPayload = await call("rotate-webhook-secret", {
         apiToken: config.token,
         botId: config.bot_id,

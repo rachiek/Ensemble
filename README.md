@@ -143,10 +143,10 @@ the local-model mode: the chat lives on an Alice & Bot channel rather than in a
 4. Open **Settings → Stylist agent · prompt2bot**, paste the token, bot ID and tunnel URL,
    tick **Use prompt2bot for the stylist chat**, then press **Connect & publish tools**.
 
-Publishing does four things: it looks up the bot, rotates its webhook secret, replaces the
-system prompt with Ensemble's stylist rules, and registers the six stylist tools plus the
-`remote_config` hook. The secret is stored in `data/settings.json` (chmod 600) and used to
-verify every callback.
+Publishing looks up the bot, replaces the system prompt with Ensemble's stylist rules, and
+registers the six stylist tools plus the `remote_config` hook. It mints a webhook secret only
+when none is stored yet (or when a rotation is explicitly requested); otherwise it keeps the
+existing secret, which is encrypted in the Worker's D1 store and used to verify every callback.
 
 The tools are:
 
@@ -175,7 +175,8 @@ never leave the browser.
 
 - Publishing **replaces the bot's existing prompt and custom tools**. If you have other tools
   on that bot, use a dedicated bot.
-- Each publish rotates the webhook secret, so old copies stop working immediately.
+- Publishing reuses the stored webhook secret, so a routine republish does not break the live
+  bot. A new secret is minted only on first setup or when you explicitly ask for a rotation.
 - A `trycloudflare.com` URL changes when the tunnel restarts. Paste the new URL and publish
   again, or run `dev/tunnel.sh`, which restarts the tunnel and republishes in one step.
 - The token and bot ID can also come from `P2B_API_TOKEN` and `P2B_BOT_ID`.
