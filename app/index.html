@@ -152,7 +152,6 @@
       </div>
       <div class="look-head__tools">
         <div class="board-toggle" role="group" aria-label="Board view">
-          <button type="button" data-board-view="compose">Flat-lay</button>
           <button type="button" data-board-view="cards">Cards</button>
           <button type="button" data-board-view="mannequin">Mannequin</button>
         </div>
@@ -169,7 +168,7 @@
           <i></i><i></i><i></i>
         </div>
         <p class="look-empty__title">Your board is clear.</p>
-        <p class="look-empty__body">Ask the stylist for a look, or add pieces from your rail.<br />They'll be arranged here as a flat-lay.</p>
+        <p class="look-empty__body">Ask the stylist for a look, or add pieces from your rail.<br />They'll be arranged here as cards.</p>
       </div>
     </div>
 
@@ -216,7 +215,7 @@
     <div class="modal__head">
       <div>
         <p class="eyebrow">The brief</p>
-        <h2 id="profile-title">Measurements &amp; budget</h2>
+        <h2 id="profile-title">Measurements &amp; style</h2>
       </div>
       <button class="icon-btn" data-close-modal aria-label="Close">×</button>
     </div>
@@ -244,15 +243,6 @@
         </label>
       </div>
 
-      <div class="field-grid field-grid--two">
-        <label class="field"><span>Budget per outfit</span><input type="number" step="1" min="0" data-profile="budget" /><i class="unit" id="budget-unit">USD</i></label>
-        <label class="field"><span>Currency</span>
-          <select data-profile="currency">
-            <option>USD</option><option>GBP</option><option>EUR</option><option>CAD</option><option>AUD</option><option>ILS</option>
-          </select>
-        </label>
-      </div>
-
       <label class="field field--block"><span>What you love <em>optional</em></span>
         <textarea data-profile="style_notes" rows="3" placeholder="e.g. Minimal, but I like one sculptural piece. Muted colours. Nothing fussy."></textarea>
       </label>
@@ -263,6 +253,33 @@
       <div class="modal__foot">
         <a class="text-link" href="#" id="link-reset-profile">Reset to average</a>
         <button type="submit" class="btn btn--primary">Save brief</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- BUDGET MODAL -->
+<div class="modal" id="modal-budget" aria-hidden="true">
+  <div class="modal__backdrop" data-close-modal></div>
+  <div class="modal__card" role="dialog" aria-modal="true" aria-labelledby="budget-title">
+    <div class="modal__head">
+      <div>
+        <p class="eyebrow">The budget</p>
+        <h2 id="budget-title">Per-outfit budget</h2>
+      </div>
+      <button class="icon-btn" data-close-modal aria-label="Close">×</button>
+    </div>
+
+    <form id="budget-form" class="modal__body">
+      <label class="field field--block"><span>Spend per outfit</span>
+        <input id="budget-amount" type="number" step="1" min="0" inputmode="numeric" />
+        <i class="unit" id="budget-modal-unit">USD</i>
+      </label>
+      <p class="settings-note">The outfit total and every price use the currency in the header. Leave the amount empty to shop without a cap.</p>
+
+      <div class="modal__foot">
+        <button type="button" class="text-link" id="btn-budget-clear">Clear budget</button>
+        <button type="submit" class="btn btn--primary">Save budget</button>
       </div>
     </form>
   </div>

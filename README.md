@@ -2,12 +2,12 @@
 
 An AI stylist that builds outfits from **live shop catalogs**, sizes each piece from your
 **body measurements**, keeps the look inside a **per-outfit budget**, and lays the pieces out
-on a **flat-lay board** with colour-palette harmony and texture notes. A header toggle switches
-between the composed flat-lay, a card list for prices and sizes, and a **generated mannequin**
-that wears the whole outfit in one photograph.
+as **cards** on a board with colour-palette harmony and texture notes. A header toggle switches
+between the card list — prices, sizes and shop links — and a **generated mannequin** that wears
+the whole outfit in one photograph.
 
-The flat-lay uses the shops' own photography, so it is faithful but fragmented: each product
-shot is styled with *other* clothes. The mannequin view sends the selected product shots to an
+The cards use the shops' own photography, so they are faithful but fragmented: each product
+shot shows one piece on its own. The mannequin view sends the selected product shots to an
 image model and asks for one studio picture of a dress form wearing exactly those pieces.
 
 ---
@@ -252,7 +252,7 @@ describing outfits:
 | `search_products` | Searches the connected shops for real, purchasable pieces |
 | `add_to_wardrobe` | Imports products by URL into your rail |
 | `get_wardrobe` | Lists saved pieces with recommended sizes |
-| `set_outfit` | Puts a finished look on the flat-lay board |
+| `set_outfit` | Puts a finished look on the board |
 | `remove_from_wardrobe` | Clears a piece from rail and board |
 | `update_profile` | Changes budget, fit preference, style notes or measurements |
 

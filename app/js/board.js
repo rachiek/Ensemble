@@ -1,5 +1,5 @@
 import { api } from "./api.js";
-import { buyMarkup, cartHref } from "./buy.js";
+import { buyMarkup } from "./buy.js";
 import { escapeHtml, imageTag, toast } from "./dom.js";
 import { money, onChange, patch, state } from "./state.js";
 
@@ -84,25 +84,12 @@ function outfitCurrency() {
   return state.outfit?.currency || state.profile?.currency || "USD";
 }
 
-/* ---------------- composed flat-lay ---------------- */
+/* ---------------- board views ---------------- */
 
 const BOARD_VIEW_KEY = "ensemble.boardView";
 
-// Percentages of the composition surface. Zones are designed so a top and a
-// bottom overlap like pieces laid on a table, and a dress sits centre-stage.
-const ZONES = {
-  outerwear: { x: 1, y: 2, w: 42, rot: -2, z: 1, pos: "50% 24%" },
-  top: { x: 6, y: 3, w: 46, rot: -1.2, z: 3, pos: "50% 20%" },
-  bottom: { x: 30, y: 33, w: 44, rot: 1.2, z: 2, pos: "50% 56%" },
-  dress: { x: 21, y: 2, w: 58, rot: 0.4, z: 3, pos: "50% 28%" },
-  shoes: { x: 25, y: 70, w: 26, rot: -1, z: 4, pos: "50% 84%" },
-  bag: { x: 69, y: 38, w: 24, rot: 1.6, z: 5, pos: "50% 50%" },
-  accessory: { x: 4, y: 66, w: 19, rot: -1.6, z: 5, pos: "50% 50%" },
-  other: { x: 34, y: 44, w: 30, rot: 0, z: 2, pos: "50% 40%" },
-};
-
-const VIEWS = ["compose", "cards", "mannequin"];
-let boardView = "compose";
+const VIEWS = ["cards", "mannequin"];
+let boardView = "cards";
 try {
   const saved = localStorage.getItem(BOARD_VIEW_KEY);
   if (VIEWS.includes(saved)) boardView = saved;
@@ -111,62 +98,13 @@ try {
 }
 
 function setBoardView(view) {
-  boardView = VIEWS.includes(view) ? view : "compose";
+  boardView = VIEWS.includes(view) ? view : "cards";
   try {
     localStorage.setItem(BOARD_VIEW_KEY, boardView);
   } catch {
     /* ignore */
   }
   renderBoard();
-}
-
-function composeMarkup(items) {
-  const seen = {};
-  const single = items.length === 1;
-  return items
-    .map((item, index) => {
-      const category = ZONES[item.category] ? item.category : "other";
-      const zone = ZONES[category];
-      const repeat = seen[category] || 0;
-      seen[category] = repeat + 1;
-
-      let x = zone.x + repeat * 6;
-      let y = zone.y + repeat * 7;
-      let w = zone.w;
-      if (single) {
-        w = 60;
-        x = (100 - w) / 2;
-        y = 14;
-      }
-      const rot = repeat ? zone.rot * -1 : zone.rot;
-      const rec = item.size_recommendation;
-      const price = money(item.price, outfitCurrency());
-      const label = `${item.vendor || ""} · ${item.title} · ${price} · ${rec ? `Size ${rec.size}` : "check size"}`;
-      const cart = cartHref(item, rec?.size || "");
-      const image = `<img src="${escapeHtml(item.image || "")}" alt="${escapeHtml(
-        item.title
-      )}" style="object-position:${zone.pos}" loading="lazy" />`;
-      const linkedImage = item.url
-        ? `<a class="piece__shop" href="${escapeHtml(item.url)}" target="_blank" rel="noopener noreferrer" aria-label="Shop ${escapeHtml(
-            item.title
-          )}">${image}</a>`
-        : image;
-
-      return `
-        <figure class="piece" style="--x:${x}%;--y:${y}%;--w:${w}%;--rot:${rot}deg;--z:${zone.z + repeat};--d:${index * 70}ms" data-card="${escapeHtml(
-        item.id
-      )}" data-label="${escapeHtml(label)}">
-          ${linkedImage}
-          <span class="piece__num" aria-hidden="true">${String(index + 1).padStart(2, "0")}</span>
-          <button class="piece__remove" data-remove="${escapeHtml(item.id)}" title="Take off the board" aria-label="Remove ${escapeHtml(
-        item.title
-      )}">×</button>
-          ${cart ? `<a class="piece__cart" href="${escapeHtml(cart)}" target="_blank" rel="noopener noreferrer" title="${
-            rec ? `Add size ${escapeHtml(rec.size)} to cart` : "Add to cart"
-          }">Cart</a>` : ""}
-        </figure>`;
-    })
-    .join("");
 }
 
 function renderViewToggle() {
@@ -276,7 +214,7 @@ function mannequinMarkup(outfit, items) {
       ? "Turn mannequin renders back on in Settings, then this tab will wear all the pieces at once."
       : noProvider
       ? "Auto follows the chat provider when it can make images. Anthropic and OpenRouter cannot, so choose OpenAI or Gemini for renders."
-      : `Each product shot is styled with other clothes, so the flat-lay only ever shows fragments. An image model can wear all ${items.length} pieces at once and show the look as one outfit.`;
+      : `Each product shot shows one piece on its own, so the cards only ever show fragments. An image model can wear all ${items.length} pieces at once and show the look as one outfit.`;
     const action = off ? "Open settings" : noProvider ? "Choose a provider" : "Add an image key";
     const footnote = off
       ? ""
@@ -339,11 +277,11 @@ async function generateLook(force = false) {
 }
 
 function ensureLabel(canvas) {
-  let label = document.getElementById("compose-label");
+  let label = document.getElementById("board-label");
   if (!label) {
     label = document.createElement("p");
-    label.id = "compose-label";
-    label.className = "compose-label";
+    label.id = "board-label";
+    label.className = "board-label";
     label.setAttribute("aria-live", "polite");
     canvas.appendChild(label);
   }
@@ -386,18 +324,7 @@ export function renderBoard() {
     renderError = "";
   }
 
-  if (boardView === "compose") {
-    grid.className = "compose";
-    grid.innerHTML = composeMarkup(items);
-
-    const label = ensureLabel(canvas);
-    label.hidden = items.length === 0;
-    const summary = items.length
-      ? `${items.length} piece${items.length === 1 ? "" : "s"} · ${money(outfit.total, outfitCurrency())}`
-      : "";
-    label.dataset.default = summary;
-    label.textContent = summary;
-  } else if (boardView === "mannequin") {
+  if (boardView === "mannequin") {
     grid.className = "look-grid look-grid--board";
     grid.innerHTML = mannequinMarkup(outfit, items);
 
@@ -410,7 +337,7 @@ export function renderBoard() {
     grid.className = "look-grid";
     grid.classList.toggle("look-grid--single", items.length === 1);
     grid.innerHTML = items.map(cardMarkup).join("");
-    const label = document.getElementById("compose-label");
+    const label = document.getElementById("board-label");
     if (label) label.hidden = true;
   }
   renderViewToggle();
@@ -445,7 +372,7 @@ export function renderBoard() {
   const caption = document.getElementById("budget-caption");
   if (caption) {
     if (!budget) {
-      caption.textContent = "Set a per-outfit budget in your brief.";
+      caption.innerHTML = `No cap yet — <button type="button" class="text-link" data-open-budget>set a budget</button>.`;
     } else if (outfit.over_budget) {
       caption.textContent = `Over by ${money(total - budget, currency)} — ask the stylist to swap something.`;
     } else {
@@ -576,30 +503,18 @@ export function initBoard() {
         document.dispatchEvent(new CustomEvent("ensemble:open-settings"));
         return;
       }
+      const budgetBtn = event.target.closest("[data-open-budget]");
+      if (budgetBtn) {
+        event.preventDefault();
+        document.dispatchEvent(new CustomEvent("ensemble:open-budget"));
+        return;
+      }
       const remove = event.target.closest("[data-remove]");
       if (remove) {
         event.preventDefault();
         removeFromBoard(remove.dataset.remove);
       }
     });
-
-    const showPieceLabel = (event) => {
-      const piece = event.target.closest(".piece");
-      const label = document.getElementById("compose-label");
-      if (!label || label.hidden) return;
-      if (piece?.dataset.label) label.textContent = piece.dataset.label;
-    };
-    const resetPieceLabel = (event) => {
-      const label = document.getElementById("compose-label");
-      if (!label || label.hidden) return;
-      if (event.relatedTarget?.closest?.(".piece")) return;
-      label.textContent = label.dataset.default || "";
-    };
-
-    canvas.addEventListener("mouseover", showPieceLabel);
-    canvas.addEventListener("mouseout", resetPieceLabel);
-    canvas.addEventListener("focusin", showPieceLabel);
-    canvas.addEventListener("focusout", resetPieceLabel);
   }
   document.getElementById("btn-clear-look")?.addEventListener("click", clearBoard);
   document.getElementById("btn-copy-list")?.addEventListener("click", copyShoppingList);

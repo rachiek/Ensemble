@@ -59,16 +59,9 @@ function initNavigation() {
   });
 }
 
-function initBudgetShortcut() {
-  document.getElementById("budget-chip")?.addEventListener("click", () => {
-    if (window.matchMedia("(max-width: 880px)").matches) setMobileTab("stylist");
-  });
-}
-
 async function boot() {
   initOverlays();
   initNavigation();
-  initBudgetShortcut();
 
   try {
     const data = await api.bootstrap();

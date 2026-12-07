@@ -23,7 +23,7 @@ const TYPING_LABELS = [
   "pulling pieces",
   "balancing textures",
   "checking the budget",
-  "arranging the flat-lay",
+  "laying out the look",
 ];
 
 function p2bEnabled() {

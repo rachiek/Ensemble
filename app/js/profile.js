@@ -1,6 +1,6 @@
 import { api } from "./api.js";
 import { closeModal, escapeHtml, openModal, round1, toast } from "./dom.js";
-import { onChange, patch, state } from "./state.js";
+import { money, onChange, patch, state } from "./state.js";
 
 const MEASURES = ["height_cm", "bust_cm", "waist_cm", "hips_cm", "inseam_cm", "shoulder_cm", "underbust_cm"];
 let unit = "cm";
@@ -17,8 +17,6 @@ function updateUnitUI() {
   document.querySelectorAll("#measurement-fields .unit").forEach((label) => {
     label.textContent = unit;
   });
-  const budgetUnit = document.getElementById("budget-unit");
-  if (budgetUnit) budgetUnit.textContent = state.profile?.currency || "USD";
 }
 
 function syncCurrencySwitch() {
@@ -42,15 +40,8 @@ async function switchCurrency(event) {
     // converts it into the new denomination.
     const result = await api.saveProfile({ currency: next });
     patch({ profile: result.profile, wardrobe: result.wardrobe, outfit: result.outfit });
-    if (document.getElementById("modal-profile")?.classList.contains("is-open")) {
-      // Update only the currency and converted budget, leaving unsaved edits alone.
-      const modalCurrency = document.querySelector('[data-profile="currency"]');
-      if (modalCurrency) modalCurrency.value = state.profile?.currency || next;
-      const modalBudget = document.querySelector('[data-profile="budget"]');
-      if (modalBudget) modalBudget.value = state.profile?.budget ?? "";
-      const budgetUnit = document.getElementById("budget-unit");
-      if (budgetUnit) budgetUnit.textContent = state.profile?.currency || next;
-    }
+    const budgetUnit = document.getElementById("budget-modal-unit");
+    if (budgetUnit) budgetUnit.textContent = state.profile?.currency || next;
     toast(`Prices now shown in ${next}.`);
   } catch (error) {
     select.value = current;
@@ -71,10 +62,6 @@ function fillProfileForm(profile, preferredUnit) {
   }
   const fit = document.querySelector('[data-profile="fit"]');
   if (fit) fit.value = source.fit || "regular";
-  const budget = document.querySelector('[data-profile="budget"]');
-  if (budget) budget.value = source.budget ?? "";
-  const currency = document.querySelector('[data-profile="currency"]');
-  if (currency) currency.value = source.currency || "USD";
   const notes = document.querySelector('[data-profile="style_notes"]');
   if (notes) notes.value = source.style_notes || "";
   const avoid = document.querySelector('[data-profile="avoid"]');
@@ -97,8 +84,6 @@ function readProfileForm() {
   const payload = {
     unit,
     fit: document.querySelector('[data-profile="fit"]')?.value || "regular",
-    budget: Number(document.querySelector('[data-profile="budget"]')?.value || 0),
-    currency: document.querySelector('[data-profile="currency"]')?.value || "USD",
     style_notes: document.querySelector('[data-profile="style_notes"]')?.value?.trim() || "",
     avoid: document.querySelector('[data-profile="avoid"]')?.value?.trim() || "",
   };
@@ -131,12 +116,51 @@ async function saveProfile(event) {
   }
 }
 
-export function openProfile({ focusBudget = false } = {}) {
+export function openProfile() {
   fillProfileForm(state.profile);
   updateUnitUI();
   openModal("modal-profile");
-  if (focusBudget) {
-    setTimeout(() => document.querySelector('[data-profile="budget"]')?.focus(), 120);
+}
+
+function budgetCurrency() {
+  return String(state.profile?.currency || "USD").toUpperCase();
+}
+
+export function openBudget() {
+  const input = document.getElementById("budget-amount");
+  if (input) input.value = state.profile?.budget ?? "";
+  const unitEl = document.getElementById("budget-modal-unit");
+  if (unitEl) unitEl.textContent = budgetCurrency();
+  openModal("modal-budget");
+  setTimeout(() => input?.select(), 120);
+}
+
+async function saveBudget(event) {
+  event.preventDefault();
+  const input = document.getElementById("budget-amount");
+  const value = Math.max(0, Math.round(Number(input?.value || 0)));
+  const submit = event.target.querySelector('button[type="submit"]');
+  if (submit) submit.disabled = true;
+  try {
+    const result = await api.saveProfile({ budget: value });
+    patch({ profile: result.profile, wardrobe: result.wardrobe, outfit: result.outfit });
+    closeModal("modal-budget");
+    toast(value ? `Budget set to ${money(value, budgetCurrency())}.` : "Budget cleared.");
+  } catch (error) {
+    toast(error.message, true);
+  } finally {
+    if (submit) submit.disabled = false;
+  }
+}
+
+async function clearBudget() {
+  try {
+    const result = await api.saveProfile({ budget: 0 });
+    patch({ profile: result.profile, wardrobe: result.wardrobe, outfit: result.outfit });
+    closeModal("modal-budget");
+    toast("Budget cleared.");
+  } catch (error) {
+    toast(error.message, true);
   }
 }
 
@@ -604,10 +628,11 @@ async function resetChat() {
 
 export function initProfile() {
   document.getElementById("btn-profile")?.addEventListener("click", () => openProfile());
-  document.getElementById("budget-chip")?.addEventListener("click", () => openProfile({ focusBudget: true }));
+  document.getElementById("budget-chip")?.addEventListener("click", () => openBudget());
   document.getElementById("btn-settings")?.addEventListener("click", openSettings);
   document.getElementById("btn-banner-settings")?.addEventListener("click", openSettings);
   document.addEventListener("ensemble:open-settings", openSettings);
+  document.addEventListener("ensemble:open-budget", () => openBudget());
 
   document.getElementById("profile-form")?.addEventListener("submit", saveProfile);
   document.querySelectorAll(".unit-toggle [data-unit]").forEach((button) => {
@@ -619,11 +644,8 @@ export function initProfile() {
     toast("Reset — remember to save.");
   });
 
-  const currency = document.querySelector('[data-profile="currency"]');
-  currency?.addEventListener("change", () => {
-    const budgetUnit = document.getElementById("budget-unit");
-    if (budgetUnit) budgetUnit.textContent = currency.value;
-  });
+  document.getElementById("budget-form")?.addEventListener("submit", saveBudget);
+  document.getElementById("btn-budget-clear")?.addEventListener("click", clearBudget);
 
   document.getElementById("currency-switch")?.addEventListener("change", switchCurrency);
   syncCurrencySwitch();
@@ -659,8 +681,8 @@ export function initProfile() {
 
   onChange(() => {
     // Keep the currency controls honest if the profile changes elsewhere.
-    const budgetUnit = document.getElementById("budget-unit");
-    if (budgetUnit && state.profile) budgetUnit.textContent = state.profile.currency || "USD";
+    const budgetUnit = document.getElementById("budget-modal-unit");
+    if (budgetUnit) budgetUnit.textContent = budgetCurrency();
     syncCurrencySwitch();
   });
 }
