@@ -185,9 +185,15 @@ async function addVendor(env, body) {
   if (!/^[a-z0-9.-]+\.[a-z]{2,}$/.test(domain)) {
     return fail("Enter a shop domain such as shop.example.com.", 400);
   }
+  if (vendors.isHm(domain)) domain = "www2.hm.com";
   const vendorsList = await loadVendors(env);
   if (vendorsList.some((entry) => entry.domain === domain)) {
     return fail("That store is already connected.", 400);
+  }
+  if (vendors.isHm(domain)) {
+    vendorsList.push({ name: name || "H&M Israel", domain, currency: "ILS" });
+    await saveVendors(env, vendorsList);
+    return json({ vendors: await loadVendors(env) });
   }
   if (vendors.isShein(domain)) {
     const currency =
@@ -406,7 +412,7 @@ async function handlePost(env, request, path, origin) {
         const summary = await p2b.provision(
           env,
           String(body.base_url || "").trim(),
-          body.rotate_secret === undefined ? null : Boolean(body.rotate_secret),
+          body.rotate_secret === "confirm" ? "confirm" : null,
           origin,
         );
         return json({

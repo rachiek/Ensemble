@@ -287,7 +287,13 @@ The old `/pdsearch/<query>/` page now answers with a JSON anti-bot gate
 (`code 836100`), so it is only kept as a fallback if the BFF endpoint moves again.
 A pasted SHEIN product link is resolved by extracting its goods id and looking that id up
 through search. Prices stay in the store's own currency (ILS on `il.shein.com`) and are
-converted to your brief's currency for the board. H&M still needs a paid scraping API.
+converted to your brief's currency for the board.
+
+H&M Israel is supported through H&M's public search API at
+`https://api.hm.com/search-services/v1/hw_il/search/resultpage`. The storefront
+`www2.hm.com` blocks Cloudflare's egress with Akamai, but the API is reachable: search
+returns live names, prices in ILS, sizes, colours and `/hw_il/productpage.<id>.html`
+links. A pasted H&M link is resolved by its product id and looked up the same way.
 
 Requests are made with `curl_cffi` impersonating Chrome. Plain Python HTTP gets rate-limited
 by Shopify's TLS fingerprinting; the browser-impersonating client does not.

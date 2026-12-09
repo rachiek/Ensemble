@@ -139,6 +139,27 @@ export function isShein(domain) {
   return value === "shein.com" || value.endsWith(".shein.com");
 }
 
+// H&M's storefront (www2.hm.com) sits behind Akamai and refuses Cloudflare's
+// egress IPs. The public product/search API at api.hm.com is not blocked, so
+// every H&M read goes through it instead of scraping the storefront.
+const HM_API = "https://api.hm.com/search-services/v1";
+const HM_MARKET = "hw_il";
+const HM_HEADERS = {
+  "User-Agent": UA,
+  Accept: "application/json",
+  "Accept-Language": "he-IL,he;q=0.9,en;q=0.8",
+  Referer: "https://www2.hm.com/",
+};
+
+export function isHm(domain) {
+  const value = String(domain || "")
+    .toLowerCase()
+    .replace(/^https?:\/\//, "")
+    .split("/")[0]
+    .replace(/:\d+$/, "");
+  return value === "hm.com" || /^(www|www2|m)\.hm\.com$/.test(value);
+}
+
 export function cleanText(value) {
   return String(value || "")
     .replace(/<[^>]+>/g, " ")
@@ -166,7 +187,11 @@ function inferCategory(...parts) {
     const haystack = String(part || "").toLowerCase();
     if (!haystack) continue;
     for (const [category, words] of CATEGORY_RULES) {
-      if (words.some((word) => new RegExp(`\\b${escapeRegExp(word)}s?\\b`).test(haystack))) {
+      if (
+        words.some((word) =>
+          new RegExp(`\\b${escapeRegExp(word)}(?:s|es)?\\b`).test(haystack),
+        )
+      ) {
         return category;
       }
     }
@@ -609,6 +634,168 @@ async function fetchShein(domain, goodsId, ref, vendors) {
   };
 }
 
+function hmProductId(ref) {
+  const text = String(ref || "").trim();
+  const patterns = [
+    /productpage\.(\d+)\.html/i,
+    /[?&]productId=(\d+)/i,
+    /[?&]articleId=(\d+)/i,
+    /\/product\/(\d+)/i,
+  ];
+  for (const pattern of patterns) {
+    const match = text.match(pattern);
+    if (match) return match[1];
+  }
+  return /^\d{7,}$/.test(text) ? text : "";
+}
+
+function hmPrice(product) {
+  const prices = Array.isArray(product.prices) ? product.prices : [];
+  const red = prices.find(
+    (price) => String(price.priceType || "").toLowerCase() === "redprice",
+  );
+  const white = prices.find(
+    (price) => String(price.priceType || "").toLowerCase() === "whiteprice",
+  );
+  const chosen = red || white || prices[0] || {};
+  const amount = Number(chosen.price ?? chosen.minPrice ?? chosen.maxPrice ?? 0);
+  return Number.isFinite(amount) ? Math.round(amount * 100) / 100 : 0;
+}
+
+function hmImage(product) {
+  const direct = String(product.productImage || product.modelImage || "").trim();
+  if (direct) return direct;
+  const images = Array.isArray(product.images) ? product.images : [];
+  const first = images.find((image) => image && image.url);
+  return first ? String(first.url) : "";
+}
+
+function hmColours(product) {
+  const found = [];
+  const seen = new Set();
+  for (const swatch of product.swatches || []) {
+    const raw = String(swatch.colorCode || "").replace(/^#/, "").trim();
+    const hex = /^[0-9a-f]{6}$/i.test(raw) ? `#${raw.toLowerCase()}` : "";
+    const name = cleanText(swatch.colorName);
+    const key = hex || name.toLowerCase();
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    found.push({ hex: hex || "#cccccc", name: name || "Colour" });
+    if (found.length >= 3) break;
+  }
+  if (!found.length) {
+    const name = cleanText(product.colorName);
+    if (name) {
+      found.push({
+        hex: NAMED_MAP.get(name.toLowerCase()) || "#cccccc",
+        name,
+      });
+    }
+  }
+  return found;
+}
+
+function hmUrl(product, domain) {
+  const path = String(product.url || "").trim();
+  if (path.startsWith("http")) return path;
+  if (path.startsWith("/")) return `https://${domain}${path}`;
+  return `https://${domain}/hw_il/productpage.${product.id}.html`;
+}
+
+function hmResult(product, entry, domain) {
+  const id = String(product.id || "").trim();
+  if (!id) return null;
+  const title = cleanText(product.productName) || `H&M item ${id}`;
+  const productType = cleanText(product.mainCatCode);
+  const colours = hmColours(product);
+  const sizes = (product.sizes || [])
+    .map((size) => cleanText(size.label))
+    .filter(Boolean);
+  const tags = [
+    productType,
+    product.colorName,
+    product.colourShades,
+    product?.availability?.stockState,
+  ]
+    .map((tag) => cleanText(tag))
+    .filter(Boolean);
+  const remote = hmImage(product);
+  return {
+    id: `${domain}:${id}`,
+    handle: id,
+    domain,
+    vendor: entry.name || "H&M Israel",
+    title,
+    price: hmPrice(product),
+    currency: String(entry.currency || "ILS").toUpperCase(),
+    url: hmUrl(product, domain),
+    image: imageUrl(remote),
+    remote_image: remote,
+    category: inferCategory(title, productType.replace(/_/g, " "), tags.join(" ")),
+    product_type: productType,
+    sizes,
+    colour_names: colours.map((colour) => colour.name).slice(0, 3),
+    colors: colours.slice(0, 3),
+    tags: tags.slice(0, 16),
+    description: title.slice(0, 700),
+  };
+}
+
+async function hmApiSearch(query, limit, page = 1) {
+  const params = new URLSearchParams({
+    query: String(query),
+    page: String(page),
+    "page-size": String(Math.max(1, Math.min(limit, 36))),
+    touchPoint: "MOBILE",
+    skipStockCheck: "false",
+  });
+  const url = `${HM_API}/${HM_MARKET}/search/resultpage?${params.toString()}`;
+  const response = await fetchWithTimeout(url, { headers: HM_HEADERS }, 22000);
+  if (!response.ok) throw new Error(`H&M search failed (${response.status}).`);
+  const payload = await response.json();
+  return payload?.searchHits?.productList || [];
+}
+
+async function hmSearch(entry, query, limit) {
+  const products = await hmApiSearch(query, limit);
+  const results = [];
+  const seen = new Set();
+  for (const product of products) {
+    const item = hmResult(product, entry, entry.domain);
+    if (!item || seen.has(item.id)) continue;
+    seen.add(item.id);
+    results.push(item);
+    if (results.length >= limit) break;
+  }
+  return results;
+}
+
+async function fetchHm(domain, handle, ref, vendors) {
+  const matched = vendorForDomain(domain, vendors);
+  const entry = isHm(matched.domain)
+    ? matched
+    : { name: "H&M Israel", domain, currency: "ILS" };
+  const products = await hmApiSearch(handle, 5);
+  const product =
+    products.find((candidate) => String(candidate.id) === String(handle)) ||
+    products[0] ||
+    null;
+  if (!product) {
+    throw new Error("H&M did not return this product. Check the link or try again.");
+  }
+  const base = hmResult(product, entry, domain);
+  if (!base) {
+    throw new Error("H&M did not return this product. Check the link or try again.");
+  }
+  const materials = inferMaterials(base.title, base.product_type, base.tags.join(" "));
+  return {
+    ...base,
+    material: materials,
+    added_at: Math.floor(Date.now() / 1000),
+    ...materialFlags(materials),
+  };
+}
+
 const SHOPIFY_HEADERS = {
   "User-Agent": UA,
   Accept: "application/json",
@@ -873,6 +1060,11 @@ export function parseRef(ref, vendor = "", vendors = []) {
       if (!goodsId) throw new Error("That link is not a SHEIN product page.");
       return { domain, handle: goodsId, url: ref };
     }
+    if (isHm(domain)) {
+      const productId = hmProductId(ref);
+      if (!productId) throw new Error("That link is not an H&M product page.");
+      return { domain, handle: productId, url: ref };
+    }
     if (path.includes("/products/")) {
       handle = path.split("/products/")[1].split("/")[0];
     } else {
@@ -910,6 +1102,11 @@ export function parseRef(ref, vendor = "", vendors = []) {
     if (!goodsId) throw new Error("That link is not a SHEIN product page.");
     return { domain, handle: goodsId };
   }
+  if (isHm(domain)) {
+    const productId = hmProductId(handle) || hmProductId(ref);
+    if (!productId) throw new Error("That link is not an H&M product page.");
+    return { domain, handle: productId };
+  }
   if (!handle) throw new Error("Could not read a product handle from that link.");
   return { domain, handle };
 }
@@ -932,14 +1129,22 @@ export async function search(env, query, vendor = "", maxPrice = 0, limit = 10) 
     selected.map((entry) =>
       isShein(entry.domain)
         ? sheinSearch(entry, query, perVendor)
-        : shopifySearch(entry, query, perVendor),
+        : isHm(entry.domain)
+          ? hmSearch(entry, query, perVendor)
+          : shopifySearch(entry, query, perVendor),
     ),
   );
 
   const seen = new Set();
   const candidates = [];
   for (const group of groups) {
-    if (group.status !== "fulfilled") continue;
+    if (group.status !== "fulfilled") {
+      console.error(
+        "vendor search failed:",
+        String((group.reason && group.reason.message) || group.reason || "unknown"),
+      );
+      continue;
+    }
     for (const item of group.value) {
       if (seen.has(item.id)) continue;
       seen.add(item.id);
@@ -962,6 +1167,12 @@ export async function search(env, query, vendor = "", maxPrice = 0, limit = 10) 
   return results;
 }
 
+function buildProduct(env, domain, handle, ref, vendors) {
+  if (isShein(domain)) return fetchShein(domain, handle, ref, vendors);
+  if (isHm(domain)) return fetchHm(domain, handle, ref, vendors);
+  return fetchShopify(domain, handle, vendors);
+}
+
 export async function fetchProduct(env, ref, vendor = "", force = false) {
   const vendors = await loadVendors(env);
   const parts = parseRef(ref, vendor, vendors);
@@ -969,11 +1180,11 @@ export async function fetchProduct(env, ref, vendor = "", force = false) {
   const handle = parts.handle;
   const itemId = `${domain}:${handle}`;
   const wardrobe = await loadWardrobe(env);
-  if (!force && wardrobe.items[itemId]) return wardrobe.items[itemId];
+  if (!force && wardrobe.items[itemId] && !wardrobe.items[itemId].catalog_only) {
+    return wardrobe.items[itemId];
+  }
 
-  const item = isShein(domain)
-    ? await fetchShein(domain, handle, ref, vendors)
-    : await fetchShopify(domain, handle, vendors);
+  const item = await buildProduct(env, domain, handle, ref, vendors);
 
   wardrobe.items[itemId] = item;
   await saveWardrobe(env, wardrobe);
@@ -997,6 +1208,7 @@ export async function removeItem(env, itemId) {
 }
 
 export async function fetchVariants(domain, handle) {
+  if (isHm(domain)) return [];
   try {
     const { data } = await fetchShopifyJson(
       `https://${domain}/products/${encodeURIComponent(handle)}.js`,

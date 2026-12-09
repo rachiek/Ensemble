@@ -4,12 +4,15 @@ import { compactWardrobe, outfitPayload, wardrobePayload } from "./state.js";
 import {
   CHAT_ENV_KEYS,
   DEFAULT_PROFILE,
+  loadCatalog,
   loadOutfit,
   loadProfile,
   loadSettings,
   loadWardrobe,
+  rememberCatalog,
   saveOutfit,
   saveProfile,
+  saveWardrobe,
 } from "./store.js";
 import * as vendors from "./vendors.js";
 
@@ -80,11 +83,17 @@ export const TOOLS = [
     name: "set_outfit",
     description:
       "Put a finished outfit on the visual board. Call this whenever you propose a look. " +
-      "Returns the live total, budget position, palette harmony and size list.",
+      "item_ids may come from the wardrobe or from search_products; the app imports " +
+      "catalog pieces into the wardrobe automatically. Returns the live total, budget " +
+      "position, palette harmony and size list.",
     parameters: {
       type: "object",
       properties: {
-        item_ids: { type: "array", items: { type: "string" } },
+        item_ids: {
+          type: "array",
+          items: { type: "string" },
+          description: "Item ids from get_wardrobe or search_products.",
+        },
         title: { type: "string", description: "A short editorial name for the look." },
       },
       required: ["item_ids"],
@@ -378,6 +387,7 @@ export async function executeTool(env, name, arguments_, profile) {
         Number(arguments_.max_price || 0),
         8,
       );
+      await rememberCatalog(env, results);
       return { results, count: results.length };
     }
 
@@ -411,17 +421,65 @@ export async function executeTool(env, name, arguments_, profile) {
     if (name === "set_outfit") {
       const ids = (arguments_.item_ids || []).map(String);
       const wardrobe = await loadWardrobe(env);
+      const catalog = await loadCatalog(env);
+      const resolveId = (wanted) => {
+        const key = String(wanted || "").trim();
+        if (!key) return "";
+        if (wardrobe.items[key]) return key;
+        for (const id of Object.keys(wardrobe.items)) {
+          const item = wardrobe.items[id];
+          if (
+            id.endsWith(`:${key}`) ||
+            String(item.handle || "") === key ||
+            String(item.url || "") === key
+          ) {
+            return id;
+          }
+        }
+        if (catalog.items[key]) return key;
+        for (const [id, item] of Object.entries(catalog.items)) {
+          if (
+            id.endsWith(`:${key}`) ||
+            String(item.handle || "") === key ||
+            String(item.url || "") === key
+          ) {
+            return id;
+          }
+        }
+        return "";
+      };
       const valid = [];
-      for (const itemId of ids) {
-        if (wardrobe.items[itemId] && !valid.includes(itemId)) valid.push(itemId);
+      const unresolved = [];
+      let changed = false;
+      for (const wanted of ids) {
+        const itemId = resolveId(wanted);
+        if (!itemId) {
+          unresolved.push(wanted);
+          continue;
+        }
+        if (wardrobe.items[itemId]) {
+          if (!valid.includes(itemId)) valid.push(itemId);
+          continue;
+        }
+        // The stylist often picks pieces from search_products before importing
+        // them. Keep the search card so the board fills in on the same turn.
+        const cached = catalog.items[itemId];
+        if (cached && !valid.includes(itemId)) {
+          wardrobe.items[itemId] = { ...cached, catalog_only: true };
+          valid.push(itemId);
+          changed = true;
+        } else if (!valid.includes(itemId)) {
+          unresolved.push(wanted);
+        }
       }
+      if (changed) await saveWardrobe(env, wardrobe);
       const outfit = await loadOutfit(env);
       outfit.item_ids = valid.slice(0, 8);
       outfit.title = String(arguments_.title || "").trim().slice(0, 80);
       await saveOutfit(env, outfit);
       return {
         outfit: await outfitPayload(env, profile),
-        invalid_ids: ids.filter((itemId) => !valid.includes(itemId)),
+        invalid_ids: unresolved,
       };
     }
 

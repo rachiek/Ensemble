@@ -16,6 +16,7 @@ let typingTimer = null;
 let lastSignature = "";
 let lastP2bKey = "";
 let syncing = false;
+let syncAgain = false;
 let p2bState = p2bSnapshot();
 
 const TYPING_LABELS = [
@@ -207,7 +208,10 @@ function autoGrow(textarea) {
 }
 
 async function syncBoard() {
-  if (syncing) return;
+  if (syncing) {
+    syncAgain = true;
+    return;
+  }
   syncing = true;
   try {
     const data = await api.state();
@@ -221,6 +225,10 @@ async function syncBoard() {
     console.warn("Could not refresh the board after a bot turn.", error);
   } finally {
     syncing = false;
+    if (syncAgain) {
+      syncAgain = false;
+      syncBoard();
+    }
   }
 }
 
@@ -366,8 +374,9 @@ export function initChat() {
     const last = next.thread[next.thread.length - 1];
     if (grew && last?.role === "assistant") {
       syncBoard();
-      // A tool write can land a beat after the reply; read once more.
-      setTimeout(syncBoard, 1500);
+      // A tool write can land a beat after the reply; read again as it settles.
+      setTimeout(syncBoard, 1200);
+      setTimeout(syncBoard, 3500);
     }
   });
 

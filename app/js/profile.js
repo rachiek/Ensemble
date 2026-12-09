@@ -356,10 +356,14 @@ async function provisionP2b() {
   }
   if (status) {
     status.className = "settings-note";
-    status.textContent = "Rotating the webhook secret and publishing tools…";
+    status.textContent = p2b.has_webhook_secret
+      ? "Publishing tools…"
+      : "Creating the webhook secret and publishing tools…";
   }
   try {
-    const result = await api.p2bProvision();
+    const result = await api.p2bProvision(
+      p2b.has_webhook_secret ? {} : { rotate_secret: "confirm" },
+    );
     patch({ settings: result.settings });
     fillP2bSettings(result.settings);
     const name = result.prompt2bot?.bot?.name || "your bot";

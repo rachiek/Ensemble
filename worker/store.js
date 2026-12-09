@@ -72,6 +72,7 @@ export const DEFAULT_VENDORS = [
   { name: "Brandy Melville", domain: "brandymelvilleusa.com", currency: "USD" },
   { name: "Allbirds", domain: "allbirds.com", currency: "USD" },
   { name: "SHEIN", domain: "il.shein.com", currency: "ILS" },
+  { name: "H&M Israel", domain: "www2.hm.com", currency: "ILS" },
 ];
 
 export const RENDER_PROMPT_VERSION = 1;
@@ -385,6 +386,34 @@ export async function saveSaved(env, saved) {
   const data = { item_ids: itemIds, updated_at: Math.floor(Date.now() / 1000) };
   await putDoc(env, "saved", data);
   return data;
+}
+
+const CATALOG_TTL_MS = 3 * 60 * 60 * 1000;
+const CATALOG_MAX = 80;
+
+// Search results are ephemeral, but the stylist often names a piece first and
+// calls set_outfit afterwards. Keep the most recent results so set_outfit can
+// import them into the wardrobe without asking the model for a second round trip.
+export async function loadCatalog(env) {
+  const data = await doc(env, "catalog", { items: {}, at: 0 });
+  if (!data || typeof data !== "object" || !data.items || typeof data.items !== "object") {
+    return { items: {}, at: 0 };
+  }
+  const at = Number(data.at || 0);
+  if (!at || Date.now() - at > CATALOG_TTL_MS) return { items: {}, at: 0 };
+  return { items: data.items, at };
+}
+
+export async function rememberCatalog(env, items) {
+  const data = await loadCatalog(env);
+  const next = { ...data.items };
+  for (const item of items || []) {
+    if (item && item.id && item.url) next[String(item.id)] = item;
+  }
+  const recent = Object.entries(next).slice(-CATALOG_MAX);
+  const payload = { items: Object.fromEntries(recent), at: Date.now() };
+  await putDoc(env, "catalog", payload);
+  return payload;
 }
 
 export async function loadOutfit(env) {

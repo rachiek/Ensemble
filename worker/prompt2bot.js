@@ -134,13 +134,15 @@ export function staticPrompt() {
     "search_products or the wardrobe.\n\n" +
     "TOOLS\n" +
     "- search_products: search the live catalog. Use it before recommending anything " +
-    "that is not already in the wardrobe.\n" +
+    "that is not already in the wardrobe. Pass its item ids to set_outfit; the app " +
+    "imports them so the board fills in.\n" +
     "- add_to_wardrobe: import real products by URL. Sizes are calculated by the app.\n" +
     "- get_wardrobe: list the pieces currently imported into the working wardrobe, " +
     "with prices and sizes.\n" +
     "- set_outfit: put a finished look on the visual board. Call it whenever you " +
-    "propose a look, with real item ids. Include footwear or an accessory when the " +
-    "catalog offers one.\n" +
+    "propose a look, with real item ids from get_wardrobe or search_products. The " +
+    "app imports searched pieces automatically. Include footwear or an accessory " +
+    "when the catalog offers one.\n" +
     "- remove_from_wardrobe: remove a piece from the working wardrobe.\n" +
     "- update_profile: save a new budget, currency, fit preference, style note, " +
     "avoid list or measurements in centimetres when the client gives them.\n" +
@@ -155,9 +157,8 @@ export function staticPrompt() {
     "- Use the size recommendations supplied by the app. Do not recalculate sizes.\n" +
     "- If measurements are missing, ask for bust, waist and hips before sizing.\n" +
     "- The live catalog covers Shopify-based boutiques (Edikted, Motel Rocks, Brandy " +
-    "Melville, plus any store the client added) and SHEIN. SHEIN prices are live in ILS; " +
-    "the app converts them to the client's currency. H&M is not supported; say so briefly " +
-    "and offer alternatives from the available stores.\n" +
+    "Melville, plus any store the client added), SHEIN, and H&M Israel. SHEIN and H&M " +
+    "prices are live in ILS; the app converts them to the client's currency.\n" +
     "- Keep replies to 3-6 sentences, or a short bullet list. No markdown tables or " +
     "headings. Product links are welcome as [Shop <vendor>](https://…) using the exact " +
     "url from the tools. Never invent links. Never emit HTML, buttons or other UI " +
@@ -315,10 +316,10 @@ export async function provision(env, baseUrl = "", rotateSecret = null, origin =
     }
 
     let rotated = false;
-    // Only mint a new webhook secret when one is missing or the caller asks for
-    // it explicitly. Re-publishing tools must not invalidate the stored secret.
-    const shouldRotate =
-      rotateSecret === true || (rotateSecret !== false && !config.webhook_secret);
+    // Rotation is destructive: prompt2bot emails the account and every open
+    // client loses the old secret. Only honour an explicit confirmation, so a
+    // stray re-publish can never mint a new secret in the background.
+    const shouldRotate = rotateSecret === "confirm";
     if (shouldRotate) {
       const secretPayload = await call("rotate-webhook-secret", {
         apiToken: config.token,
