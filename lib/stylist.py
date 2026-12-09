@@ -149,8 +149,9 @@ TOOLS: List[dict] = [
     {
         "name": "update_profile",
         "description": (
-            "Update the client's brief: budget, currency, fit preference, style notes, colours "
-            "to avoid, or body measurements in centimetres. Use when the client gives new information."
+            "Update the client's brief: budget, currency, fit preference, shopping category, "
+            "style notes, colours to avoid, or body measurements in centimetres. Use when the "
+            "client gives new information."
         ),
         "parameters": {
             "type": "object",
@@ -158,6 +159,7 @@ TOOLS: List[dict] = [
                 "budget": {"type": "number"},
                 "currency": {"type": "string"},
                 "fit": {"type": "string", "enum": ["fitted", "regular", "relaxed"]},
+                "gender": {"type": "string", "enum": ["female", "male", "neutral"]},
                 "style_notes": {"type": "string"},
                 "avoid": {"type": "string"},
                 "bust_cm": {"type": "number"},
@@ -196,6 +198,7 @@ def _system_prompt(profile: dict) -> str:
                 "shoulder": profile.get("shoulder_cm"),
             },
             "body_shape": shape,
+            "gender": profile.get("gender"),
             "fit_preference": profile.get("fit"),
             "budget_per_outfit": profile.get("budget"),
             "currency": profile.get("currency"),
@@ -216,6 +219,9 @@ def _system_prompt(profile: dict) -> str:
         "(knit, cotton, wool), or keep everything matte for a quieter look.\n"
         "- Balance silhouette: volume on top with a cleaner bottom, or the reverse. Respect the "
         "client's body-shape notes without prescribing 'flattering' clichés.\n"
+        "- The brief's gender is the client's shopping category (female, male or neutral). "
+        "Respect it when choosing departments, cuts and search terms; neutral means no gender "
+        "preference.\n"
         "- Account for occasion, weather/season and the client's own style notes. Current date is "
         "in the brief; use it for season.\n"
         "- Name the pieces and prices you choose, and say why in one short line each. "
@@ -501,7 +507,7 @@ def _execute_tool(name: str, arguments: dict, profile: dict) -> dict:
         if name == "update_profile":
             allowed = {k: v for k, v in arguments.items() if k in store.DEFAULT_PROFILE}
             updated = store.save_profile(allowed)
-            return {"ok": True, "budget": updated.get("budget"), "fit": updated.get("fit")}
+            return {"ok": True, "budget": updated.get("budget"), "fit": updated.get("fit"), "gender": updated.get("gender")}
 
         return {"error": f"Unknown tool {name}"}
     except Exception as exc:  # noqa: BLE001

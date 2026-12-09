@@ -22,6 +22,7 @@ _lock = threading.RLock()
 DEFAULT_PROFILE = {
     "name": "",
     "unit": "cm",
+    "gender": "neutral",       # female | male | neutral
     "height_cm": 165,
     "bust_cm": 86,
     "waist_cm": 68,

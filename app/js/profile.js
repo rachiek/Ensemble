@@ -62,6 +62,8 @@ function fillProfileForm(profile, preferredUnit) {
   }
   const fit = document.querySelector('[data-profile="fit"]');
   if (fit) fit.value = source.fit || "regular";
+  const gender = document.querySelector('[data-profile="gender"]');
+  if (gender) gender.value = source.gender || "neutral";
   const notes = document.querySelector('[data-profile="style_notes"]');
   if (notes) notes.value = source.style_notes || "";
   const avoid = document.querySelector('[data-profile="avoid"]');
@@ -84,6 +86,7 @@ function readProfileForm() {
   const payload = {
     unit,
     fit: document.querySelector('[data-profile="fit"]')?.value || "regular",
+    gender: document.querySelector('[data-profile="gender"]')?.value || "neutral",
     style_notes: document.querySelector('[data-profile="style_notes"]')?.value?.trim() || "",
     avoid: document.querySelector('[data-profile="avoid"]')?.value?.trim() || "",
   };

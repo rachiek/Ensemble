@@ -111,14 +111,16 @@ export const TOOLS = [
   {
     name: "update_profile",
     description:
-      "Update the client's brief: budget, currency, fit preference, style notes, colours " +
-      "to avoid, or body measurements in centimetres. Use when the client gives new information.",
+      "Update the client's brief: budget, currency, fit preference, shopping category, " +
+      "style notes, colours to avoid, or body measurements in centimetres. Use when the " +
+      "client gives new information.",
     parameters: {
       type: "object",
       properties: {
         budget: { type: "number" },
         currency: { type: "string" },
         fit: { type: "string", enum: ["fitted", "regular", "relaxed"] },
+        gender: { type: "string", enum: ["female", "male", "neutral"] },
         style_notes: { type: "string" },
         avoid: { type: "string" },
         bust_cm: { type: "number" },
@@ -176,6 +178,7 @@ export async function systemPrompt(env, profile) {
         shoulder: profile.shoulder_cm,
       },
       body_shape: shape,
+      gender: profile.gender,
       fit_preference: profile.fit,
       budget_per_outfit: profile.budget,
       currency: profile.currency,
@@ -202,6 +205,9 @@ export async function systemPrompt(env, profile) {
     "(knit, cotton, wool), or keep everything matte for a quieter look.\n" +
     "- Balance silhouette: volume on top with a cleaner bottom, or the reverse. Respect the " +
     "client's body-shape notes without prescribing 'flattering' clichés.\n" +
+    "- The brief's gender is the client's shopping category (female, male or neutral). " +
+    "Respect it when choosing departments, cuts and search terms; neutral means no gender " +
+    "preference.\n" +
     "- Account for occasion, weather/season and the client's own style notes. Current date is " +
     "in the brief; use it for season.\n" +
     "- Name the pieces and prices you choose, and say why in one short line each. " +
@@ -494,7 +500,7 @@ export async function executeTool(env, name, arguments_, profile) {
         if (Object.prototype.hasOwnProperty.call(DEFAULT_PROFILE, key)) allowed[key] = value;
       }
       const updated = await saveProfile(env, allowed);
-      return { ok: true, budget: updated.budget, fit: updated.fit };
+      return { ok: true, budget: updated.budget, fit: updated.fit, gender: updated.gender };
     }
 
     return { error: `Unknown tool ${name}` };

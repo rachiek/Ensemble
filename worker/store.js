@@ -3,6 +3,7 @@ import { decrypt, encrypt } from "./crypto.js";
 export const DEFAULT_PROFILE = {
   name: "",
   unit: "cm",
+  gender: "neutral",
   height_cm: 165,
   bust_cm: 86,
   waist_cm: 68,
