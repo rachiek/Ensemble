@@ -157,7 +157,8 @@ the tools is therefore safe and does not invalidate the chat.
 For the deployed Worker, always publish against its stable `https://…workers.dev` URL. Quick
 tunnels are disposable: when one expires the hostname changes, the bot keeps calling the old
 URL, and tool calls such as `set_outfit` silently stop reaching the app. The optional local
-`dev/tunnel*.sh` scripts are only for the Python server; they no longer rotate the secret.
+`dev/tunnel*.sh` scripts are only for the Python server; they no longer rotate the secret and
+only republish tools when `ENSEMBLE_PUBLISH_TUNNEL=1` is set.
 
 The tools are:
 

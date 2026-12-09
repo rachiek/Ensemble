@@ -72,6 +72,15 @@ fi
 
 echo "Tunnel: $URL"
 
+# The deployed Worker is the stable prompt2bot base. Republishing to a quick
+# tunnel would point the bot at a disposable hostname and break the app when it
+# expires, so only do it when a developer explicitly opts in.
+if [ "${ENSEMBLE_PUBLISH_TUNNEL:-0}" != "1" ]; then
+  echo "Not republishing tools: the deployed Worker is the prompt2bot base."
+  echo "Set ENSEMBLE_PUBLISH_TUNNEL=1 to point the bot at this tunnel instead."
+  exit 0
+fi
+
 BODY="$(printf '{"base_url":"%s"}' "$URL")"
 RESPONSE="$(curl -fsS -X POST "http://127.0.0.1:$PORT/api/p2b/provision" \
   -H 'Content-Type: application/json' -d "$BODY")" || {

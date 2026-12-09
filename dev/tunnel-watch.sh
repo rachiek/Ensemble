@@ -119,10 +119,12 @@ while true; do
     warm_until=$(( $(date +%s) + 150 ))
     log "restart finished: $(live_url)"
   else
-    saved="$(saved_url)"
-    if [ "$saved" != "$url" ]; then
-      log "saved base ($saved) differs from live tunnel ($url) — republishing"
-      republish "$url"
+    if [ "${ENSEMBLE_PUBLISH_TUNNEL:-0}" = "1" ]; then
+      saved="$(saved_url)"
+      if [ "$saved" != "$url" ]; then
+        log "saved base ($saved) differs from live tunnel ($url) — republishing"
+        republish "$url"
+      fi
     fi
   fi
 
