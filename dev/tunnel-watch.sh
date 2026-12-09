@@ -82,7 +82,7 @@ tunnel_answers() {
 
 republish() {
   local url="$1" body
-  body="$(printf '{"base_url":"%s","rotate_secret":true}' "$url")"
+  body="$(printf '{"base_url":"%s"}' "$url")"
   curl -fsS -m 60 -X POST "http://127.0.0.1:$PORT/api/p2b/provision" \
     -H 'Content-Type: application/json' -d "$body" > /dev/null 2>&1
 }

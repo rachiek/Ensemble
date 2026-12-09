@@ -863,8 +863,9 @@ def fetch_product(ref: str, vendor: str = "", force: bool = False) -> dict:
     domain, handle = parts["domain"], parts["handle"]
     item_id = f"{domain}:{handle}"
     wardrobe = store.load_wardrobe()
-    if not force and item_id in wardrobe["items"]:
-        return wardrobe["items"][item_id]
+    cached = wardrobe["items"].get(item_id)
+    if not force and cached and not cached.get("catalog_only"):
+        return cached
 
     if _is_shein(domain):
         item = _fetch_shein(domain, handle, ref)

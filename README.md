@@ -149,9 +149,15 @@ the local-model mode: the chat lives on an Alice & Bot channel rather than in a
    tick **Use prompt2bot for the stylist chat**, then press **Connect & publish tools**.
 
 Publishing looks up the bot, replaces the system prompt with Ensemble's stylist rules, and
-registers the six stylist tools plus the `remote_config` hook. It mints a webhook secret only
-when none is stored yet (or when a rotation is explicitly requested); otherwise it keeps the
-existing secret, which is encrypted in the Worker's D1 store and used to verify every callback.
+registers the stylist tools plus the `remote_config` hook. It only mints a webhook secret
+when the request explicitly confirms a rotation; otherwise it keeps the existing secret,
+which is encrypted in the Worker's D1 store and used to verify every callback. Re-publishing
+the tools is therefore safe and does not invalidate the chat.
+
+For the deployed Worker, always publish against its stable `https://…workers.dev` URL. Quick
+tunnels are disposable: when one expires the hostname changes, the bot keeps calling the old
+URL, and tool calls such as `set_outfit` silently stop reaching the app. The optional local
+`dev/tunnel*.sh` scripts are only for the Python server; they no longer rotate the secret.
 
 The tools are:
 

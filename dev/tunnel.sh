@@ -72,7 +72,7 @@ fi
 
 echo "Tunnel: $URL"
 
-BODY="$(printf '{"base_url":"%s","rotate_secret":true}' "$URL")"
+BODY="$(printf '{"base_url":"%s"}' "$URL")"
 RESPONSE="$(curl -fsS -X POST "http://127.0.0.1:$PORT/api/p2b/provision" \
   -H 'Content-Type: application/json' -d "$BODY")" || {
     echo "Tunnel is up, but publishing failed:" >&2

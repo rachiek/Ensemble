@@ -124,7 +124,9 @@ TOOLS: List[dict] = [
         "name": "set_outfit",
         "description": (
             "Put a finished outfit on the visual board. Call this whenever you propose a look. "
-            "Returns the live total, budget position, palette harmony and size list."
+            "item_ids may come from the wardrobe or from search_products; the app imports "
+            "catalog pieces into the wardrobe automatically. Returns the live total, budget "
+            "position, palette harmony and size list."
         ),
         "parameters": {
             "type": "object",
@@ -225,7 +227,8 @@ def _system_prompt(profile: dict) -> str:
         "- The outfit total must not exceed the client's budget. If it does, swap or remove pieces.\n"
         "- Use the size recommendations supplied by the app. Do not recalculate sizes yourself.\n"
         "- Whenever you propose a look, call set_outfit with real item ids so the board updates. "
-        "Include footwear or an accessory when the catalog offers one.\n"
+        "Use ids from get_wardrobe or search_products; the app imports searched pieces "
+        "automatically. Include footwear or an accessory when the catalog offers one.\n"
         "- If measurements are missing, ask for bust, waist and hips before sizing.\n"
         "- The live catalog covers Shopify-based boutiques (Edikted, Motel Rocks, Brandy Melville, "
         "plus any store the client added) and SHEIN. SHEIN prices are live in ILS; the app "
@@ -404,6 +407,7 @@ def _execute_tool(name: str, arguments: dict, profile: dict) -> dict:
                 max_price=float(arguments.get("max_price") or 0),
                 limit=8,
             )
+            store.remember_catalog(results)
             return {"results": results, "count": len(results)}
 
         if name == "add_to_wardrobe":
@@ -430,10 +434,56 @@ def _execute_tool(name: str, arguments: dict, profile: dict) -> dict:
         if name == "set_outfit":
             ids = [str(i) for i in (arguments.get("item_ids") or [])]
             wardrobe = store.load_wardrobe()
-            valid = []
-            for item_id in ids:
-                if item_id in wardrobe["items"] and item_id not in valid:
+            catalog = store.load_catalog()
+
+            def resolve_id(wanted: str) -> str:
+                key = str(wanted or "").strip()
+                if not key:
+                    return ""
+                if key in wardrobe["items"]:
+                    return key
+                for item_id, item in wardrobe["items"].items():
+                    if (
+                        item_id.endswith(f":{key}")
+                        or str(item.get("handle") or "") == key
+                        or str(item.get("url") or "") == key
+                    ):
+                        return item_id
+                if key in catalog["items"]:
+                    return key
+                for item_id, item in catalog["items"].items():
+                    if (
+                        item_id.endswith(f":{key}")
+                        or str(item.get("handle") or "") == key
+                        or str(item.get("url") or "") == key
+                    ):
+                        return item_id
+                return ""
+
+            valid: List[str] = []
+            unresolved: List[str] = []
+            changed = False
+            for wanted in ids:
+                item_id = resolve_id(wanted)
+                if not item_id:
+                    unresolved.append(wanted)
+                    continue
+                if item_id in wardrobe["items"]:
+                    if item_id not in valid:
+                        valid.append(item_id)
+                    continue
+                # The stylist often picks pieces from search_products before
+                # importing them. Keep the search card so the board fills in on
+                # the same turn instead of dropping the item.
+                cached = catalog["items"].get(item_id)
+                if cached and item_id not in valid:
+                    wardrobe["items"][item_id] = {**cached, "catalog_only": True}
                     valid.append(item_id)
+                    changed = True
+                elif item_id not in valid:
+                    unresolved.append(wanted)
+            if changed:
+                store.save_wardrobe(wardrobe)
             outfit = store.load_outfit()
             outfit["item_ids"] = valid[:8]
             outfit["title"] = str(arguments.get("title") or "").strip()[:80]
@@ -441,7 +491,7 @@ def _execute_tool(name: str, arguments: dict, profile: dict) -> dict:
             payload = state.outfit_payload(profile)
             return {
                 "outfit": payload,
-                "invalid_ids": [i for i in ids if i not in valid],
+                "invalid_ids": unresolved,
             }
 
         if name == "remove_from_wardrobe":

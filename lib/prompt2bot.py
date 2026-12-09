@@ -312,8 +312,13 @@ def handle_tool(name: str, params: dict, meta: dict) -> dict:
 
 # ---------- provisioning ----------
 
-def provision(base_url: str = "", rotate_secret: bool = True) -> dict:
-    """Publish the stylist prompt and tools to the configured bot."""
+def provision(base_url: str = "", rotate_secret: bool = False) -> dict:
+    """Publish the stylist prompt and tools to the configured bot.
+
+    Rotation is destructive: prompt2bot emails the account and every open client
+    loses the old secret. Only rotate when the caller explicitly asks for it, so
+    a routine re-publish can never mint a new secret in the background.
+    """
     config = store.p2b_config()
     _require_credentials(config)
 

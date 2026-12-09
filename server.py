@@ -397,7 +397,7 @@ class Handler(BaseHTTPRequestHandler):
                 try:
                     summary = prompt2bot.provision(
                         base_url=str(body.get("base_url") or "").strip(),
-                        rotate_secret=bool(body.get("rotate_secret", True)),
+                        rotate_secret=body.get("rotate_secret") == "confirm",
                     )
                 except prompt2bot.Prompt2BotError as exc:
                     self._json({

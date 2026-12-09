@@ -11,7 +11,7 @@ import json
 import os
 import threading
 import time
-from typing import Any
+from typing import Any, List
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA_DIR = os.path.join(ROOT, "data")
@@ -345,6 +345,33 @@ def save_outfit(outfit: dict) -> dict:
     outfit["updated_at"] = int(time.time())
     write("outfit", outfit)
     return outfit
+
+
+CATALOG_TTL_SECONDS = 3 * 60 * 60
+CATALOG_MAX = 80
+
+
+def load_catalog() -> dict:
+    """Recent search results, kept so set_outfit can fill the board on one turn."""
+    data = read("catalog", {"items": {}, "at": 0})
+    if not isinstance(data, dict) or not isinstance(data.get("items"), dict):
+        return {"items": {}, "at": 0}
+    at = int(data.get("at") or 0)
+    if not at or time.time() - at > CATALOG_TTL_SECONDS:
+        return {"items": {}, "at": 0}
+    return {"items": data["items"], "at": at}
+
+
+def remember_catalog(items: List[dict]) -> dict:
+    data = load_catalog()
+    next_items = dict(data["items"])
+    for item in items or []:
+        if isinstance(item, dict) and item.get("id") and item.get("url"):
+            next_items[str(item["id"])] = item
+    recent = list(next_items.items())[-CATALOG_MAX:]
+    payload = {"items": dict(recent), "at": int(time.time())}
+    write("catalog", payload)
+    return payload
 
 
 def load_chat() -> dict:
