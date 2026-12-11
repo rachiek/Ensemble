@@ -486,27 +486,195 @@ async function sheinDetail(domain, goodsId) {
   return {};
 }
 
-function sheinSizes(info) {
-  const sizes = [];
-  const add = (value) => {
-    const label = String(value || "").trim();
-    if (label && !sizes.includes(label)) sizes.push(label);
-  };
+const SHEIN_SIZE_NAMES = new Set([
+  "size",
+  "sizes",
+  "us size",
+  "size (us)",
+  "מידה",
+  "מידות",
+  "taille",
+  "talla",
+  "tamanho",
+  "taglia",
+  "größe",
+  "groesse",
+  "grosse",
+  "maat",
+  "storlek",
+  "størrelse",
+  "storrelse",
+  "koko",
+  "размер",
+  "サイズ",
+  "尺寸",
+  "尺码",
+]);
+
+const SHEIN_SIZE_VALUE = /^(?:xxs|xs|s|m|l|xl|xxl|xxxl|xxxxl|one size|os|free size|\d{1,3}(?:[.,]\d)?|\d{2,3}\/\d{2,3})$/i;
+
+function isSheinSizeName(name) {
+  const text = String(name || "").trim().toLowerCase();
+  if (!text) return false;
+  if (SHEIN_SIZE_NAMES.has(text)) return true;
+  // Some locales wrap the word ("Size (US)", "Taille FR", "מידה לנשים").
+  return /(?:^|\b)(?:size|taille|talla|tamanho|taglia|gr[öo]ße|maat|storlek|st[øo]rrelse|koko|размер)(?:\b|$)/i.test(text);
+}
+
+function looksLikeSizeValues(values) {
+  const labels = (values || []).map((value) => String(value || "").trim()).filter(Boolean);
+  return labels.length > 0 && labels.every((label) => SHEIN_SIZE_VALUE.test(label));
+}
+
+function sheinSizeGroups(info) {
   const multi = info?.saleAttr?.multiLevelSaleAttribute || {};
+  const groups = new Map();
+  const add = (name, value) => {
+    const label = String(name || "").trim();
+    const entry = String(value || "").trim();
+    if (!label || !entry) return;
+    if (!groups.has(label)) groups.set(label, []);
+    const values = groups.get(label);
+    if (!values.includes(entry)) values.push(entry);
+  };
   for (const attribute of multi.skc_sale_attr || []) {
-    if (String(attribute.attr_name || "").trim().toLowerCase() !== "size") continue;
-    for (const value of attribute.attr_value_list || []) add(value.attr_value_name);
-  }
-  if (!sizes.length) {
-    for (const sku of multi.sku_list || []) {
-      for (const attribute of sku.sku_sale_attr || []) {
-        if (String(attribute.attr_name || "").trim().toLowerCase() === "size") {
-          add(attribute.attr_value_name);
-        }
-      }
+    for (const value of attribute.attr_value_list || []) {
+      add(attribute.attr_name, value.attr_value_name);
     }
   }
-  return sizes;
+  for (const sku of multi.sku_list || []) {
+    for (const attribute of sku.sku_sale_attr || []) {
+      add(attribute.attr_name, attribute.attr_value_name);
+    }
+  }
+  return [...groups.entries()];
+}
+
+function sheinSizes(info) {
+  const groups = sheinSizeGroups(info);
+  for (const [name, values] of groups) {
+    if (isSheinSizeName(name)) return values;
+  }
+  // Locale fallback: the size attribute is the one whose values look like sizes.
+  for (const [, values] of groups) {
+    if (looksLikeSizeValues(values)) return values;
+  }
+  return [];
+}
+
+function sheinSizePrices(info) {
+  const multi = info?.saleAttr?.multiLevelSaleAttribute || {};
+  const rows = [];
+  for (const sku of multi.sku_list || []) {
+    const attributes = sku.sku_sale_attr || [];
+    const sizeAttribute = attributes.find((entry) => isSheinSizeName(entry.attr_name));
+    const size = sizeAttribute ? String(sizeAttribute.attr_value_name || "").trim() : "";
+    const amount = sheinAmount(sku?.priceInfo?.salePrice || {});
+    if (!size || !amount) continue;
+    // Everything but size identifies the colour/variant. Mixing variants would
+    // report another colour's price for the recommended size.
+    const variant = attributes
+      .filter((entry) => !isSheinSizeName(entry.attr_name))
+      .map((entry) => `${entry.attr_name}=${entry.attr_value_name}`)
+      .join("|");
+    rows.push({ size, amount, variant });
+  }
+  if (!rows.length) return {};
+
+  // Match the product-level price (what the page opens on) to a SKU, then keep
+  // size prices from that same colour only.
+  const top = sheinAmount(info?.priceInfo?.salePrice || {});
+  let variant = "";
+  if (top) {
+    const match = rows.find((row) => Math.abs(row.amount - top) < 0.01);
+    if (match) variant = match.variant;
+  }
+  if (!variant && rows[0]) variant = rows[0].variant;
+
+  const prices = {};
+  for (const row of rows) {
+    if (variant && row.variant !== variant) continue;
+    if (!(row.size in prices)) prices[row.size] = row.amount;
+  }
+  return prices;
+}
+
+const SHEIN_PRICE_TTL_MS = 15 * 60 * 1000;
+
+function itemCheckedAt(item) {
+  const checked = Number(item?.price_checked_at || 0);
+  if (checked) return checked;
+  // Older wardrobe entries only recorded added_at (seconds).
+  const added = Number(item?.added_at || 0);
+  return added ? added * 1000 : 0;
+}
+
+function needsSheinRefresh(item, ttl) {
+  if (!isShein(String(item?.domain || "").toLowerCase())) return false;
+  if (item?.catalog_only && !Number(item?.price_checked_at || 0)) return true;
+  const checked = itemCheckedAt(item);
+  return !checked || Date.now() - checked > ttl;
+}
+
+async function refreshSheinItem(item) {
+  const domain = String(item.domain || "").toLowerCase();
+  const goodsId =
+    String(item.handle || "").trim() || sheinGoodsId(item.url || item.id || "");
+  if (!goodsId) return item;
+  let info = {};
+  try {
+    info = await sheinDetail(domain, goodsId);
+  } catch {
+    info = {};
+  }
+  // Record the attempt either way so a CAPTCHA or outage does not make every
+  // state request hammer SHEIN.
+  const next = { ...item, price_checked_at: Date.now() };
+  if (!info || !Object.keys(info).length) return next;
+  delete next.catalog_only;
+
+  const priced = sheinPrice(info);
+  if (priced.amount) {
+    next.price = Math.round(priced.amount * 100) / 100;
+    if (priced.currency) next.currency = priced.currency;
+  }
+  const sizes = sheinSizes(info);
+  if (sizes.length) next.sizes = sizes;
+  const sizePrices = sheinSizePrices(info);
+  if (Object.keys(sizePrices).length) next.size_prices = sizePrices;
+  return next;
+}
+
+/**
+ * Refresh live SHEIN prices before a board or wardrobe render.
+ *
+ * Search cards and old wardrobe entries carry the price from whenever they
+ * were first seen, and SHEIN changes prices often. Pass a short ttl for the
+ * board and a long one for background lists.
+ */
+export async function refreshItems(env, items, options = {}) {
+  const list = (items || []).filter(Boolean);
+  const ttl = Number.isFinite(Number(options.ttl)) ? Number(options.ttl) : SHEIN_PRICE_TTL_MS;
+  const force = Boolean(options.force);
+  const targets = list.filter((item) => force || needsSheinRefresh(item, ttl));
+  if (!targets.length) return list;
+
+  const results = await Promise.allSettled(targets.map((item) => refreshSheinItem(item)));
+  const wardrobe = await loadWardrobe(env);
+  const updated = new Map();
+  for (const result of results) {
+    if (result.status !== "fulfilled") continue;
+    const next = result.value;
+    const existing = wardrobe.items[next.id];
+    if (!existing) continue;
+    const merged = { ...existing, ...next };
+    if (!next.catalog_only) delete merged.catalog_only;
+    if (!Object.keys(next.size_prices || {}).length) delete merged.size_prices;
+    wardrobe.items[next.id] = merged;
+    updated.set(next.id, merged);
+  }
+  if (updated.size) await saveWardrobe(env, wardrobe);
+  return list.map((item) => updated.get(item.id) || item);
 }
 
 function sheinPrice(info) {
@@ -625,11 +793,13 @@ async function fetchShein(domain, goodsId, ref, vendors) {
     product_type: cate,
     material: materials,
     sizes: sheinSizes(info),
+    size_prices: sheinSizePrices(info),
     colour_names: colours.map((swatch) => swatch.name).slice(0, 3),
     colors: colours.slice(0, 3),
     tags: [cate, String(card.goods_sn || "")].filter(Boolean).slice(0, 16),
     description: cate.slice(0, 700),
     added_at: Math.floor(Date.now() / 1000),
+    price_checked_at: Date.now(),
     ...materialFlags(materials),
   };
 }
@@ -1181,7 +1351,8 @@ export async function fetchProduct(env, ref, vendor = "", force = false) {
   const itemId = `${domain}:${handle}`;
   const wardrobe = await loadWardrobe(env);
   if (!force && wardrobe.items[itemId] && !wardrobe.items[itemId].catalog_only) {
-    return wardrobe.items[itemId];
+    const cached = wardrobe.items[itemId];
+    if (!needsSheinRefresh(cached, SHEIN_PRICE_TTL_MS)) return cached;
   }
 
   const item = await buildProduct(env, domain, handle, ref, vendors);

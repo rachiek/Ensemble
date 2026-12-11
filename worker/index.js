@@ -561,7 +561,27 @@ async function handleGet(env, request, url, origin) {
 
   if (env.ASSETS) {
     const response = await env.ASSETS.fetch(request);
-    if (response.status !== 404 || path === "/" || path === "/index.html") return response;
+    if (response.status !== 404 || path === "/" || path === "/index.html") {
+      const type = String(response.headers.get("content-type") || "");
+      const fresh =
+        path === "/" ||
+        path.endsWith(".html") ||
+        path.endsWith(".js") ||
+        path.endsWith(".css") ||
+        /text\/html|javascript|text\/css/i.test(type);
+      if (!fresh) return response;
+      // The app shell must update as soon as it is deployed; stale HTML hides
+      // new brief fields from anyone who has visited before.
+      const headers = new Headers(response.headers);
+      headers.set("Cache-Control", "no-store, max-age=0, must-revalidate");
+      headers.set("Pragma", "no-cache");
+      headers.set("Expires", "0");
+      return new Response(response.body, {
+        status: response.status,
+        statusText: response.statusText,
+        headers,
+      });
+    }
   }
   return new Response("Not found", { status: 404 });
 }

@@ -169,7 +169,7 @@ The tools are:
 | `get_wardrobe` | List the working wardrobe, prices and sizes |
 | `set_outfit` | Put a look on the board |
 | `remove_from_wardrobe` | Remove a piece from the working wardrobe |
-| `update_profile` | Save budget, fit, shopping category, notes or measurements |
+| `update_profile` | Save budget, fit, gender, notes or measurements |
 | `remote_config` | Internal hook; injects the live client brief on every message |
 
 **Tunnel security.** The tunnel points at the whole server, so Ensemble rejects every
@@ -267,7 +267,7 @@ describing outfits:
 | `get_wardrobe` | Lists the working wardrobe with recommended sizes |
 | `set_outfit` | Puts a finished look on the board |
 | `remove_from_wardrobe` | Removes a piece from the working wardrobe and board |
-| `update_profile` | Changes budget, fit preference, shopping category, style notes or measurements |
+| `update_profile` | Changes budget, fit preference, gender, style notes or measurements |
 
 Every reply is grounded in the tool results; the system prompt forbids inventing products,
 prices or stock, and requires the outfit total to stay within budget.

@@ -3,7 +3,11 @@ from __future__ import annotations
 
 from typing import List
 
-from . import cart, colors, money, sizing, store
+from . import cart, colors, money, sizing, store, vendors
+
+BOARD_PRICE_TTL_SECONDS = 5 * 60
+LIST_PRICE_TTL_SECONDS = BOARD_PRICE_TTL_SECONDS
+BRIEF_PRICE_TTL_SECONDS = 6 * 60 * 60
 
 
 def _money(value: float) -> float:
@@ -21,11 +25,20 @@ def present_item(item: dict, profile: dict) -> dict:
     serialised["price"] = money.convert(original_price, source, target)
     serialised["currency"] = target
 
+    # Keep the product-level "from" price as the headline. Expose the price for
+    # the recommended size separately where SHEIN varies it by size.
+    rec = serialised.get("size_recommendation") or {}
+    size_prices = item.get("size_prices") or {}
+    size_price = float(size_prices.get(rec.get("size")) or 0) if rec.get("size") else 0.0
+    serialised["size_price"] = (
+        money.convert(size_price, source, target) if size_price > 0 else None
+    )
+    serialised["size_price_currency"] = target if size_price > 0 else ""
+
     domain = str(item.get("domain") or "").lower()
     serialised["can_cart"] = bool(domain) and not domain.endswith("shein.com")
-    recommendation = serialised.get("size_recommendation") or {}
     serialised["cart_url"] = (
-        cart.link_for_item(serialised, recommendation.get("size", ""))
+        cart.link_for_item(serialised, rec.get("size", ""))
         if serialised["can_cart"] else ""
     )
     return serialised
@@ -33,9 +46,10 @@ def present_item(item: dict, profile: dict) -> dict:
 
 def wardrobe_payload(profile: dict) -> dict:
     wardrobe = store.load_wardrobe()
-    items = []
-    for item in wardrobe["items"].values():
-        items.append(present_item(item, profile))
+    items = vendors.refresh_items(
+        list(wardrobe["items"].values()), ttl=LIST_PRICE_TTL_SECONDS
+    )
+    items = [present_item(item, profile) for item in items]
     items.sort(key=lambda entry: entry.get("added_at", 0), reverse=True)
     return {"items": items, "count": len(items)}
 
@@ -43,10 +57,18 @@ def wardrobe_payload(profile: dict) -> dict:
 def outfit_payload(profile: dict) -> dict:
     outfit = store.load_outfit()
     wardrobe = store.load_wardrobe()
+    current = [
+        wardrobe["items"][item_id] for item_id in outfit.get("item_ids", [])
+        if item_id in wardrobe["items"]
+    ]
+    refreshed = {
+        item.get("id"): item
+        for item in vendors.refresh_items(current, ttl=BOARD_PRICE_TTL_SECONDS)
+    }
     items: List[dict] = []
     missing = []
     for item_id in outfit.get("item_ids", []):
-        item = wardrobe["items"].get(item_id)
+        item = refreshed.get(item_id)
         if not item:
             missing.append(item_id)
             continue
@@ -87,17 +109,28 @@ def outfit_payload(profile: dict) -> dict:
 
 def compact_wardrobe(profile: dict, limit: int = 40) -> List[dict]:
     wardrobe = store.load_wardrobe()
-    entries = list(wardrobe["items"].values())[-limit:]
+    entries = vendors.refresh_items(
+        list(wardrobe["items"].values())[-limit:], ttl=BRIEF_PRICE_TTL_SECONDS
+    )
     target = str(profile.get("currency") or "USD").upper()
     compact = []
     for item in entries:
         rec = sizing.recommend(item, profile)
+        size_price = 0.0
+        if rec:
+            size_price = float((item.get("size_prices") or {}).get(rec["size"]) or 0)
         compact.append({
             "id": item["id"],
             "title": item["title"],
             "vendor": item["vendor"],
-            "price": money.convert(float(item.get("price") or 0), item.get("currency") or "USD", target),
+            "price": money.convert(
+                float(item.get("price") or 0), item.get("currency") or "USD", target
+            ),
             "currency": target,
+            "size_price": (
+                money.convert(size_price, item.get("currency") or "USD", target)
+                if size_price > 0 else None
+            ),
             "category": item.get("category", "other"),
             "url": item.get("url", ""),
             "material": item.get("material", []),

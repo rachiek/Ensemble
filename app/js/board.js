@@ -50,8 +50,17 @@ function cardMarkup(item, index) {
   const rec = item.size_recommendation;
   const low = rec && rec.confidence < 0.55;
   const saved = (state.saved?.items || []).some((piece) => piece.id === item.id);
+  const sizePrice = Number(item.size_price || 0);
+  const priceDiffers =
+    rec && sizePrice > 0 && Math.abs(sizePrice - Number(item.price || 0)) >= 0.01;
+  const sizeTitle = [
+    rec?.note || "",
+    priceDiffers ? `Size ${rec.size}: ${money(sizePrice, outfitCurrency())}` : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
   const sizePill = rec
-    ? `<span class="size-pill ${low ? "size-pill--low" : ""}" title="${escapeHtml(rec.note || "")}">Size ${escapeHtml(
+    ? `<span class="size-pill ${low ? "size-pill--low" : ""}" title="${escapeHtml(sizeTitle)}">Size ${escapeHtml(
         rec.size
       )}</span>`
     : `<span class="size-pill" title="This piece has no size data">Check size</span>`;
@@ -73,7 +82,7 @@ function cardMarkup(item, index) {
         <span class="look-card__vendor">${escapeHtml(item.vendor || "")}${item.category ? ` · ${escapeHtml(item.category)}` : ""}</span>
         <h3 class="look-card__title">${escapeHtml(item.title)}</h3>
         <div class="look-card__row">
-          <span class="look-card__price">${money(item.price, outfitCurrency())}</span>
+          <span class="look-card__price">${priceDiffers ? "<small>from</small> " : ""}${money(item.price, outfitCurrency())}</span>
           ${sizePill}
         </div>
         ${buyMarkup(item, rec?.size || "")}

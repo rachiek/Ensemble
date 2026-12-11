@@ -729,6 +729,10 @@ button.action-pill:hover { color: var(--ink); border-color: var(--line-strong); 
   margin-top: 6px;
 }
 .saved-row__price { font-size: 12px; font-weight: 600; }
+.saved-row__price small {
+  font-size: 8px; font-weight: 400; letter-spacing: 0.08em;
+  text-transform: uppercase; color: var(--muted); margin-right: 2px;
+}
 
 .saved-row__tools {
   display: flex;
@@ -1117,6 +1121,10 @@ button.action-pill:hover { color: var(--ink); border-color: var(--line-strong); 
   padding-top: 7px;
 }
 .look-card__price { font-size: 11.5px; font-weight: 500; }
+.look-card__price small {
+  font-size: 8px; font-weight: 400; letter-spacing: 0.08em;
+  text-transform: uppercase; color: var(--muted); margin-right: 2px;
+}
 .size-pill {
   font-size: 8.5px; letter-spacing: 0.06em; text-transform: uppercase;
   border: 1px solid var(--line-strong);
@@ -1307,6 +1315,7 @@ button.action-pill:hover { color: var(--ink); border-color: var(--line-strong); 
 
 .field-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 13px 16px; }
 .field-grid--two { margin-top: 14px; }
+.field-grid + .field-grid { margin-top: 14px; }
 
 .field { display: flex; flex-direction: column; gap: 5px; position: relative; }
 .field > span {

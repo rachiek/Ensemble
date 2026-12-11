@@ -149,7 +149,7 @@ TOOLS: List[dict] = [
     {
         "name": "update_profile",
         "description": (
-            "Update the client's brief: budget, currency, fit preference, shopping category, "
+            "Update the client's brief: budget, currency, fit preference, gender, "
             "style notes, colours to avoid, or body measurements in centimetres. Use when the "
             "client gives new information."
         ),
@@ -219,8 +219,8 @@ def _system_prompt(profile: dict) -> str:
         "(knit, cotton, wool), or keep everything matte for a quieter look.\n"
         "- Balance silhouette: volume on top with a cleaner bottom, or the reverse. Respect the "
         "client's body-shape notes without prescribing 'flattering' clichés.\n"
-        "- The brief's gender is the client's shopping category (female, male or neutral). "
-        "Respect it when choosing departments, cuts and search terms; neutral means no gender "
+        "- The brief's gender (female, male or neutral) tells you which department and "
+        "cuts to look for. Respect it when searching and styling; neutral means no gender "
         "preference.\n"
         "- Account for occasion, weather/season and the client's own style notes. Current date is "
         "in the brief; use it for season.\n"

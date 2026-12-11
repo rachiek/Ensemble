@@ -250,6 +250,23 @@
         <button type="button" data-unit="in">Inches</button>
       </div>
 
+      <div class="field-grid field-grid--two">
+        <label class="field"><span>Gender</span>
+          <select data-profile="gender" aria-label="Gender">
+            <option value="neutral">Neutral (any)</option>
+            <option value="female">Female</option>
+            <option value="male">Male</option>
+          </select>
+        </label>
+        <label class="field"><span>Fit preference</span>
+          <select data-profile="fit">
+            <option value="fitted">Close to the body</option>
+            <option value="regular">True to size</option>
+            <option value="relaxed">Relaxed</option>
+          </select>
+        </label>
+      </div>
+
       <div class="field-grid" id="measurement-fields">
         <label class="field"><span>Height</span><input type="number" step="0.1" data-measure="height_cm" /><i class="unit">cm</i></label>
         <label class="field"><span>Bust / chest</span><input type="number" step="0.1" data-measure="bust_cm" /><i class="unit">cm</i></label>
@@ -258,20 +275,6 @@
         <label class="field"><span>Inseam</span><input type="number" step="0.1" data-measure="inseam_cm" /><i class="unit">cm</i></label>
         <label class="field"><span>Shoulder</span><input type="number" step="0.1" data-measure="shoulder_cm" /><i class="unit">cm</i></label>
         <label class="field"><span>Underbust</span><input type="number" step="0.1" data-measure="underbust_cm" /><i class="unit">cm</i></label>
-        <label class="field"><span>Fit preference</span>
-          <select data-profile="fit">
-            <option value="fitted">Close to the body</option>
-            <option value="regular">True to size</option>
-            <option value="relaxed">Relaxed</option>
-          </select>
-        </label>
-        <label class="field"><span>Shopping for</span>
-          <select data-profile="gender">
-            <option value="neutral">Neutral</option>
-            <option value="female">Female</option>
-            <option value="male">Male</option>
-          </select>
-        </label>
       </div>
 
       <label class="field field--block"><span>What you love <em>optional</em></span>

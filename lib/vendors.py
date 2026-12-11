@@ -317,26 +317,112 @@ def _shein_detail(domain: str, goods_id: str) -> dict:
     return {}
 
 
-def _shein_sizes(info: dict) -> List[str]:
-    sizes: List[str] = []
+_SHEIN_SIZE_NAMES = {
+    "size", "sizes", "us size", "size (us)",
+    "מידה", "מידות", "taille", "talla", "tamanho", "taglia",
+    "größe", "groesse", "grosse", "maat", "storlek", "størrelse",
+    "storrelse", "koko", "размер", "サイズ", "尺寸", "尺码",
+}
+_SHEIN_SIZE_VALUE = re.compile(
+    r"^(?:xxs|xs|s|m|l|xl|xxl|xxxl|xxxxl|one size|os|free size|\d{1,3}(?:[.,]\d)?|\d{2,3}/\d{2,3})$",
+    re.I,
+)
+_SHEIN_SIZE_WORD = re.compile(
+    r"(?:^|\b)(?:size|taille|talla|tamanho|taglia|gr[öo]ße|maat|storlek|st[øo]rrelse|koko|размер)(?:\b|$)",
+    re.I,
+)
 
-    def add(value) -> None:
-        label = str(value or "").strip()
-        if label and label not in sizes:
-            sizes.append(label)
 
+def _is_shein_size_name(name) -> bool:
+    text = str(name or "").strip().lower()
+    if not text:
+        return False
+    if text in _SHEIN_SIZE_NAMES:
+        return True
+    return bool(_SHEIN_SIZE_WORD.search(text))
+
+
+def _looks_like_size_values(values) -> bool:
+    labels = [str(value or "").strip() for value in values or []]
+    labels = [label for label in labels if label]
+    return bool(labels) and all(_SHEIN_SIZE_VALUE.match(label) for label in labels)
+
+
+def _shein_size_groups(info: dict) -> List[tuple]:
     multi = (info.get("saleAttr") or {}).get("multiLevelSaleAttribute") or {}
+    groups: dict = {}
+
+    def add(name, value) -> None:
+        label = str(name or "").strip()
+        entry = str(value or "").strip()
+        if not label or not entry:
+            return
+        bucket = groups.setdefault(label, [])
+        if entry not in bucket:
+            bucket.append(entry)
+
     for attribute in multi.get("skc_sale_attr") or []:
-        if str(attribute.get("attr_name") or "").strip().lower() != "size":
-            continue
         for value in attribute.get("attr_value_list") or []:
-            add(value.get("attr_value_name"))
-    if not sizes:
-        for sku in multi.get("sku_list") or []:
-            for attribute in sku.get("sku_sale_attr") or []:
-                if str(attribute.get("attr_name") or "").strip().lower() == "size":
-                    add(attribute.get("attr_value_name"))
-    return sizes
+            add(attribute.get("attr_name"), value.get("attr_value_name"))
+    for sku in multi.get("sku_list") or []:
+        for attribute in sku.get("sku_sale_attr") or []:
+            add(attribute.get("attr_name"), attribute.get("attr_value_name"))
+    return list(groups.items())
+
+
+def _shein_sizes(info: dict) -> List[str]:
+    groups = _shein_size_groups(info)
+    for name, values in groups:
+        if _is_shein_size_name(name):
+            return values
+    # Locale fallback: the size attribute is the one whose values look like sizes.
+    for _name, values in groups:
+        if _looks_like_size_values(values):
+            return values
+    return []
+
+
+def _shein_size_prices(info: dict) -> dict:
+    multi = (info.get("saleAttr") or {}).get("multiLevelSaleAttribute") or {}
+    rows = []
+    for sku in multi.get("sku_list") or []:
+        attributes = sku.get("sku_sale_attr") or []
+        size_attribute = next(
+            (entry for entry in attributes if _is_shein_size_name(entry.get("attr_name"))),
+            None,
+        )
+        size = str(size_attribute.get("attr_value_name") or "").strip() if size_attribute else ""
+        amount = _shein_amount((sku.get("priceInfo") or {}).get("salePrice") or {})
+        if not size or not amount:
+            continue
+        # Everything but size identifies the colour/variant. Mixing variants
+        # would report another colour's price for the recommended size.
+        variant = "|".join(
+            f"{entry.get('attr_name')}={entry.get('attr_value_name')}"
+            for entry in attributes
+            if not _is_shein_size_name(entry.get("attr_name"))
+        )
+        rows.append({"size": size, "amount": amount, "variant": variant})
+    if not rows:
+        return {}
+
+    # Match the product-level price (what the page opens on) to a SKU, then keep
+    # size prices from that same colour only.
+    top = _shein_amount((info.get("priceInfo") or {}).get("salePrice") or {})
+    variant = ""
+    if top:
+        match = next((row for row in rows if abs(row["amount"] - top) < 0.01), None)
+        if match:
+            variant = match["variant"]
+    if not variant and rows:
+        variant = rows[0]["variant"]
+
+    prices: dict = {}
+    for row in rows:
+        if variant and row["variant"] != variant:
+            continue
+        prices.setdefault(row["size"], row["amount"])
+    return prices
 
 
 def _shein_price(info: dict) -> tuple:
@@ -418,11 +504,13 @@ def _fetch_shein(domain: str, goods_id: str, ref: str = "") -> dict:
         "product_type": cate,
         "material": materials,
         "sizes": _shein_sizes(info),
+        "size_prices": _shein_size_prices(info),
         "colour_names": [swatch.get("name") for swatch in title_colours][:3],
         "colors": palette[:3],
         "tags": [tag for tag in (cate, str(card.get("goods_sn") or "")) if tag][:16],
         "description": cate[:700],
         "added_at": int(time.time()),
+        "price_checked_at": int(time.time() * 1000),
     }
     item.update(_material_flags(materials))
     return item
@@ -858,6 +946,86 @@ def fetch_variants(domain: str, handle: str) -> List[dict]:
     return compact_variants(payload)
 
 
+SHEIN_PRICE_TTL_SECONDS = 15 * 60
+
+
+def _item_checked_at(item: dict) -> float:
+    checked = float(item.get("price_checked_at") or 0)
+    if checked:
+        return checked / 1000.0
+    # Older wardrobe entries only recorded added_at (seconds).
+    return float(item.get("added_at") or 0)
+
+
+def _needs_shein_refresh(item: dict, ttl: float) -> bool:
+    if not _is_shein(str(item.get("domain") or "")):
+        return False
+    if item.get("catalog_only") and not item.get("price_checked_at"):
+        return True
+    checked = _item_checked_at(item)
+    return not checked or time.time() - checked > ttl
+
+
+def _refresh_shein_item(item: dict) -> dict:
+    domain = str(item.get("domain") or "").lower()
+    goods_id = str(
+        item.get("handle") or _shein_goods_id(item.get("url") or item.get("id") or "")
+    )
+    if not goods_id:
+        return item
+    try:
+        info = _shein_detail(domain, goods_id)
+    except Exception:
+        info = {}
+    # Record the attempt either way so a CAPTCHA or outage does not make every
+    # state request hammer SHEIN.
+    next_item = dict(item)
+    next_item["price_checked_at"] = int(time.time() * 1000)
+    if not info:
+        return next_item
+
+    next_item.pop("catalog_only", None)
+    price, currency = _shein_price(info)
+    if price:
+        next_item["price"] = round(price, 2)
+        if currency:
+            next_item["currency"] = currency
+    sizes = _shein_sizes(info)
+    if sizes:
+        next_item["sizes"] = sizes
+    size_prices = _shein_size_prices(info)
+    if size_prices:
+        next_item["size_prices"] = size_prices
+    return next_item
+
+
+def refresh_items(items, ttl: float = SHEIN_PRICE_TTL_SECONDS, force: bool = False) -> List[dict]:
+    """Refresh live SHEIN prices before a board or wardrobe render.
+
+    Search cards and old wardrobe entries carry the price from whenever they
+    were first seen, and SHEIN changes prices often. Pass a short ttl for the
+    board and a long one for background lists.
+    """
+    entries = [item for item in (items or []) if isinstance(item, dict)]
+    targets = [item for item in entries if force or _needs_shein_refresh(item, ttl)]
+    if not targets:
+        return entries
+
+    updated = {}
+    for item in targets:
+        next_item = _refresh_shein_item(item)
+        if next_item.get("id"):
+            updated[str(next_item["id"])] = next_item
+
+    wardrobe = store.load_wardrobe()
+    for item_id, next_item in updated.items():
+        if item_id in wardrobe["items"]:
+            wardrobe["items"][item_id] = next_item
+    if updated:
+        store.save_wardrobe(wardrobe)
+    return [updated.get(str(item.get("id")), item) for item in entries]
+
+
 def fetch_product(ref: str, vendor: str = "", force: bool = False) -> dict:
     parts = parse_ref(ref, vendor)
     domain, handle = parts["domain"], parts["handle"]
@@ -865,7 +1033,8 @@ def fetch_product(ref: str, vendor: str = "", force: bool = False) -> dict:
     wardrobe = store.load_wardrobe()
     cached = wardrobe["items"].get(item_id)
     if not force and cached and not cached.get("catalog_only"):
-        return cached
+        if not _needs_shein_refresh(cached, SHEIN_PRICE_TTL_SECONDS):
+            return cached
 
     if _is_shein(domain):
         item = _fetch_shein(domain, handle, ref)

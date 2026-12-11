@@ -19,6 +19,15 @@ function onBoardIds() {
 function rowMarkup(item) {
   const rec = item.size_recommendation;
   const onBoard = onBoardIds().has(item.id);
+  const sizePrice = Number(item.size_price || 0);
+  const priceDiffers =
+    rec && sizePrice > 0 && Math.abs(sizePrice - Number(item.price || 0)) >= 0.01;
+  const sizeTitle = [
+    rec?.note || "",
+    priceDiffers ? `Size ${rec.size}: ${money(sizePrice, savedCurrency())}` : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
   const image = imageTag(item.image, item.title);
   const linkedImage = item.url
     ? `<a class="saved-row__img" href="${escapeHtml(item.url)}" target="_blank" rel="noopener noreferrer" aria-label="Shop ${escapeHtml(
@@ -34,10 +43,10 @@ function rowMarkup(item) {
         }</span>
         <h3 class="saved-row__title">${escapeHtml(item.title)}</h3>
         <div class="saved-row__line">
-          <span class="saved-row__price">${money(item.price, savedCurrency())}</span>
+          <span class="saved-row__price">${priceDiffers ? "<small>from</small> " : ""}${money(item.price, savedCurrency())}</span>
           ${
             rec
-              ? `<span class="size-pill" title="${escapeHtml(rec.note || "")}">Size ${escapeHtml(rec.size)}</span>`
+              ? `<span class="size-pill" title="${escapeHtml(sizeTitle)}">Size ${escapeHtml(rec.size)}</span>`
               : ""
           }
         </div>
