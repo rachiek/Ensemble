@@ -238,7 +238,7 @@ function mannequinMarkup(outfit, items) {
     const action = off ? "Open settings" : noProvider ? "Choose a provider" : "Add an image key";
     const footnote = off
       ? ""
-      : `<p class="mannequin__hint mannequin__hint--small">OpenAI gpt-image-1 or Gemini image. The key stays in this folder.</p>`;
+      : `<p class="mannequin__hint mannequin__hint--small">Nano Banana (Gemini) or GPT Image. The key stays in this folder.</p>`;
     return `
       <div class="mannequin mannequin--setup">
         <div class="mannequin__stage">

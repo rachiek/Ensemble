@@ -411,7 +411,7 @@ function fillSettings() {
   providerDefaults = state.defaults?.models || {};
   imageModels = state.defaults?.image_models || {
     openai: "gpt-image-1",
-    gemini: "gemini-2.5-flash-image",
+    gemini: "gemini-3.1-flash-image",
     custom: "",
   };
   const provider = document.getElementById("provider-select");

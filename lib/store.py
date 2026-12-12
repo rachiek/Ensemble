@@ -67,7 +67,7 @@ DEFAULT_SETTINGS = {
 
 IMAGE_MODELS = {
     "openai": "gpt-image-1",
-    "gemini": "gemini-2.5-flash-image",
+    "gemini": "gemini-3.1-flash-image",
     "custom": "",
 }
 

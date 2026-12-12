@@ -9,7 +9,7 @@ Two dialects are supported:
 
 * OpenAI image edits (``gpt-image-1`` and compatible gateways) with multiple
   reference images.
-* Gemini image generation (``gemini-2.5-flash-image``) with inline references.
+* Gemini image generation (``gemini-3.1-flash-image``) with inline references.
 
 Renders are cached per set of pieces, so switching tabs or reloading never
 re-bills the provider.
