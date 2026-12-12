@@ -1,11 +1,27 @@
 import * as cart from "./cart.js";
 import { evaluatePalette } from "./colors.js";
 import { convert } from "./money.js";
-import { recommend, serialiseItem } from "./sizing.js";
+import { normaliseSize, recommend, serialiseItem } from "./sizing.js";
 import { loadOutfit, loadSaved, loadWardrobe, renderFor } from "./store.js";
 import { refreshItems } from "./vendors.js";
 
 const money = (value) => Math.round(Number(value || 0) * 100) / 100;
+
+function sizePriceFor(item, recSize) {
+  const prices = item.size_prices || {};
+  if (!recSize) return 0;
+  if (prices[recSize]) return Number(prices[recSize]) || 0;
+  const wanted = normaliseSize(recSize);
+  for (const [label, amount] of Object.entries(prices)) {
+    if (normaliseSize(label) === wanted) return Number(amount) || 0;
+  }
+  return 0;
+}
+
+function priceVariesBySize(item) {
+  const values = [...new Set(Object.values(item.size_prices || {}).map((v) => Number(v) || 0))];
+  return values.length > 1;
+}
 
 // The board must show what the shop shows now; lists use the same freshness
 // window so loading the wardrobe first cannot make the board look stale.
@@ -17,20 +33,25 @@ export async function presentItem(env, item, profile) {
   const serialised = serialiseItem(item, profile);
   const target = String(profile.currency || "USD").toUpperCase();
   const source = String(item.currency || "USD").toUpperCase();
-  const original = Number(item.price || 0);
-  // Keep the product-level price: it is the "from" amount SHEIN's own page
-  // shows. Size-specific prices are exposed separately so the UI can explain
-  // why the checkout total may differ once a size is chosen.
-  serialised.original_price = money(original);
-  serialised.original_currency = source;
-  serialised.price = await convert(env, original, source, target);
-  serialised.currency = target;
+  const top = Number(item.price || 0);
 
+  // SHEIN's product price is the cheapest size's price whenever sizes cost
+  // differently. The amount the client actually pays is the price of the
+  // recommended size, so that becomes the headline price (and the outfit
+  // total). The lower "from" amount stays available for reference, and when
+  // no size can be recommended we flag the price as a "from" price.
   const recommendation = serialised.size_recommendation || {};
-  const sizePrices = item.size_prices || {};
-  const sizePrice = recommendation.size ? Number(sizePrices[recommendation.size]) : 0;
-  serialised.size_price = sizePrice > 0 ? await convert(env, sizePrice, source, target) : null;
-  serialised.size_price_currency = sizePrice > 0 ? target : "";
+  const sizeRaw = sizePriceFor(item, recommendation.size);
+  const headline = sizeRaw > 0 ? sizeRaw : top;
+
+  serialised.original_price = money(top);
+  serialised.original_currency = source;
+  serialised.price = await convert(env, headline, source, target);
+  serialised.currency = target;
+  serialised.from_price = top > 0 ? await convert(env, top, source, target) : null;
+  serialised.size_price = sizeRaw > 0 ? await convert(env, sizeRaw, source, target) : null;
+  serialised.size_price_currency = sizeRaw > 0 ? target : "";
+  serialised.price_is_from = !(sizeRaw > 0) && priceVariesBySize(item);
 
   const domain = String(item.domain || "").toLowerCase();
   serialised.can_cart = Boolean(domain) && !domain.endsWith("shein.com");
@@ -135,16 +156,18 @@ export async function compactWardrobe(env, profile, limit = 40) {
   return Promise.all(
     entries.map(async (item) => {
       const recommendation = recommend(item, profile);
-      const sizePrice = recommendation
-        ? Number((item.size_prices || {})[recommendation.size] || 0)
-        : 0;
+      const sizeRaw = sizePriceFor(item, recommendation ? recommendation.size : "");
+      const top = Number(item.price || 0);
+      const headline = sizeRaw > 0 ? sizeRaw : top;
       return {
         id: item.id,
         title: item.title,
         vendor: item.vendor,
-        price: await convert(env, Number(item.price || 0), item.currency || "USD", target),
+        price: await convert(env, headline, item.currency || "USD", target),
         currency: target,
-        size_price: sizePrice > 0 ? await convert(env, sizePrice, item.currency || "USD", target) : null,
+        from_price: top > 0 ? await convert(env, top, item.currency || "USD", target) : null,
+        size_price: sizeRaw > 0 ? await convert(env, sizeRaw, item.currency || "USD", target) : null,
+        price_is_from: !(sizeRaw > 0) && priceVariesBySize(item),
         category: item.category || "other",
         url: item.url || "",
         material: item.material || [],

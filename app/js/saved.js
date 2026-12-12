@@ -20,11 +20,16 @@ function rowMarkup(item) {
   const rec = item.size_recommendation;
   const onBoard = onBoardIds().has(item.id);
   const sizePrice = Number(item.size_price || 0);
-  const priceDiffers =
-    rec && sizePrice > 0 && Math.abs(sizePrice - Number(item.price || 0)) >= 0.01;
+  const fromPrice = Number(item.from_price || 0);
+  const isFrom = Boolean(item.price_is_from);
+  const cheaperFrom =
+    rec && fromPrice > 0 && Math.abs(fromPrice - Number(item.price || 0)) >= 0.01;
   const sizeTitle = [
     rec?.note || "",
-    priceDiffers ? `Size ${rec.size}: ${money(sizePrice, savedCurrency())}` : "",
+    cheaperFrom ? `SHEIN from ${money(fromPrice, savedCurrency())}` : "",
+    isFrom && fromPrice > 0
+      ? `Price varies by size — from ${money(fromPrice, savedCurrency())}`
+      : "",
   ]
     .filter(Boolean)
     .join(" · ");
@@ -43,7 +48,7 @@ function rowMarkup(item) {
         }</span>
         <h3 class="saved-row__title">${escapeHtml(item.title)}</h3>
         <div class="saved-row__line">
-          <span class="saved-row__price">${priceDiffers ? "<small>from</small> " : ""}${money(item.price, savedCurrency())}</span>
+          <span class="saved-row__price">${isFrom ? "<small>from</small> " : ""}${money(item.price, savedCurrency())}</span>
           ${
             rec
               ? `<span class="size-pill" title="${escapeHtml(sizeTitle)}">Size ${escapeHtml(rec.size)}</span>`

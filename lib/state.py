@@ -14,26 +14,50 @@ def _money(value: float) -> float:
     return round(float(value or 0), 2)
 
 
+def _size_price_for(item: dict, rec_size) -> float:
+    prices = item.get("size_prices") or {}
+    if not rec_size:
+        return 0.0
+    if prices.get(rec_size):
+        return float(prices[rec_size])
+    wanted = sizing.normalise_size(rec_size)
+    for label, amount in prices.items():
+        if sizing.normalise_size(str(label)) == wanted:
+            return float(amount or 0)
+    return 0.0
+
+
+def _price_varies_by_size(item: dict) -> bool:
+    values = {float(v or 0) for v in (item.get("size_prices") or {}).values()}
+    return len(values) > 1
+
+
 def present_item(item: dict, profile: dict) -> dict:
     """Add a size recommendation and convert the price into the brief's currency."""
     serialised = sizing.serialise_item(item, profile)
     target = str(profile.get("currency") or "USD").upper()
     source = str(item.get("currency") or "USD").upper()
-    original_price = float(item.get("price") or 0)
-    serialised["original_price"] = _money(original_price)
-    serialised["original_currency"] = source
-    serialised["price"] = money.convert(original_price, source, target)
-    serialised["currency"] = target
+    top = float(item.get("price") or 0)
 
-    # Keep the product-level "from" price as the headline. Expose the price for
-    # the recommended size separately where SHEIN varies it by size.
+    # SHEIN's product price is the cheapest size's price whenever sizes cost
+    # differently. The amount the client actually pays is the price of the
+    # recommended size, so that becomes the headline price (and the outfit
+    # total). The lower "from" amount stays available for reference, and when
+    # no size can be recommended we flag the price as a "from" price.
     rec = serialised.get("size_recommendation") or {}
-    size_prices = item.get("size_prices") or {}
-    size_price = float(size_prices.get(rec.get("size")) or 0) if rec.get("size") else 0.0
+    size_price = _size_price_for(item, rec.get("size"))
+    headline = size_price if size_price > 0 else top
+
+    serialised["original_price"] = _money(top)
+    serialised["original_currency"] = source
+    serialised["price"] = money.convert(headline, source, target)
+    serialised["currency"] = target
+    serialised["from_price"] = money.convert(top, source, target) if top > 0 else None
     serialised["size_price"] = (
         money.convert(size_price, source, target) if size_price > 0 else None
     )
     serialised["size_price_currency"] = target if size_price > 0 else ""
+    serialised["price_is_from"] = not (size_price > 0) and _price_varies_by_size(item)
 
     domain = str(item.get("domain") or "").lower()
     serialised["can_cart"] = bool(domain) and not domain.endswith("shein.com")
@@ -116,21 +140,26 @@ def compact_wardrobe(profile: dict, limit: int = 40) -> List[dict]:
     compact = []
     for item in entries:
         rec = sizing.recommend(item, profile)
-        size_price = 0.0
-        if rec:
-            size_price = float((item.get("size_prices") or {}).get(rec["size"]) or 0)
+        size_price = _size_price_for(item, rec["size"] if rec else None)
+        top = float(item.get("price") or 0)
+        headline = size_price if size_price > 0 else top
         compact.append({
             "id": item["id"],
             "title": item["title"],
             "vendor": item["vendor"],
             "price": money.convert(
-                float(item.get("price") or 0), item.get("currency") or "USD", target
+                headline, item.get("currency") or "USD", target
             ),
             "currency": target,
+            "from_price": (
+                money.convert(top, item.get("currency") or "USD", target)
+                if top > 0 else None
+            ),
             "size_price": (
                 money.convert(size_price, item.get("currency") or "USD", target)
                 if size_price > 0 else None
             ),
+            "price_is_from": not (size_price > 0) and _price_varies_by_size(item),
             "category": item.get("category", "other"),
             "url": item.get("url", ""),
             "material": item.get("material", []),

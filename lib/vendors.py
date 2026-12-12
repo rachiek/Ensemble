@@ -268,6 +268,7 @@ def _shein_result(product: dict, entry: dict, domain: str) -> Optional[dict]:
         "title": title,
         "price": _shein_amount(sale),
         "currency": currency,
+        "price_is_from": str(product.get("isSkcMultiPrice") or "") == "1",
         "url": _shein_product_url(product, domain, goods_id),
         "image": image_url(remote) if remote else "",
         "remote_image": remote,
@@ -489,6 +490,12 @@ def _fetch_shein(domain: str, goods_id: str, ref: str = "") -> dict:
         if len(palette) >= 3:
             break
 
+    size_prices = _shein_size_prices(info)
+    price_is_from = (
+        len({float(v or 0) for v in size_prices.values()}) > 1
+        or str((info.get("priceInfo") or {}).get("shouldShowFromPriceLabel") or "") == "1"
+    )
+
     item = {
         "id": item_id,
         "handle": goods_id,
@@ -504,7 +511,8 @@ def _fetch_shein(domain: str, goods_id: str, ref: str = "") -> dict:
         "product_type": cate,
         "material": materials,
         "sizes": _shein_sizes(info),
-        "size_prices": _shein_size_prices(info),
+        "size_prices": size_prices,
+        "price_is_from": price_is_from,
         "colour_names": [swatch.get("name") for swatch in title_colours][:3],
         "colors": palette[:3],
         "tags": [tag for tag in (cate, str(card.get("goods_sn") or "")) if tag][:16],

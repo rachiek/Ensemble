@@ -722,6 +722,7 @@ function sheinResult(product, entry, domain) {
     title,
     price: sheinAmount(sale),
     currency,
+    price_is_from: String(product.isSkcMultiPrice || "") === "1",
     url: sheinProductUrl(product, domain, goodsId),
     image: imageUrl(remote),
     remote_image: remote,
@@ -778,6 +779,10 @@ async function fetchShein(domain, goodsId, ref, vendors) {
   const materials = inferMaterials(title, cate);
   const category = inferCategory(title, cate);
   const colours = dedupeColours(colourFromText(title));
+  const sizePrices = sheinSizePrices(info);
+  const priceIsFrom =
+    new Set(Object.values(sizePrices).map((v) => Number(v) || 0)).size > 1 ||
+    String(info?.priceInfo?.shouldShowFromPriceLabel || "") === "1";
   return {
     id: `${domain}:${goodsId}`,
     handle: goodsId,
@@ -793,7 +798,8 @@ async function fetchShein(domain, goodsId, ref, vendors) {
     product_type: cate,
     material: materials,
     sizes: sheinSizes(info),
-    size_prices: sheinSizePrices(info),
+    size_prices: sizePrices,
+    price_is_from: priceIsFrom,
     colour_names: colours.map((swatch) => swatch.name).slice(0, 3),
     colors: colours.slice(0, 3),
     tags: [cate, String(card.goods_sn || "")].filter(Boolean).slice(0, 16),

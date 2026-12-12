@@ -51,11 +51,16 @@ function cardMarkup(item, index) {
   const low = rec && rec.confidence < 0.55;
   const saved = (state.saved?.items || []).some((piece) => piece.id === item.id);
   const sizePrice = Number(item.size_price || 0);
-  const priceDiffers =
-    rec && sizePrice > 0 && Math.abs(sizePrice - Number(item.price || 0)) >= 0.01;
+  const fromPrice = Number(item.from_price || 0);
+  const isFrom = Boolean(item.price_is_from);
+  const cheaperFrom =
+    rec && fromPrice > 0 && Math.abs(fromPrice - Number(item.price || 0)) >= 0.01;
   const sizeTitle = [
     rec?.note || "",
-    priceDiffers ? `Size ${rec.size}: ${money(sizePrice, outfitCurrency())}` : "",
+    cheaperFrom ? `SHEIN from ${money(fromPrice, outfitCurrency())}` : "",
+    isFrom && fromPrice > 0
+      ? `Price varies by size — from ${money(fromPrice, outfitCurrency())}`
+      : "",
   ]
     .filter(Boolean)
     .join(" · ");
@@ -82,7 +87,7 @@ function cardMarkup(item, index) {
         <span class="look-card__vendor">${escapeHtml(item.vendor || "")}${item.category ? ` · ${escapeHtml(item.category)}` : ""}</span>
         <h3 class="look-card__title">${escapeHtml(item.title)}</h3>
         <div class="look-card__row">
-          <span class="look-card__price">${priceDiffers ? "<small>from</small> " : ""}${money(item.price, outfitCurrency())}</span>
+          <span class="look-card__price">${isFrom ? "<small>from</small> " : ""}${money(item.price, outfitCurrency())}</span>
           ${sizePill}
         </div>
         ${buyMarkup(item, rec?.size || "")}

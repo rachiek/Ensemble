@@ -610,6 +610,10 @@ button.action-pill:hover { color: var(--ink); border-color: var(--line-strong); 
   overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
 }
 .result-card__price { font-size: 11px; margin-top: 3px; color: var(--ink-soft); display: block; }
+.result-card__price small {
+  font-size: 8px; font-weight: 400; letter-spacing: 0.08em;
+  text-transform: uppercase; color: var(--muted); margin-right: 2px;
+}
 .result-card__row {
   display: flex; align-items: center; justify-content: space-between; gap: 7px;
   margin-top: 4px;

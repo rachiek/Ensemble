@@ -7,6 +7,7 @@ apply a small brand and fit adjustment, and report how close the runner-up was.
 """
 from __future__ import annotations
 
+import re
 from typing import Optional
 
 CM_PER_IN = 2.54
@@ -53,6 +54,8 @@ def normalise_size(label: str) -> str:
     text = str(label or "").strip().upper()
     for token in ("UK", "US", "EU", "SIZE", "#"):
         text = text.replace(token, "").strip()
+    text = re.sub(r"\bTALL\b", "", text)
+    text = " ".join(text.split())
     text = text.replace("(", "").replace(")", "").strip()
     aliases = {
         "EXTRA SMALL": "XS", "X-SMALL": "XS", "XSMALL": "XS",

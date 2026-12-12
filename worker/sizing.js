@@ -38,6 +38,7 @@ export function normaliseSize(label) {
   for (const token of ["UK", "US", "EU", "SIZE", "#"]) {
     text = text.replace(token, "").trim();
   }
+  text = text.replace(/\bTALL\b/g, "").replace(/\s+/g, " ").trim();
   text = text.replace("(", "").replace(")", "").trim();
   const aliases = {
     "EXTRA SMALL": "XS",

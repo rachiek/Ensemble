@@ -63,7 +63,7 @@ function cardMarkup(item) {
         <span class="result-card__vendor">${escapeHtml(item.vendor || vendorName(item.domain))}</span>
         <p class="result-card__title">${escapeHtml(item.title)}</p>
         <div class="result-card__row">
-          <span class="result-card__price">${money(item.price, item.currency || state.profile?.currency)}</span>
+          <span class="result-card__price">${item.price_is_from ? "<small>from</small> " : ""}${money(item.price, item.currency || state.profile?.currency)}</span>
           <button type="button" class="result-card__save ${saved ? "is-saved" : ""}" data-save-result="${escapeHtml(
             item.id
           )}" data-url="${escapeHtml(item.url)}" aria-pressed="${saved ? "true" : "false"}" title="${
