@@ -42,8 +42,8 @@ DEFAULT_SETTINGS = {
     "model": "",
     "base_url": "",
     "api_key": "",
-    # Image generation for the mannequin view. An empty provider means "use the
-    # chat provider when it can make images, otherwise stay off".
+    # Image generation for the mannequin view. An empty provider means "use
+    # Nano Banana (Gemini) by default"; pin OpenAI/Custom explicitly to change it.
     "image": {
         "provider": "",
         "model": "",
@@ -243,8 +243,11 @@ def image_config() -> dict:
     provider = raw
     if raw == "none":
         provider = ""
-    elif not raw and chat_provider in IMAGE_MODELS:
-        provider = chat_provider
+    # Nano Banana (Gemini) is the default renderer: it composites several
+    # product photos into one scene quickly and at a flat per-image price.
+    # An explicit OpenAI/Custom choice is still honored.
+    elif not raw:
+        provider = "gemini"
     if provider not in IMAGE_MODELS:
         provider = ""
 

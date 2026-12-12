@@ -235,7 +235,7 @@ Configure it in **Settings → Mannequin renders**:
 
 | Field | Notes |
 |---|---|
-| Image provider | **Auto** follows your chat provider when it can make images (OpenAI, Gemini). Can also be pinned to OpenAI, Gemini, or a custom OpenAI-compatible endpoint — or switched **Off** |
+| Image provider | **Auto** (the default) renders with Nano Banana (`gemini-3.1-flash-image`). Can also be pinned to OpenAI, Gemini, or a custom OpenAI-compatible endpoint — or switched **Off** |
 | Image model | `gpt-image-1` for OpenAI, `gemini-3.1-flash-image` for Google; anything your gateway exposes for Custom |
 | Image key | Optional. Leave blank to reuse your chat key when the image provider is the same; set one to bill image calls to a different key |
 | Image base URL | Only shown for Custom |

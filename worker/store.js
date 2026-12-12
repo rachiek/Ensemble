@@ -279,9 +279,10 @@ export function imageConfig(env, settings = null) {
     const raw = String(image.provider || "").trim().toLowerCase();
     let provider = raw;
     if (raw === "none") provider = "";
-    else if (!raw && Object.prototype.hasOwnProperty.call(IMAGE_MODELS, chatProvider)) {
-      provider = chatProvider;
-    }
+    // Nano Banana (Gemini) is the default renderer: it composites several
+    // product photos into one scene quickly and at a flat per-image price.
+    // An explicit OpenAI/Custom choice is still honored.
+    else if (!raw) provider = "gemini";
     if (!Object.prototype.hasOwnProperty.call(IMAGE_MODELS, provider)) provider = "";
 
     const model = String(image.model || "").trim() || IMAGE_MODELS[provider] || "";

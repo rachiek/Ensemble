@@ -226,10 +226,10 @@ function updateImageUI() {
     } else if (choice === "none") {
       text = "Mannequin renders are off.";
     } else if (!image.provider) {
-      text = "Auto picks the chat provider when it can make images. OpenAI and Gemini can; Anthropic and OpenRouter cannot.";
+      text = "Auto is Nano Banana (Google Gemini image) by default. Pick OpenAI or Custom to use a different renderer.";
     } else if (!image.ready) {
       const chatProvider = state.settings?.provider || "openai";
-      const name = image.provider === "gemini" ? "Gemini" : "OpenAI";
+      const name = image.provider === "gemini" ? "Nano Banana (Gemini)" : "OpenAI";
       const article = image.provider === "gemini" ? "a" : "an";
       if (image.provider === chatProvider) {
         text =
