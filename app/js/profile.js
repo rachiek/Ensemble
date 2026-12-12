@@ -207,7 +207,11 @@ function fillImageSettings(settings) {
   const key = document.getElementById("image-key");
   if (key) {
     key.value = "";
-    key.placeholder = image.own_key ? "•••••••• saved — leave blank to keep" : "Leave blank to reuse your chat key";
+    key.placeholder = image.own_key
+      ? "•••••••• saved — leave blank to keep"
+      : settings?.prompt2bot?.enabled
+      ? "Paste your Google AI Studio key"
+      : "Leave blank to reuse your chat key";
   }
   updateImageUI();
 }
