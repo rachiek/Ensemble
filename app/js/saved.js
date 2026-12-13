@@ -20,16 +20,13 @@ function rowMarkup(item) {
   const rec = item.size_recommendation;
   const onBoard = onBoardIds().has(item.id);
   const sizePrice = Number(item.size_price || 0);
-  const fromPrice = Number(item.from_price || 0);
   const isFrom = Boolean(item.price_is_from);
-  const cheaperFrom =
-    rec && fromPrice > 0 && Math.abs(fromPrice - Number(item.price || 0)) >= 0.01;
+  const sizeDiffers =
+    rec && sizePrice > 0 && Math.abs(sizePrice - Number(item.price || 0)) >= 0.01;
   const sizeTitle = [
     rec?.note || "",
-    cheaperFrom ? `SHEIN from ${money(fromPrice, savedCurrency())}` : "",
-    isFrom && fromPrice > 0
-      ? `Price varies by size — from ${money(fromPrice, savedCurrency())}`
-      : "",
+    sizeDiffers ? `Size ${rec.size} at SHEIN: ${money(sizePrice, savedCurrency())}` : "",
+    isFrom ? "Price varies by size" : "",
   ]
     .filter(Boolean)
     .join(" · ");

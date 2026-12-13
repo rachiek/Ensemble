@@ -51,16 +51,13 @@ function cardMarkup(item, index) {
   const low = rec && rec.confidence < 0.55;
   const saved = (state.saved?.items || []).some((piece) => piece.id === item.id);
   const sizePrice = Number(item.size_price || 0);
-  const fromPrice = Number(item.from_price || 0);
   const isFrom = Boolean(item.price_is_from);
-  const cheaperFrom =
-    rec && fromPrice > 0 && Math.abs(fromPrice - Number(item.price || 0)) >= 0.01;
+  const sizeDiffers =
+    rec && sizePrice > 0 && Math.abs(sizePrice - Number(item.price || 0)) >= 0.01;
   const sizeTitle = [
     rec?.note || "",
-    cheaperFrom ? `SHEIN from ${money(fromPrice, outfitCurrency())}` : "",
-    isFrom && fromPrice > 0
-      ? `Price varies by size — from ${money(fromPrice, outfitCurrency())}`
-      : "",
+    sizeDiffers ? `Size ${rec.size} at SHEIN: ${money(sizePrice, outfitCurrency())}` : "",
+    isFrom ? "Price varies by size" : "",
   ]
     .filter(Boolean)
     .join(" · ");

@@ -295,11 +295,11 @@ The old `/pdsearch/<query>/` page now answers with a JSON anti-bot gate
 A pasted SHEIN product link is resolved by extracting its goods id and looking that id up
 through search. Prices stay in the store's own currency (ILS on `il.shein.com`) and are
 converted to your brief's currency for the board. SHEIN prices are re-checked live when
-the board renders; when a product's sizes are priced differently, the board shows the
-price of the recommended size (with the lower "from" price kept for reference), because
-the product-level amount is only the cheapest size's price. Prices that depend on the
-signed-in account (extra coupons, estimated discounts) cannot be reproduced without
-that account, so those can still differ from what a logged-in browser shows.
+the board renders. The board shows SHEIN's displayed product price (the amount on its
+search and product pages); when a product's sizes are priced differently that amount is
+labelled "from", and the exact price for the recommended size is kept in the size tooltip.
+Prices that depend on the signed-in account (extra coupons, estimated discounts) cannot be
+reproduced without that account, so those can still differ from what a logged-in browser shows.
 
 H&M Israel is supported through H&M's public search API at
 `https://api.hm.com/search-services/v1/hw_il/search/resultpage`. The storefront

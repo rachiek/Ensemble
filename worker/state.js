@@ -35,14 +35,15 @@ export async function presentItem(env, item, profile) {
   const source = String(item.currency || "USD").toUpperCase();
   const top = Number(item.price || 0);
 
-  // SHEIN's product price is the cheapest size's price whenever sizes cost
-  // differently. The amount the client actually pays is the price of the
-  // recommended size, so that becomes the headline price (and the outfit
-  // total). The lower "from" amount stays available for reference, and when
-  // no size can be recommended we flag the price as a "from" price.
+  // SHEIN's product-level price is the amount its search and product pages
+  // display (the cheapest size's price when sizes cost differently). That is
+  // the headline price here so the board, totals and budget match what the
+  // client sees on the site. The recommended size's exact price is still
+  // exposed (size_price) for the tooltip, and varying prices are labelled
+  // "from" so nobody mistakes the listing amount for a checkout total.
   const recommendation = serialised.size_recommendation || {};
   const sizeRaw = sizePriceFor(item, recommendation.size);
-  const headline = sizeRaw > 0 ? sizeRaw : top;
+  const headline = top;
 
   serialised.original_price = money(top);
   serialised.original_currency = source;
@@ -51,7 +52,7 @@ export async function presentItem(env, item, profile) {
   serialised.from_price = top > 0 ? await convert(env, top, source, target) : null;
   serialised.size_price = sizeRaw > 0 ? await convert(env, sizeRaw, source, target) : null;
   serialised.size_price_currency = sizeRaw > 0 ? target : "";
-  serialised.price_is_from = !(sizeRaw > 0) && priceVariesBySize(item);
+  serialised.price_is_from = priceVariesBySize(item);
 
   const domain = String(item.domain || "").toLowerCase();
   serialised.can_cart = Boolean(domain) && !domain.endsWith("shein.com");
@@ -158,7 +159,7 @@ export async function compactWardrobe(env, profile, limit = 40) {
       const recommendation = recommend(item, profile);
       const sizeRaw = sizePriceFor(item, recommendation ? recommendation.size : "");
       const top = Number(item.price || 0);
-      const headline = sizeRaw > 0 ? sizeRaw : top;
+      const headline = top;
       return {
         id: item.id,
         title: item.title,
@@ -167,7 +168,7 @@ export async function compactWardrobe(env, profile, limit = 40) {
         currency: target,
         from_price: top > 0 ? await convert(env, top, item.currency || "USD", target) : null,
         size_price: sizeRaw > 0 ? await convert(env, sizeRaw, item.currency || "USD", target) : null,
-        price_is_from: !(sizeRaw > 0) && priceVariesBySize(item),
+        price_is_from: priceVariesBySize(item),
         category: item.category || "other",
         url: item.url || "",
         material: item.material || [],

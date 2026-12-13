@@ -39,14 +39,16 @@ def present_item(item: dict, profile: dict) -> dict:
     source = str(item.get("currency") or "USD").upper()
     top = float(item.get("price") or 0)
 
-    # SHEIN's product price is the cheapest size's price whenever sizes cost
-    # differently. The amount the client actually pays is the price of the
-    # recommended size, so that becomes the headline price (and the outfit
-    # total). The lower "from" amount stays available for reference, and when
-    # no size can be recommended we flag the price as a "from" price.
+    # SHEIN's product-level price is the amount its search and product pages
+    # display (the cheapest size's price when sizes cost differently). That
+    # is the headline price here so the board, totals and budget match what
+    # the client sees on the site. The recommended size's exact price is
+    # still exposed (size_price) for the tooltip, and varying prices are
+    # labelled "from" so nobody mistakes the listing amount for a checkout
+    # total.
     rec = serialised.get("size_recommendation") or {}
     size_price = _size_price_for(item, rec.get("size"))
-    headline = size_price if size_price > 0 else top
+    headline = top
 
     serialised["original_price"] = _money(top)
     serialised["original_currency"] = source
@@ -57,7 +59,7 @@ def present_item(item: dict, profile: dict) -> dict:
         money.convert(size_price, source, target) if size_price > 0 else None
     )
     serialised["size_price_currency"] = target if size_price > 0 else ""
-    serialised["price_is_from"] = not (size_price > 0) and _price_varies_by_size(item)
+    serialised["price_is_from"] = _price_varies_by_size(item)
 
     domain = str(item.get("domain") or "").lower()
     serialised["can_cart"] = bool(domain) and not domain.endswith("shein.com")
@@ -142,7 +144,7 @@ def compact_wardrobe(profile: dict, limit: int = 40) -> List[dict]:
         rec = sizing.recommend(item, profile)
         size_price = _size_price_for(item, rec["size"] if rec else None)
         top = float(item.get("price") or 0)
-        headline = size_price if size_price > 0 else top
+        headline = top
         compact.append({
             "id": item["id"],
             "title": item["title"],
@@ -159,7 +161,7 @@ def compact_wardrobe(profile: dict, limit: int = 40) -> List[dict]:
                 money.convert(size_price, item.get("currency") or "USD", target)
                 if size_price > 0 else None
             ),
-            "price_is_from": not (size_price > 0) and _price_varies_by_size(item),
+            "price_is_from": _price_varies_by_size(item),
             "category": item.get("category", "other"),
             "url": item.get("url", ""),
             "material": item.get("material", []),
