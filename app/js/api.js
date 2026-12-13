@@ -26,6 +26,7 @@ export const api = {
   saveProfile: (profile) => request("/api/profile", { method: "POST", body: JSON.stringify(profile) }),
   addItem: (url, vendor = "") => request("/api/wardrobe/add", { method: "POST", body: JSON.stringify({ url, vendor }) }),
   removeItem: (id) => request("/api/wardrobe/remove", { method: "POST", body: JSON.stringify({ id }) }),
+  setPrice: (id, price) => request("/api/wardrobe/price", { method: "POST", body: JSON.stringify({ id, price }) }),
   saved: (payload) => request("/api/saved", { method: "POST", body: JSON.stringify(payload) }),
   search: (query, vendor = "", maxPrice = 0) =>
     request("/api/search", { method: "POST", body: JSON.stringify({ query, vendor, max_price: maxPrice }) }),

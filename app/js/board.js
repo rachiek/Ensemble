@@ -84,7 +84,7 @@ function cardMarkup(item, index) {
         <span class="look-card__vendor">${escapeHtml(item.vendor || "")}${item.category ? ` · ${escapeHtml(item.category)}` : ""}</span>
         <h3 class="look-card__title">${escapeHtml(item.title)}</h3>
         <div class="look-card__row">
-          <span class="look-card__price">${isFrom ? "<small>from</small> " : ""}${money(item.price, outfitCurrency())}</span>
+          <button type="button" class="look-card__price look-card__price--edit${item.price_overridden ? " is-overridden" : ""}" data-edit-price="${escapeHtml(item.id)}" data-price="${escapeHtml(String(item.price_override ?? item.original_price ?? item.price ?? 0))}" data-currency="${escapeHtml(item.original_currency || outfitCurrency())}" title="Set the price you see in your SHEIN app">${isFrom ? "<small>from</small> " : ""}${money(item.price, outfitCurrency())}</button>
           ${sizePill}
         </div>
         ${buyMarkup(item, rec?.size || "")}
@@ -482,6 +482,33 @@ async function clearBoard() {
   }
 }
 
+async function editCardPrice(button) {
+  const id = button.dataset.editPrice;
+  const currency = button.dataset.currency || "ILS";
+  const raw = window.prompt(
+    `Price you see in your store app (${currency}).\nLeave empty to go back to the live price.`,
+    button.dataset.price || "",
+  );
+  if (raw === null) return;
+  const trimmed = String(raw).trim();
+  const value = trimmed === "" ? 0 : Number(trimmed.replace(",", "."));
+  if (!Number.isFinite(value) || value < 0) {
+    toast("Enter a valid price.", true);
+    return;
+  }
+  try {
+    const result = await api.setPrice(id, value);
+    patch({
+      ...(result.wardrobe ? { wardrobe: result.wardrobe } : {}),
+      ...(result.outfit ? { outfit: result.outfit } : {}),
+      ...(result.saved ? { saved: result.saved } : {}),
+    });
+    toast(value > 0 ? `Price set to ${value} ${currency} — totals updated.` : "Live price restored.");
+  } catch (error) {
+    toast(error.message, true);
+  }
+}
+
 export function initBoard() {
   const canvas = document.getElementById("look-canvas");
   if (canvas) {
@@ -502,6 +529,12 @@ export function initBoard() {
       if (budgetBtn) {
         event.preventDefault();
         document.dispatchEvent(new CustomEvent("ensemble:open-budget"));
+        return;
+      }
+      const editPrice = event.target.closest("[data-edit-price]");
+      if (editPrice) {
+        event.preventDefault();
+        editCardPrice(editPrice);
         return;
       }
       const remove = event.target.closest("[data-remove]");

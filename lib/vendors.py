@@ -1172,6 +1172,29 @@ def add_item(ref: str, vendor: str = "") -> dict:
     return fetch_product(ref, vendor)
 
 
+def set_price_override(item_id: str, price) -> dict:
+    """Pin a piece to the price seen in the client's signed-in store session.
+
+    SHEIN shows logged-in browsers personalised prices (coupons, estimated
+    discounts, A/B buckets) that its anonymous API never returns, so a manual
+    override closes that gap. Pass 0/None to clear it.
+    """
+    wardrobe = store.load_wardrobe()
+    item = wardrobe["items"].get(item_id)
+    if not item:
+        raise ValueError("That piece is not in the wardrobe.")
+    value = round(float(price or 0), 2)
+    if value > 0:
+        item["price_override"] = value
+        item["price_overridden_at"] = int(time.time() * 1000)
+    else:
+        item.pop("price_override", None)
+        item.pop("price_overridden_at", None)
+    wardrobe["items"][item_id] = item
+    store.save_wardrobe(wardrobe)
+    return item
+
+
 def remove_item(item_id: str) -> dict:
     wardrobe = store.load_wardrobe()
     wardrobe["items"].pop(item_id, None)

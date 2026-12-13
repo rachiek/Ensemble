@@ -41,18 +41,24 @@ export async function presentItem(env, item, profile) {
   // client sees on the site. The recommended size's exact price is still
   // exposed (size_price) for the tooltip, and varying prices are labelled
   // "from" so nobody mistakes the listing amount for a checkout total.
+  // A manual price_override (the price in the client's signed-in session,
+  // which anonymous APIs cannot reproduce) wins over both.
   const recommendation = serialised.size_recommendation || {};
   const sizeRaw = sizePriceFor(item, recommendation.size);
-  const headline = top;
+  const override = Number(item.price_override || 0) > 0 ? Number(item.price_override) : 0;
+  const headline = override > 0 ? override : top;
 
   serialised.original_price = money(top);
   serialised.original_currency = source;
   serialised.price = await convert(env, headline, source, target);
   serialised.currency = target;
-  serialised.from_price = top > 0 ? await convert(env, top, source, target) : null;
-  serialised.size_price = sizeRaw > 0 ? await convert(env, sizeRaw, source, target) : null;
-  serialised.size_price_currency = sizeRaw > 0 ? target : "";
-  serialised.price_is_from = priceVariesBySize(item);
+  serialised.from_price = top > 0 ? await convert(env, headline, source, target) : null;
+  serialised.size_price =
+    override > 0 ? null : sizeRaw > 0 ? await convert(env, sizeRaw, source, target) : null;
+  serialised.size_price_currency = sizeRaw > 0 && !override ? target : "";
+  serialised.price_is_from = !override && priceVariesBySize(item);
+  serialised.price_overridden = override > 0;
+  serialised.price_override = override > 0 ? money(override) : null;
 
   const domain = String(item.domain || "").toLowerCase();
   serialised.can_cart = Boolean(domain) && !domain.endsWith("shein.com");
@@ -159,16 +165,21 @@ export async function compactWardrobe(env, profile, limit = 40) {
       const recommendation = recommend(item, profile);
       const sizeRaw = sizePriceFor(item, recommendation ? recommendation.size : "");
       const top = Number(item.price || 0);
-      const headline = top;
+      const override = Number(item.price_override || 0) > 0 ? Number(item.price_override) : 0;
+      const headline = override > 0 ? override : top;
       return {
         id: item.id,
         title: item.title,
         vendor: item.vendor,
         price: await convert(env, headline, item.currency || "USD", target),
         currency: target,
-        from_price: top > 0 ? await convert(env, top, item.currency || "USD", target) : null,
-        size_price: sizeRaw > 0 ? await convert(env, sizeRaw, item.currency || "USD", target) : null,
-        price_is_from: priceVariesBySize(item),
+        from_price: top > 0 ? await convert(env, headline, item.currency || "USD", target) : null,
+        size_price:
+          !override && sizeRaw > 0
+            ? await convert(env, sizeRaw, item.currency || "USD", target)
+            : null,
+        price_is_from: !override && priceVariesBySize(item),
+        price_overridden: override > 0,
         category: item.category || "other",
         url: item.url || "",
         material: item.material || [],

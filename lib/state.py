@@ -45,21 +45,28 @@ def present_item(item: dict, profile: dict) -> dict:
     # the client sees on the site. The recommended size's exact price is
     # still exposed (size_price) for the tooltip, and varying prices are
     # labelled "from" so nobody mistakes the listing amount for a checkout
-    # total.
+    # total. A manual price_override (the price in the client's signed-in
+    # session, which anonymous APIs cannot reproduce) wins over both.
     rec = serialised.get("size_recommendation") or {}
     size_price = _size_price_for(item, rec.get("size"))
-    headline = top
+    override = float(item.get("price_override") or 0)
+    if override <= 0:
+        override = 0.0
+    headline = override if override > 0 else top
 
     serialised["original_price"] = _money(top)
     serialised["original_currency"] = source
     serialised["price"] = money.convert(headline, source, target)
     serialised["currency"] = target
-    serialised["from_price"] = money.convert(top, source, target) if top > 0 else None
+    serialised["from_price"] = money.convert(headline, source, target) if top > 0 else None
     serialised["size_price"] = (
-        money.convert(size_price, source, target) if size_price > 0 else None
+        money.convert(size_price, source, target)
+        if size_price > 0 and not override else None
     )
-    serialised["size_price_currency"] = target if size_price > 0 else ""
-    serialised["price_is_from"] = _price_varies_by_size(item)
+    serialised["size_price_currency"] = target if size_price > 0 and not override else ""
+    serialised["price_is_from"] = not override and _price_varies_by_size(item)
+    serialised["price_overridden"] = bool(override)
+    serialised["price_override"] = _money(override) if override else None
 
     domain = str(item.get("domain") or "").lower()
     serialised["can_cart"] = bool(domain) and not domain.endswith("shein.com")
@@ -144,7 +151,10 @@ def compact_wardrobe(profile: dict, limit: int = 40) -> List[dict]:
         rec = sizing.recommend(item, profile)
         size_price = _size_price_for(item, rec["size"] if rec else None)
         top = float(item.get("price") or 0)
-        headline = top
+        override = float(item.get("price_override") or 0)
+        if override <= 0:
+            override = 0.0
+        headline = override if override > 0 else top
         compact.append({
             "id": item["id"],
             "title": item["title"],
@@ -154,14 +164,15 @@ def compact_wardrobe(profile: dict, limit: int = 40) -> List[dict]:
             ),
             "currency": target,
             "from_price": (
-                money.convert(top, item.get("currency") or "USD", target)
+                money.convert(headline, item.get("currency") or "USD", target)
                 if top > 0 else None
             ),
             "size_price": (
                 money.convert(size_price, item.get("currency") or "USD", target)
-                if size_price > 0 else None
+                if size_price > 0 and not override else None
             ),
-            "price_is_from": _price_varies_by_size(item),
+            "price_is_from": not override and _price_varies_by_size(item),
+            "price_overridden": bool(override),
             "category": item.get("category", "other"),
             "url": item.get("url", ""),
             "material": item.get("material", []),

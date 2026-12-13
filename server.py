@@ -283,6 +283,31 @@ class Handler(BaseHTTPRequestHandler):
                 })
                 return
 
+            if path == "/api/wardrobe/price":
+                item_id = str(body.get("id") or "").strip()
+                if not item_id:
+                    self._error("Missing item id.", 400)
+                    return
+                try:
+                    price_value = float(body.get("price") or 0)
+                except (TypeError, ValueError):
+                    self._error("Enter a valid price.", 400)
+                    return
+                if price_value < 0:
+                    self._error("Enter a valid price.", 400)
+                    return
+                try:
+                    vendors.set_price_override(item_id, price_value)
+                except ValueError as exc:
+                    self._error(str(exc), 400)
+                    return
+                profile = store.load_profile()
+                self._json({
+                    "wardrobe": state.wardrobe_payload(profile),
+                    "outfit": state.outfit_payload(profile),
+                })
+                return
+
             if path == "/api/wardrobe/remove":
                 item_id = str(body.get("id") or "").strip()
                 if not item_id:

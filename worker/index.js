@@ -266,6 +266,24 @@ async function handlePost(env, request, path, origin) {
       });
     }
 
+    if (path === "/api/wardrobe/price") {
+      const itemId = String(body.id || "").trim();
+      if (!itemId) return fail("Missing item id.", 400);
+      const price = Number(body.price ?? 0);
+      if (!Number.isFinite(price) || price < 0) return fail("Enter a valid price.", 400);
+      try {
+        await vendors.setPriceOverride(env, itemId, price);
+      } catch (error) {
+        return fail(error.message || "Could not set that price.", 400);
+      }
+      const profile = await loadProfile(env);
+      return json({
+        wardrobe: await wardrobePayload(env, profile),
+        outfit: await outfitPayload(env, profile),
+        saved: await savedPayload(env, profile),
+      });
+    }
+
     if (path === "/api/wardrobe/remove") {
       const itemId = String(body.id || "").trim();
       if (!itemId) return fail("Missing item id.", 400);

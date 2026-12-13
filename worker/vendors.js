@@ -1372,6 +1372,29 @@ export async function addItem(env, ref, vendor = "") {
   return fetchProduct(env, ref, vendor);
 }
 
+/**
+ * Pin a piece to the price the client actually sees in their signed-in
+ * store session. SHEIN shows logged-in browsers personalised prices
+ * (coupons, estimated discounts, A/B buckets) that its anonymous API never
+ * returns, so a manual override closes that gap. Pass 0/null to clear.
+ */
+export async function setPriceOverride(env, itemId, price) {
+  const wardrobe = await loadWardrobe(env);
+  const item = wardrobe.items[itemId];
+  if (!item) throw new Error("That piece is not in the wardrobe.");
+  const value = Math.round(Number(price || 0) * 100) / 100;
+  if (value > 0) {
+    item.price_override = value;
+    item.price_overridden_at = Date.now();
+  } else {
+    delete item.price_override;
+    delete item.price_overridden_at;
+  }
+  wardrobe.items[itemId] = item;
+  await saveWardrobe(env, wardrobe);
+  return item;
+}
+
 export async function removeItem(env, itemId) {
   const wardrobe = await loadWardrobe(env);
   delete wardrobe.items[itemId];
