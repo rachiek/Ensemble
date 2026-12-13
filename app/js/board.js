@@ -482,7 +482,7 @@ async function clearBoard() {
   }
 }
 
-async function editCardPrice(button) {
+export async function editCardPrice(button) {
   const id = button.dataset.editPrice;
   const currency = button.dataset.currency || "ILS";
   const raw = window.prompt(

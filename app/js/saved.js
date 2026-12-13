@@ -1,5 +1,5 @@
 import { api } from "./api.js";
-import { addToBoard } from "./board.js";
+import { addToBoard, editCardPrice } from "./board.js";
 import { buyMarkup } from "./buy.js";
 import { escapeHtml, imageTag, toast } from "./dom.js";
 import { money, onChange, patch, state } from "./state.js";
@@ -45,7 +45,7 @@ function rowMarkup(item) {
         }</span>
         <h3 class="saved-row__title">${escapeHtml(item.title)}</h3>
         <div class="saved-row__line">
-          <span class="saved-row__price">${isFrom ? "<small>from</small> " : ""}${money(item.price, savedCurrency())}</span>
+          <button type="button" class="saved-row__price look-card__price--edit${item.price_overridden ? " is-overridden" : ""}" data-edit-price="${escapeHtml(item.id)}" data-price="${escapeHtml(String(item.price_override ?? item.original_price ?? item.price ?? 0))}" data-currency="${escapeHtml(item.original_currency || savedCurrency())}" title="Set the price you see in your SHEIN app">${isFrom ? "<small>from</small> " : ""}${money(item.price, savedCurrency())}</button>
           ${
             rec
               ? `<span class="size-pill" title="${escapeHtml(sizeTitle)}">Size ${escapeHtml(rec.size)}</span>`
@@ -122,6 +122,12 @@ export function initSaved() {
   document.getElementById("btn-clear-saved")?.addEventListener("click", clearSaved);
 
   document.getElementById("saved-list")?.addEventListener("click", (event) => {
+    const editPrice = event.target.closest("[data-edit-price]");
+    if (editPrice) {
+      event.preventDefault();
+      editCardPrice(editPrice);
+      return;
+    }
     const remove = event.target.closest("[data-saved-remove]");
     if (remove) {
       removeItem(remove.dataset.savedRemove);
