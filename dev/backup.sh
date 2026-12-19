@@ -6,9 +6,11 @@
 #   dev/backup.sh
 #
 # It does two things:
-#   1. Snapshots the local state in data/ to backups/local-state.json with
-#      every API key, token and webhook secret replaced by "<redacted>".
-#      The snapshot is only committed when it actually changed.
+#   1. Snapshots state to backups/, with every API key, token and webhook
+#      secret replaced by "<redacted>":
+#        - backups/local-state.json  from data/*.json on this machine
+#        - backups/live-state.json   from the deployed Worker's /api/state
+#      Each snapshot is only rewritten (and committed) when it changed.
 #   2. Commits and pushes any other pending changes (code, docs, styles).
 #
 # Secrets never reach git: data/settings.json is excluded from version
@@ -29,15 +31,18 @@ if ! mkdir "$LOCK" 2>/dev/null; then
 fi
 trap 'rmdir "$LOCK" 2>/dev/null' EXIT
 
-# 1. Secret-free snapshot of local state.
-if [ -d data ]; then
-  mkdir -p backups
-  if python3 - "$ROOT" <<'PY'
-import json, os, sys, time
+# 1. Secret-free snapshots of local state and the live deployed state.
+mkdir -p backups
+if python3 - "$ROOT" <<'PY'
+import json, os, sys, time, urllib.request
 
 root = sys.argv[1]
 data_dir = os.path.join(root, "data")
 out_path = os.path.join(root, "backups", "local-state.json")
+live_path = os.path.join(root, "backups", "live-state.json")
+LIVE_URL = os.environ.get(
+    "ENSEMBLE_LIVE_STATE", "https://ensemble.rachiek.workers.dev/api/state"
+)
 
 SECRET_HINTS = ("secret", "token", "api_key", "apikey", "password", "passwd")
 SKIP_KEYS = {"public_id"}  # long-lived prompt2bot identifier
@@ -70,25 +75,38 @@ snapshot = {
     "files": files,
 }
 
-payload = json.dumps(snapshot, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
-try:
-    with open(out_path, "r", encoding="utf-8") as fh:
-        if fh.read() == payload:
-            print("state snapshot unchanged")
-            sys.exit(0)
-except FileNotFoundError:
-    pass
+def write_if_changed(path, body):
+    try:
+        with open(path, "r", encoding="utf-8") as fh:
+            if fh.read() == body:
+                return False
+    except FileNotFoundError:
+        pass
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write(body)
+    return True
 
-with open(out_path, "w", encoding="utf-8") as fh:
-    fh.write(payload)
-print("state snapshot updated")
+payload = json.dumps(snapshot, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
+print("local state snapshot", "updated" if write_if_changed(out_path, payload) else "unchanged")
+
+# The deployed Worker keeps its own copy of the profile, board, saved and
+# wardrobe in D1. Back that up too so live changes made from any device are
+# in git. /api/state never returns secrets; scrub anyway for safety.
+try:
+    req = urllib.request.Request(LIVE_URL, headers={"Accept": "application/json"})
+    with urllib.request.urlopen(req, timeout=20) as resp:
+        live = scrub(json.loads(resp.read().decode("utf-8")))
+    live_body = json.dumps(live, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
+    changed = write_if_changed(live_path, live_body)
+    print("live state snapshot", "updated" if changed else "unchanged")
+except Exception as exc:  # offline is normal; keep the previous snapshot
+    print(f"live state snapshot skipped ({type(exc).__name__}: {exc})")
 PY
   then
     :
   else
-    say "could not snapshot local state — continuing with code backup"
+    say "could not snapshot state — continuing with code backup"
   fi
-fi
 
 # 2. Commit and push whatever changed.
 git add -A >/dev/null 2>&1
