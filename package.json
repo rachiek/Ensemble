@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
+    "backup": "bash dev/backup.sh",
     "seed": "node scripts/seed-d1.mjs",
     "db:local": "wrangler d1 execute ensemble --local --file=./schema.sql",
     "db:remote": "wrangler d1 execute ensemble --remote --file=./schema.sql",

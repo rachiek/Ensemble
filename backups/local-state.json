@@ -1,0 +1,1126 @@
+{
+  "files": {
+    "chat.json": {
+      "messages": [
+        {
+          "content": "date night for a hip date in florentin tel aviv",
+          "role": "user",
+          "ts": 1796415759
+        }
+      ]
+    },
+    "outfit.json": {
+      "item_ids": [
+        "il.shein.com:417706604",
+        "il.shein.com:452178408",
+        "il.shein.com:87963466"
+      ],
+      "title": "Desert Tactical Burn Look",
+      "updated_at": 1796674657
+    },
+    "profile.json": {
+      "avoid": "skirts",
+      "budget": 200,
+      "bust_cm": 86,
+      "currency": "ILS",
+      "fit": "regular",
+      "height_cm": 165,
+      "hips_cm": 94,
+      "inseam_cm": 76,
+      "name": "",
+      "shoulder_cm": 38,
+      "style_notes": "",
+      "underbust_cm": 74,
+      "unit": "cm",
+      "updated_at": 1796464836,
+      "waist_cm": 68
+    },
+    "rates.json": {
+      "at": 1797186948.6513999,
+      "rates": {
+        "AED": 3.6725,
+        "AFN": 66.965606,
+        "ALL": 82.823065,
+        "AMD": 359.945653,
+        "ANG": 1.79,
+        "AOA": 925.14575,
+        "ARS": 1629.1393,
+        "AUD": 1.533816,
+        "AWG": 1.79,
+        "AZN": 1.704873,
+        "BAM": 1.811608,
+        "BBD": 2,
+        "BDT": 124.715399,
+        "BGN": 1.811608,
+        "BHD": 0.376,
+        "BIF": 3022.15408,
+        "BMD": 1,
+        "BND": 1.296333,
+        "BOB": 12.15311,
+        "BRL": 5.757748,
+        "BSD": 1,
+        "BTN": 92.550274,
+        "BWP": 14.795498,
+        "BYN": 3.034336,
+        "BZD": 2,
+        "CAD": 1.436977,
+        "CDF": 2278.823848,
+        "CHF": 0.862325,
+        "CLF": 0.026209,
+        "CLP": 1035.992619,
+        "CNH": 6.683359,
+        "CNY": 6.6956,
+        "COP": 3505.89134,
+        "CRC": 445.154598,
+        "CUP": 24,
+        "CVE": 102.134106,
+        "CZK": 22.686295,
+        "DJF": 177.721,
+        "DKK": 6.911806,
+        "DOP": 61.987919,
+        "DZD": 139.131024,
+        "EGP": 54.242194,
+        "ERN": 15,
+        "ETB": 161.491565,
+        "EUR": 0.926458,
+        "FJD": 2.318571,
+        "FKP": 0.773789,
+        "FOK": 6.911783,
+        "GBP": 0.773791,
+        "GEL": 2.594149,
+        "GGP": 0.773789,
+        "GHS": 12.034535,
+        "GIP": 0.773789,
+        "GMD": 75.010457,
+        "GNF": 8904.199683,
+        "GTQ": 7.68985,
+        "GYD": 210.528374,
+        "HKD": 7.830717,
+        "HNL": 27.016589,
+        "HRK": 6.978909,
+        "HTG": 131.359527,
+        "HUF": 340.771271,
+        "IDR": 18408.228629,
+        "ILS": 3.324437,
+        "IMP": 0.773789,
+        "INR": 92.55053,
+        "IQD": 1524.715381,
+        "IRR": 1812049.576378,
+        "ISK": 126.109118,
+        "JEP": 0.773789,
+        "JMD": 159.150115,
+        "JOD": 0.709,
+        "JPY": 161.323582,
+        "KES": 130.096022,
+        "KGS": 87.654528,
+        "KHR": 4097.064732,
+        "KID": 1.533807,
+        "KMF": 455.690256,
+        "KRW": 1325.551385,
+        "KWD": 0.313434,
+        "KYD": 0.833333,
+        "KZT": 470.298563,
+        "LAK": 22593.850018,
+        "LBP": 89500,
+        "LKR": 332.842185,
+        "LRD": 164.07895,
+        "LSL": 17.46754,
+        "LYD": 6.526923,
+        "MAD": 10.183155,
+        "MDL": 18.5912,
+        "MGA": 4621.024789,
+        "MKD": 57.183494,
+        "MMK": 2110.885424,
+        "MNT": 3599.688353,
+        "MOP": 8.065638,
+        "MRU": 41.124935,
+        "MUR": 46.840471,
+        "MVR": 15.502008,
+        "MWK": 1747.679419,
+        "MXN": 19.854526,
+        "MYR": 4.168077,
+        "MZN": 63.85897,
+        "NAD": 17.46754,
+        "NGN": 1386.901274,
+        "NIO": 36.968454,
+        "NOK": 9.955391,
+        "NPR": 148.080438,
+        "NZD": 1.856944,
+        "OMR": 0.384497,
+        "PAB": 1,
+        "PEN": 3.470577,
+        "PGK": 4.534636,
+        "PHP": 64.089883,
+        "PKR": 277.255445,
+        "PLN": 4.138906,
+        "PYG": 6312.117904,
+        "QAR": 3.64,
+        "RON": 4.9387,
+        "RSD": 108.853679,
+        "RUB": 82.607697,
+        "RWF": 1484.264469,
+        "SAR": 3.75,
+        "SBD": 8.113066,
+        "SCR": 14.465688,
+        "SDG": 551.941575,
+        "SEK": 10.448565,
+        "SGD": 1.296333,
+        "SHP": 0.773789,
+        "SLE": 23.65877,
+        "SLL": 23658.769958,
+        "SOS": 574.810757,
+        "SRD": 37.633043,
+        "SSP": 6188.731363,
+        "STN": 22.69338,
+        "SYP": 122.475824,
+        "SZL": 17.46754,
+        "THB": 33.964674,
+        "TJS": 9.304774,
+        "TMT": 3.50959,
+        "TND": 3.097279,
+        "TOP": 2.446199,
+        "TRY": 51.232411,
+        "TTD": 6.782301,
+        "TVD": 1.533807,
+        "TWD": 33.072938,
+        "TZS": 2689.55204,
+        "UAH": 45.291872,
+        "UGX": 4126.261363,
+        "USD": 1,
+        "UYU": 41.389103,
+        "UZS": 12202.571854,
+        "VES": 939.5581,
+        "VND": 26075.178322,
+        "VUV": 122.323533,
+        "WST": 2.839049,
+        "XAF": 607.587008,
+        "XCD": 2.7,
+        "XCG": 1.79,
+        "XDR": 0.748398,
+        "XOF": 607.587008,
+        "XPF": 110.532509,
+        "YER": 237.585067,
+        "ZAR": 17.467607,
+        "ZMW": 21.562283,
+        "ZWG": 26.4531,
+        "ZWL": 26.4531
+      }
+    },
+    "settings.json": {
+      "api_key": "<redacted>",
+      "base_url": "",
+      "image": {
+        "api_key": "<redacted>",
+        "base_url": "",
+        "model": "",
+        "provider": ""
+      },
+      "model": "",
+      "prompt2bot": {
+        "api_token": "<redacted>",
+        "base_url": "https://clinton-controversial-visual-incoming.trycloudflare.com",
+        "bot_id": "f76683f8-0780-4b84-b915-32fc4aafc020",
+        "bot_name": "Fashion Assistant Bot",
+        "configured_at": 1796824051,
+        "enabled": true,
+        "last_error": "",
+        "public_id": "<redacted>",
+        "webhook_secret": "<redacted>"
+      },
+      "provider": "openai"
+    },
+    "wardrobe.json": {
+      "items": {
+        "allbirds.com:womens-tree-runners-jet-black": {
+          "added_at": 1794763369,
+          "category": "shoes",
+          "colors": [
+            {
+              "hex": "#171412",
+              "name": "Black"
+            },
+            {
+              "hex": "#f6f5f1",
+              "name": "White"
+            },
+            {
+              "hex": "#2f2f2f",
+              "name": "Espresso"
+            }
+          ],
+          "colour_names": [],
+          "currency": "USD",
+          "description": "The Allbirds Tree Runner is a breathable and lightweight sneaker made with responsibly sourced eucalyptus tree fiber that feels silky smooth and cool on your skin. These shoes are perfect for everyday casual wear, walking, and warmer weather.",
+          "domain": "allbirds.com",
+          "handle": "womens-tree-runners-jet-black",
+          "id": "allbirds.com:womens-tree-runners-jet-black",
+          "image": "/media/bf185b75da4f77b2af6714897cef.jpg",
+          "material": [
+            "Silk"
+          ],
+          "matte": false,
+          "price": 50.0,
+          "product_type": "Shoes",
+          "remote_image": "https://cdn.shopify.com/s/files/1/1104/4168/files/TR3MJBK080_SHOE_LEFT_GLOBAL_MENS_TREE_RUNNER_JET_BLACK_BLACK_0cbecca6-6282-4afe-9a47-4b0c20cf91e6.png?v=1751165441",
+          "sheen": true,
+          "sizes": [
+            "5",
+            "6",
+            "7",
+            "8",
+            "9",
+            "10",
+            "11"
+          ],
+          "tags": [
+            "allbirds::carbon-score => 4.52",
+            "allbirds::cfId => color-womens-tree-runners-jet-black-black",
+            "allbirds::complete => true",
+            "allbirds::edition => classic",
+            "allbirds::gender => womens",
+            "allbirds::hue => black",
+            "allbirds::master => womens-tree-runners",
+            "allbirds::material => tree",
+            "allbirds::price-tier => msrp",
+            "allbirds::silhouette => runner",
+            "allbirdskit::kit-discount-69llI09wAImGAsGtS9wOgp => 18",
+            "allbirdskit::kit-id => 69llI09wAImGAsGtS9wOgp",
+            "allbirdskit::kit-size-69llI09wAImGAsGtS9wOgp => 2",
+            "bfcm-womens",
+            "FINAL SALE",
+            "loop::returnable => true"
+          ],
+          "title": "Women's Tree Runner - Jet Black (Black Sole)",
+          "url": "https://allbirds.com/products/womens-tree-runners-jet-black",
+          "variants": [
+            {
+              "available": true,
+              "id": "33179616673872",
+              "option1": "5",
+              "option2": "",
+              "option3": "",
+              "title": "5"
+            },
+            {
+              "available": false,
+              "id": "33179616706640",
+              "option1": "6",
+              "option2": "",
+              "option3": "",
+              "title": "6"
+            },
+            {
+              "available": false,
+              "id": "33179616739408",
+              "option1": "7",
+              "option2": "",
+              "option3": "",
+              "title": "7"
+            },
+            {
+              "available": false,
+              "id": "33179616772176",
+              "option1": "8",
+              "option2": "",
+              "option3": "",
+              "title": "8"
+            },
+            {
+              "available": false,
+              "id": "33179616804944",
+              "option1": "9",
+              "option2": "",
+              "option3": "",
+              "title": "9"
+            },
+            {
+              "available": false,
+              "id": "33179616837712",
+              "option1": "10",
+              "option2": "",
+              "option3": "",
+              "title": "10"
+            },
+            {
+              "available": false,
+              "id": "33179616870480",
+              "option1": "11",
+              "option2": "",
+              "option3": "",
+              "title": "11"
+            }
+          ],
+          "vendor": "Allbirds"
+        },
+        "brandymelvilleusa.com:gold-hoop-earrings": {
+          "added_at": 1794763370,
+          "category": "accessory",
+          "colors": [
+            {
+              "hex": "#ded6c5",
+              "name": "Cream"
+            },
+            {
+              "hex": "#f1ede3",
+              "name": "Ivory"
+            },
+            {
+              "hex": "#cdc1ad",
+              "name": "Sand"
+            }
+          ],
+          "colour_names": [
+            "Gold"
+          ],
+          "currency": "USD",
+          "description": "Hoop earrings. All accessories are final sale. Materials: Lead, nickel and cadmium compliant. Made in: China",
+          "domain": "brandymelvilleusa.com",
+          "handle": "gold-hoop-earrings",
+          "id": "brandymelvilleusa.com:gold-hoop-earrings",
+          "image": "/media/6e7364c02e3c883aa043dd25cc46.jpg",
+          "material": [],
+          "matte": false,
+          "price": 5.0,
+          "product_type": "Earrings",
+          "remote_image": "https://cdn.shopify.com/s/files/1/0455/9827/7796/files/MU553E22W00888_0.jpg?v=1760742421",
+          "sheen": false,
+          "sizes": [],
+          "tags": [
+            "Accessories",
+            "accessory",
+            "Earring",
+            "earrings",
+            "gold accessories",
+            "gold accessorries",
+            "gold earring",
+            "gold earrings",
+            "Gold Hoop Earrings",
+            "Gold Hoops",
+            "gold jewelry",
+            "Hoop Earrings",
+            "hoops",
+            "jewelry earrings",
+            "MU553E06000888",
+            "MU553E22W00888"
+          ],
+          "title": "Hoop Earrings",
+          "url": "https://brandymelvilleusa.com/products/gold-hoop-earrings",
+          "variants": [
+            {
+              "available": true,
+              "id": "42238461247697",
+              "option1": "Gold",
+              "option2": "",
+              "option3": "",
+              "title": "Gold"
+            },
+            {
+              "available": false,
+              "id": "42441645293777",
+              "option1": "Silver",
+              "option2": "",
+              "option3": "",
+              "title": "Silver"
+            }
+          ],
+          "vendor": "Brandy Melville"
+        },
+        "il.shein.com:372158141": {
+          "added_at": 1796835277,
+          "category": "bottom",
+          "colors": [
+            {
+              "hex": "#dbdadf",
+              "name": "Cream"
+            },
+            {
+              "hex": "#0d0d0d",
+              "name": "Black"
+            },
+            {
+              "hex": "#887874",
+              "name": "Mauve"
+            }
+          ],
+          "colour_names": [],
+          "currency": "ILS",
+          "description": "Women Sports Leggings",
+          "domain": "il.shein.com",
+          "handle": "372158141",
+          "id": "il.shein.com:372158141",
+          "image": "/media/65e8e27403eeee12b63ff45794d2.jpg",
+          "material": [],
+          "matte": false,
+          "price": 112.58,
+          "price_checked_at": 1797187824958,
+          "product_type": "Women Sports Leggings",
+          "remote_image": "https://img.ltwebstatic.com/v4/j/spmp/2026/10/19/7c/17924004775a166e6cd6dfc5a99ea108091c1782ac_thumbnail_405x552.jpg",
+          "sheen": false,
+          "size_prices": {
+            "L": 112.58,
+            "M": 112.58,
+            "S": 112.58,
+            "XL": 113.78,
+            "XS": 153.02
+          },
+          "sizes": [
+            "XS",
+            "S",
+            "M",
+            "L",
+            "XL"
+          ],
+          "tags": [
+            "Women Sports Leggings",
+            "st25082520584778149"
+          ],
+          "title": "1pc Women's Solid Color Minimalist Elastic Tummy Control Butt Lift Tight Outdoor Cycling Sports Leggings",
+          "url": "https://il.shein.com/1pc-Women-s-Solid-Color-Minimalist-Elastic-Tummy-Control-Butt-Lift-Tight-Outdoor-Cycling-Sports-Leggings-p-372158141.html",
+          "vendor": "SHEIN"
+        },
+        "il.shein.com:417706604": {
+          "added_at": 1796674625,
+          "category": "bag",
+          "colors": [
+            {
+              "hex": "#202020",
+              "name": "Black"
+            },
+            {
+              "hex": "#414141",
+              "name": "Charcoal"
+            },
+            {
+              "hex": "#ececec",
+              "name": "White"
+            }
+          ],
+          "colour_names": [],
+          "currency": "ILS",
+          "description": "Men Waist Bags",
+          "domain": "il.shein.com",
+          "handle": "417706604",
+          "id": "il.shein.com:417706604",
+          "image": "/media/3e9926a2449ef9d1e04163b05c91.jpg",
+          "material": [
+            "Mesh"
+          ],
+          "matte": false,
+          "price": 105.81,
+          "price_checked_at": 1797187823189,
+          "product_type": "Men Waist Bags",
+          "remote_image": "https://img.ltwebstatic.com/v4/p/spmp/2026/03/08/9f/1772935795b75a5924ce0831a0ec26cbf75a6abc1b_thumbnail_405x552.png",
+          "sheen": false,
+          "sizes": [],
+          "tags": [
+            "Men Waist Bags",
+            "sg260119113854143275201"
+          ],
+          "title": "Outdoor Travel Vest Bag, Chest Bag, Running Sports Bag For Men, Y2k Techwear Utility Pack, Urban Tactical Harness, Molle Multi Pocket, Breathable Mesh",
+          "url": "https://il.shein.com/Outdoor-Travel-Vest-Bag-Chest-Bag-Running-Sports-Bag-For-Men-Y2k-Techwear-Utility-Pack-Urban-Tactical-Harness-Molle-Multi-Pocket-Breathable-Mesh-p-417706604.html",
+          "vendor": "SHEIN"
+        },
+        "il.shein.com:452178408": {
+          "added_at": 1796674626,
+          "category": "bottom",
+          "colors": [
+            {
+              "hex": "#c1b4a4",
+              "name": "Sand"
+            },
+            {
+              "hex": "#9b7b64",
+              "name": "Tan"
+            },
+            {
+              "hex": "#a79a8a",
+              "name": "Sage"
+            }
+          ],
+          "colour_names": [
+            "Sand"
+          ],
+          "currency": "ILS",
+          "description": "Men Beach Shorts",
+          "domain": "il.shein.com",
+          "handle": "452178408",
+          "id": "il.shein.com:452178408",
+          "image": "/media/61e111c59412f5a4ab746870d0bf.jpg",
+          "material": [
+            "Linen",
+            "Polyester"
+          ],
+          "matte": true,
+          "price": 92.02,
+          "price_checked_at": 1797187823803,
+          "product_type": "Men Beach Shorts",
+          "remote_image": "https://img.ltwebstatic.com/v4/j/spmp/2026/07/01/2b/17828916360bb5839976e582108b9c7b6be7bab3b2_thumbnail_405x552.jpg",
+          "sheen": false,
+          "size_prices": {
+            "L": 123.75,
+            "M": 123.75,
+            "S": 123.75,
+            "XL": 123.75,
+            "XS": 123.75,
+            "XXL": 123.75,
+            "XXS": 92.02
+          },
+          "sizes": [
+            "XXS",
+            "XS",
+            "S",
+            "M",
+            "L",
+            "XL",
+            "XXL"
+          ],
+          "tags": [
+            "Men Beach Shorts",
+            "sm260326154669692443631"
+          ],
+          "title": "1pc Men's Beige Faux Linen Casual Beach Shorts, Drawstring Elastic Waist, Vacation Style, Lightweight Breathable Polyester Fabric, Draped Straight Leg Bermuda Pants, Summer Beach Holiday Commute Versatile Men's Trousers, Style Runs Large. Please Size Down For A Better Fit",
+          "url": "https://il.shein.com/1pc-Men-s-Beige-Faux-Linen-Casual-Beach-Shorts-Drawstring-Elastic-Waist-Vacation-Style-Lightweight-Breathable-Polyester-Fabric-Draped-Straight-Leg-Bermuda-Pants-Summer-Beach-Holiday-Commute-Versatile-Men-s-Trousers-Style-Runs-Large-Please-Size-Down-For-A-Better-Fit-p-452178408.html",
+          "vendor": "SHEIN"
+        },
+        "il.shein.com:503264783": {
+          "added_at": 1796577314,
+          "category": "bottom",
+          "colors": [
+            {
+              "hex": "#b88476",
+              "name": "Camel"
+            },
+            {
+              "hex": "#9c624f",
+              "name": "Bronze"
+            },
+            {
+              "hex": "#cd9792",
+              "name": "Rose"
+            }
+          ],
+          "colour_names": [],
+          "currency": "ILS",
+          "description": "Women Pajama Sets",
+          "domain": "il.shein.com",
+          "handle": "503264783",
+          "id": "il.shein.com:503264783",
+          "image": "/media/7d16d8aee1e15306fcf6739a7b28.jpg",
+          "material": [],
+          "matte": false,
+          "price": 79.23,
+          "price_checked_at": 1797187822169,
+          "product_type": "Women Pajama Sets",
+          "remote_image": "https://img.ltwebstatic.com/v4/j/pi/2026/06/16/f3/178158252429e85d6ea0d4cefec11e451164749b77_thumbnail_405x552.jpg",
+          "sheen": false,
+          "size_prices": {
+            "L": 120.93,
+            "M": 120.93,
+            "S": 120.93,
+            "XL": 120.93,
+            "XS": 79.23,
+            "XXL": 120.93,
+            "XXS": 79.23
+          },
+          "sizes": [
+            "XXS",
+            "XS",
+            "S",
+            "M",
+            "L",
+            "XL",
+            "XXL"
+          ],
+          "tags": [
+            "Women Pajama Sets",
+            "si260519043914158717816"
+          ],
+          "title": "SHEIN Casual Underwear&Sleepwear Striped Heart Print Camisole & Shorts Pajama Set For Women",
+          "url": "https://il.shein.com/SHEIN-Casual-Underwear-Sleepwear-Striped-Heart-Print-Camisole-Shorts-Pajama-Set-For-Women-p-503264783.html",
+          "vendor": "SHEIN"
+        },
+        "il.shein.com:511008259": {
+          "added_at": 1700000000,
+          "category": "top",
+          "colors": [
+            {
+              "hex": "#b6a998",
+              "name": "Sage"
+            },
+            {
+              "hex": "#d3cab9",
+              "name": "Silver"
+            },
+            {
+              "hex": "#7d6a58",
+              "name": "Olive"
+            }
+          ],
+          "colour_names": [
+            "White"
+          ],
+          "currency": "ILS",
+          "description": "Women Sweater Pants",
+          "domain": "il.shein.com",
+          "handle": "511008259",
+          "id": "il.shein.com:511008259",
+          "image": "/media/bfe8a2e6f9f65cb2ad2974d26945.jpg",
+          "material": [
+            "Knit"
+          ],
+          "matte": true,
+          "price": 182.28,
+          "price_checked_at": 1797187826057,
+          "product_type": "Women Sweater Pants",
+          "remote_image": "https://img.ltwebstatic.com/v4/j/dps/PS202612087078/1c0c3cd6b2496e1b824c2441dbce63fe653bce0ddadb8455ede863777eb98671_thumbnail_405x552.jpg",
+          "sheen": false,
+          "size_prices": {
+            "L": 293.88,
+            "M": 293.88,
+            "S": 293.88,
+            "XL": 256.68,
+            "XS": 182.28,
+            "XXS": 256.68
+          },
+          "sizes": [
+            "XXS",
+            "XS",
+            "S",
+            "M",
+            "L",
+            "XL"
+          ],
+          "tags": [
+            "Women Sweater Pants",
+            "sz260512183428458059825"
+          ],
+          "title": "CovetEZ Women's Solid Color Folded Waist Casual Flare Knit Pants Lounge White Autumn",
+          "url": "https://il.shein.com/CovetEZ-Women-s-Solid-Color-Folded-Waist-Casual-Flare-Knit-Pants-Lounge-White-Autumn-p-511008259.html",
+          "vendor": "SHEIN"
+        },
+        "il.shein.com:87963466": {
+          "added_at": 1796674628,
+          "category": "other",
+          "colors": [
+            {
+              "hex": "#555657",
+              "name": "Slate"
+            },
+            {
+              "hex": "#7c7d80",
+              "name": "Denim"
+            },
+            {
+              "hex": "#67696a",
+              "name": "Slate"
+            }
+          ],
+          "colour_names": [],
+          "currency": "ILS",
+          "description": "Cycling Glasses",
+          "domain": "il.shein.com",
+          "handle": "87963466",
+          "id": "il.shein.com:87963466",
+          "image": "/media/608fd2533d43242b378f8c972e83.jpg",
+          "material": [],
+          "matte": false,
+          "price": 33.39,
+          "price_checked_at": 1797187824449,
+          "product_type": "Cycling Glasses",
+          "remote_image": "https://img.ltwebstatic.com/v4/j/spmp/2025/10/22/8d/17611284766ed21ae0c655de990740bfc617740fc4_thumbnail_405x552.jpg",
+          "sheen": false,
+          "sizes": [],
+          "tags": [
+            "Cycling Glasses",
+            "sm25052675606033733"
+          ],
+          "title": "1/4pcs Futuristic Y2K Cycling Glasses, Unisex Punk Sports Goggles For Driving, Running, Hiking And Beach Wear",
+          "url": "https://il.shein.com/1-4pcs-Futuristic-Y2K-Cycling-Glasses-Unisex-Punk-Sports-Goggles-For-Driving-Running-Hiking-And-Beach-Wear-p-87963466.html",
+          "vendor": "SHEIN"
+        },
+        "motelrocks.com:maiwa-blazer-txtrd-tailorng-charcoal-15": {
+          "added_at": 1794763368,
+          "category": "outerwear",
+          "colors": [
+            {
+              "hex": "#3a3a3c",
+              "name": "Charcoal"
+            },
+            {
+              "hex": "#d4d2d4",
+              "name": "Silver"
+            },
+            {
+              "hex": "#6e6565",
+              "name": "Slate"
+            }
+          ],
+          "colour_names": [],
+          "currency": "GBP",
+          "description": "The Maiwa blazer in a charcoal grey textured tailoring is cut to an oversized fit with sharp lapels and flap pockets. Featuring a two-button front. Pair with the matching Nala trousers. MODEL WEARS SIZE: SMALL - MODEL HEIGHT:5'10",
+          "domain": "motelrocks.com",
+          "handle": "maiwa-blazer-txtrd-tailorng-charcoal-15",
+          "id": "motelrocks.com:maiwa-blazer-txtrd-tailorng-charcoal-15",
+          "image": "/media/910738c11f44f4ef2981ecfea271.jpg",
+          "material": [
+            "Wool",
+            "Rayon",
+            "Jersey"
+          ],
+          "matte": true,
+          "price": 35.0,
+          "product_type": "BLAZERS",
+          "remote_image": "https://cdn.shopify.com/s/files/1/1444/3082/files/MAIWA-BLAZER-TXTRD-NALA-TROUSER-TAILORING-CHARCOAL-24741.jpg?v=1765954680",
+          "sheen": false,
+          "sizes": [
+            "XXS",
+            "XS",
+            "S",
+            "M",
+            "L",
+            "XL",
+            "XXL"
+          ],
+          "tags": [
+            "ADDCOLD",
+            "blazer",
+            "charcoal",
+            "clothing",
+            "co-ords:voyado",
+            "coats-sizeguide",
+            "color:maiwa-blazer-pinstripe-black-8 swatch:https://www.motelrocks.com/cdn/shop/products/MAIWA-BLAZER-IMA-SKIRT-PINSTRIPE-BLACK-153076D_1.jpg?v=1687849740&width=100",
+            "color:maiwa-blazer-textured-tailoring-beige-6 swatch:https://www.motelrocks.com/cdn/shop/files/RACELINE-TOP-RAYON-JERSEY-KHAKI-BLAZIRA-SHORT-CHECK-WOOL-BROWN-GREEN-MAIWA-BLAZER-TEXTURED-TAILORING-BEIGE-16077D5.jpg?v=1763353444&width=100",
+            "color:maiwa-textured-tailring-blazer-brown-25 swatch:https://www.motelrocks.com/cdn/shop/files/MAIWA-BLAZER-TEXTURED-TAILORING-BROWN-4908D.jpg?v=1757561864&width=100",
+            "cropped blazer",
+            "facebook25",
+            "fashion",
+            "FBFEED",
+            "gen z",
+            "grey",
+            "insta25"
+          ],
+          "title": "Maiwa Textured Tailoring Blazer in Charcoal",
+          "url": "https://motelrocks.com/products/maiwa-blazer-txtrd-tailorng-charcoal-15",
+          "variants": [
+            {
+              "available": true,
+              "id": "56240406888830",
+              "option1": "XXS",
+              "option2": "",
+              "option3": "",
+              "title": "XXS"
+            },
+            {
+              "available": true,
+              "id": "56240406921598",
+              "option1": "XS",
+              "option2": "",
+              "option3": "",
+              "title": "XS"
+            },
+            {
+              "available": true,
+              "id": "56240406954366",
+              "option1": "S",
+              "option2": "",
+              "option3": "",
+              "title": "S"
+            },
+            {
+              "available": true,
+              "id": "56240406987134",
+              "option1": "M",
+              "option2": "",
+              "option3": "",
+              "title": "M"
+            },
+            {
+              "available": true,
+              "id": "56240407019902",
+              "option1": "L",
+              "option2": "",
+              "option3": "",
+              "title": "L"
+            },
+            {
+              "available": true,
+              "id": "56240407052670",
+              "option1": "XL",
+              "option2": "",
+              "option3": "",
+              "title": "XL"
+            },
+            {
+              "available": true,
+              "id": "56240407085438",
+              "option1": "XXL",
+              "option2": "",
+              "option3": "",
+              "title": "XXL"
+            }
+          ],
+          "vendor": "Motel Rocks"
+        },
+        "motelrocks.com:market-bag-black": {
+          "added_at": 1794763369,
+          "category": "bag",
+          "colors": [
+            {
+              "hex": "#171412",
+              "name": "Black"
+            },
+            {
+              "hex": "#7a7774",
+              "name": "Slate"
+            },
+            {
+              "hex": "#ab7f66",
+              "name": "Camel"
+            }
+          ],
+          "colour_names": [],
+          "currency": "GBP",
+          "description": "The Market bag in black, features a structured bucket tote style with central double shoulder straps. in a woven fabric with centre fastening.",
+          "domain": "motelrocks.com",
+          "handle": "market-bag-black",
+          "id": "motelrocks.com:market-bag-black",
+          "image": "/media/f8602e5e3ab5b4551885cafa00a8.jpg",
+          "material": [
+            "Lace",
+            "Suede",
+            "Linen"
+          ],
+          "matte": true,
+          "price": 17.0,
+          "product_type": "BAGS",
+          "remote_image": "https://cdn.shopify.com/s/files/1/1444/3082/files/MARKET-BAG-BLACK-0144-1.jpg?v=1746669389",
+          "sheen": false,
+          "sizes": [
+            "OS"
+          ],
+          "tags": [
+            "accessories",
+            "accessory",
+            "bag",
+            "bags",
+            "beach bag",
+            "black and white bag",
+            "black and white woven bag",
+            "bucket bag",
+            "clothing",
+            "color:market-bag-check-pink swatch:https://www.motelrocks.com/cdn/shop/files/MAILINA-BUTTON-DRESS-LINEN-CHOC-BROWN-MARKET-BAG-CHECK-PINK-1603.jpg?v=1745819131&width=100",
+            "facebook25",
+            "fashion",
+            "FBFEED",
+            "fullprice",
+            "gen z",
+            "insta25"
+          ],
+          "title": "Market Bag in Black",
+          "url": "https://motelrocks.com/products/market-bag-black",
+          "variants": [
+            {
+              "available": true,
+              "id": "55255499473278",
+              "option1": "OS",
+              "option2": "",
+              "option3": "",
+              "title": "OS"
+            }
+          ],
+          "vendor": "Motel Rocks"
+        },
+        "motelrocks.com:paiva-dress-satin-ivory": {
+          "added_at": 1794763367,
+          "category": "dress",
+          "colors": [
+            {
+              "hex": "#f3ead9",
+              "name": "Ivory"
+            },
+            {
+              "hex": "#c1c0c1",
+              "name": "Silver"
+            },
+            {
+              "hex": "#cfd1d6",
+              "name": "Silver"
+            }
+          ],
+          "colour_names": [],
+          "currency": "GBP",
+          "description": "Get the perfect fit with the Paiva Dress in Ivory Satin. It features a mini A-line fit with a scoop cowl neck, thin straps, and tie waistband. Keep the styling simple with some nude knee high boots. MODEL WEARS: EXTRA SMALL - MODEL HEIGHT:5'7",
+          "domain": "motelrocks.com",
+          "handle": "paiva-dress-satin-ivory",
+          "id": "motelrocks.com:paiva-dress-satin-ivory",
+          "image": "/media/c65da3d4004e6b66bb93037bac16.jpg",
+          "material": [
+            "Satin",
+            "Lace"
+          ],
+          "matte": false,
+          "price": 10.0,
+          "product_type": "SLIP DRESSES",
+          "remote_image": "https://cdn.shopify.com/s/files/1/1444/3082/products/IMG_4415.jpg?v=1742817484",
+          "sheen": true,
+          "sizes": [
+            "XXS",
+            "XS",
+            "S",
+            "M",
+            "L",
+            "XL",
+            "XXL"
+          ],
+          "tags": [
+            "a line",
+            "ADDDRESS",
+            "aline",
+            "basic",
+            "cami",
+            "color:paiva-dress-satin-red-17 swatch:https://www.motelrocks.com/cdn/shop/products/RESHOOT-PAIVA-DRESS-SATIN-RED--14170D2.jpg?v=1659435255&width=100",
+            "cowl neckline",
+            "dress",
+            "dresses-sizeguide",
+            "facebook25",
+            "FBFEED",
+            "fullprice",
+            "fullrrp",
+            "going out out",
+            "insta25",
+            "ivory"
+          ],
+          "title": "Paiva Slip Dress in Satin Ivory",
+          "url": "https://motelrocks.com/products/paiva-dress-satin-ivory",
+          "vendor": "Motel Rocks"
+        },
+        "motelrocks.com:sevila-mini-dress-burnout-velvt-grey": {
+          "added_at": 1796237424,
+          "category": "dress",
+          "colors": [
+            {
+              "hex": "#9a9a9a",
+              "name": "Grey"
+            },
+            {
+              "hex": "#312d30",
+              "name": "Espresso"
+            },
+            {
+              "hex": "#d5d2d4",
+              "name": "Silver"
+            }
+          ],
+          "colour_names": [],
+          "currency": "GBP",
+          "description": "Sevila dress in grey burnout velvet fabric. Features a slim, mini fit with long trumpet sleeves and boat neckline. MODEL WEARS SIZE:EXTRA SMALL - MODEL HEIGHT:5'7",
+          "domain": "motelrocks.com",
+          "handle": "sevila-mini-dress-burnout-velvt-grey",
+          "id": "motelrocks.com:sevila-mini-dress-burnout-velvt-grey",
+          "image": "/media/615fdf28c487c48d1d6562a02564.jpg",
+          "material": [
+            "Lace",
+            "Velvet",
+            "Mesh"
+          ],
+          "matte": false,
+          "price": 26.0,
+          "product_type": "MINI DRESSES",
+          "remote_image": "https://cdn.shopify.com/s/files/1/1444/3082/files/SEVILA_MINI_DRESS_BURNOUT_VELVT_GREY.jpg?v=1763975501",
+          "sheen": false,
+          "sizes": [
+            "XXS",
+            "XS",
+            "S",
+            "M",
+            "L",
+            "XL",
+            "XXL"
+          ],
+          "tags": [
+            "clothing",
+            "color:sevila-dress-abstract-flower-flocked swatch:https://www.motelrocks.com/cdn/shop/files/SEVILA-DRESS-FLOCKED-MESH-Q_5_106x106.jpg?v=1697103017",
+            "color:sevila-dress-batik-botanical-dark-brown-crm swatch:https://cdn.shopify.com/s/files/1/1444/3082/products/SEVILA-DRESS-MESH-DARK-BROWNCREAM-MESH165587D_106x106.jpg?v=1672646579",
+            "color:sevila-dress-botanical-flower-maroon-79 swatch:https://www.motelrocks.com/cdn/shop/files/SEVILA-DRESS-BOTANICAL-FLOWER-MAROON-_6_D_106x106.jpg?v=1694923997",
+            "color:sevila-dress-compact-polka-yellow-grey swatch:https://www.motelrocks.com/cdn/shop/files/SEVILA-DRESS-YELLOW-GREY-COMPACT-POLKA-21923D.jpg?v=1770798623&width=100",
+            "color:sevila-dress-lace-qb63a54-dark-brown swatch:https://www.motelrocks.com/cdn/shop/files/SEVILA-DRESS-LACE-DARK-BROWN-_-ASLA-CAPRI-TROUSER-STRETCH-TAILORING-BLACK1D.jpg?v=1715756313&width=100",
+            "color:sevila-dress-lotus-flock-chck-lavender swatch:https://www.motelrocks.com/cdn/shop/files/SEVILA-DRESS-LOTUS-FLOCK-CHCK-LAVENDER-0589D.jpg?v=1758253102&width=100",
+            "color:sevila-dress-stem-flower-flock-brown swatch:https://www.motelrocks.com/cdn/shop/files/SEVILA-DRESS-STEM-FLOWER-FLOCK65Q63.jpg?v=1708659843&width=100",
+            "color:sevila-mini-dress-crinkle-black-1 swatch:https://www.motelrocks.com/cdn/shop/files/SEVILA-MINI-DRESS-CRINKLE-BLACK_7869D.jpg?v=1704261427&width=100",
+            "color:sevila-mini-dress-lace-burgundy swatch:https://www.motelrocks.com/cdn/shop/files/SEVILA-MINI-DRESS-LACE-BURGUNDY-_2_D.jpg?v=1700639011&width=100",
+            "color:sevila-mini-dress-rose-flock-black swatch:https://www.motelrocks.com/cdn/shop/files/SEVILA-DRESS-FLOCKED-MESH-BLACK-ROSE_3359D.jpg?v=1705027013&width=100",
+            "color:sevila-mini-dress-zigzag-mesh-sage-9 swatch:https://www.motelrocks.com/cdn/shop/files/SEVILA-DRESS-ZIGZAG-MESH-SAGE23990D.jpg?v=1742898386&width=100",
+            "color:sevila-mn-dress-cpr-dmnt-flwr-drk-gry-4 swatch:https://www.motelrocks.com/cdn/shop/files/SEVILA-DRESS-DARK-GREY-DIAMANTE-FLOWER-3017D.jpg?v=1764747958&width=100",
+            "color:sevila-mn-dress-msh-blrry-flrl-burgundy swatch:https://www.motelrocks.com/cdn/shop/files/SEVILA-DRESS-BURGUNDY-BLURRY-FLORAL-100.jpg?v=1769677012&width=100",
+            "color:sevila-mn-dress-watercolour-rose-black swatch:https://www.motelrocks.com/cdn/shop/files/SEVILA-DRESS-PRINTED-MESH-WATERCOLOUR-ROSE5258D.jpg?v=1734073009&width=100",
+            "dress"
+          ],
+          "title": "Sevila Long Sleeve Mini Dress in Burnout Velvet Grey",
+          "url": "https://motelrocks.com/products/sevila-mini-dress-burnout-velvt-grey",
+          "variants": [
+            {
+              "available": true,
+              "id": "56287662702974",
+              "option1": "XXS",
+              "option2": "",
+              "option3": "",
+              "title": "XXS"
+            },
+            {
+              "available": false,
+              "id": "56287662735742",
+              "option1": "XS",
+              "option2": "",
+              "option3": "",
+              "title": "XS"
+            },
+            {
+              "available": false,
+              "id": "56287662768510",
+              "option1": "S",
+              "option2": "",
+              "option3": "",
+              "title": "S"
+            },
+            {
+              "available": true,
+              "id": "56287662801278",
+              "option1": "M",
+              "option2": "",
+              "option3": "",
+              "title": "M"
+            },
+            {
+              "available": false,
+              "id": "56287662834046",
+              "option1": "L",
+              "option2": "",
+              "option3": "",
+              "title": "L"
+            },
+            {
+              "available": false,
+              "id": "56287662866814",
+              "option1": "XL",
+              "option2": "",
+              "option3": "",
+              "title": "XL"
+            },
+            {
+              "available": false,
+              "id": "56287662899582",
+              "option1": "XXL",
+              "option2": "",
+              "option3": "",
+              "title": "XXL"
+            }
+          ],
+          "vendor": "Motel Rocks"
+        }
+      }
+    }
+  },
+  "generated_at": 1797700743,
+  "generated_at_iso": "2026-12-19T19:19:03+0200",
+  "note": "Local dev state. Keys, tokens and webhook secrets are redacted."
+}
