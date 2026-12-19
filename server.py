@@ -10,7 +10,9 @@ import json
 import mimetypes
 import os
 import re
+import subprocess
 import sys
+import threading
 import time
 import traceback
 import urllib.parse
@@ -528,12 +530,47 @@ class Handler(BaseHTTPRequestHandler):
             self._error(str(exc) or "Unexpected server error.", 500)
 
 
+def _start_backup_loop():
+    """Back the project up to git every so often while the app runs.
+
+    macOS blocks launchd jobs from reading ~/Documents, so the schedule lives
+    in the server process, which is already allowed to read the repo. Set
+    ENSEMBLE_BACKUP=0 to turn it off or ENSEMBLE_BACKUP_INTERVAL to change the
+    period in seconds.
+    """
+    if os.environ.get("ENSEMBLE_BACKUP", "1") == "0":
+        return
+    script = os.path.join(ROOT, "dev", "backup.sh")
+    if not os.path.isfile(script):
+        return
+    try:
+        interval = max(60, int(os.environ.get("ENSEMBLE_BACKUP_INTERVAL", "1800")))
+    except ValueError:
+        interval = 1800
+
+    def loop():
+        while True:
+            try:
+                subprocess.run(
+                    ["/bin/bash", script],
+                    cwd=ROOT,
+                    timeout=300,
+                    check=False,
+                )
+            except Exception as exc:  # noqa: BLE001
+                print(f"[ensemble backup] failed: {exc}", flush=True)
+            time.sleep(interval)
+
+    threading.Thread(target=loop, name="ensemble-backup", daemon=True).start()
+
+
 def main():
     store.ensure_dirs()
     mimetypes.add_type("application/javascript", ".js")
     mimetypes.add_type("text/css", ".css")
     server = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
     print(f"Ensemble running at http://127.0.0.1:{PORT}", flush=True)
+    _start_backup_loop()
     try:
         server.serve_forever()
     except KeyboardInterrupt:

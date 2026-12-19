@@ -356,8 +356,10 @@ ensemble/
 │   ├── index.html
 │   ├── css/styles.css
 │   └── js/              api, state, dom, buy, board, wardrobe, saved, chat, p2b-chat, profile, main
+├── dev/backup.sh        Git auto-backup: secret-free data snapshot, commit, push
 ├── dev/mock_llm.py      Keyless mock model for testing the agent loop
 ├── dev/mock_image.py    Keyless mock image endpoint for testing the mannequin view
+├── backups/             Auto-backup snapshots of local state (secrets redacted)
 └── data/                Runtime state (git-ignored): profile, wardrobe, saved, chat, media cache
 ```
 
@@ -389,6 +391,29 @@ scripts/seed-d1.mjs  Convert ./data JSON into seed.sql for D1
 
 The Worker has no `server.py` equivalent: the `fetch` handler in `worker/index.js` is the
 server. See **Run it on Cloudflare** above for setup.
+
+## Backups
+
+Ensemble backs itself up to git. While the local server is running, a background loop runs
+`dev/backup.sh` every 30 minutes (set `ENSEMBLE_BACKUP_INTERVAL` in seconds to change it, or
+`ENSEMBLE_BACKUP=0` to turn it off):
+
+1. It snapshots the local JSON state in `data/` to `backups/local-state.json`. API keys, tokens
+   and webhook secrets are replaced with `<redacted>` before writing; `data/settings.json` itself
+   stays out of git via `.gitignore`.
+2. It commits any pending changes with an `Auto-backup <date> <time>` message and pushes to
+   `origin/main`. If the machine is offline the push fails quietly and the next run retries.
+
+Run it by hand any time:
+
+```bash
+bash ensemble/dev/backup.sh
+# or: npm run backup --prefix ensemble
+```
+
+The schedule lives in the server rather than launchd because macOS privacy protection blocks
+launchd jobs from reading files in `~/Documents` without Full Disk Access. If the server is not
+running, nothing is backed up automatically — run the script manually or keep the server up.
 
 ## Testing without an API key
 
