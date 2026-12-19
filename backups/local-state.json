@@ -207,10 +207,10 @@
       }
     },
     "settings.json": {
-      "api_key": "<redacted>",
+      "api_key": "",
       "base_url": "",
       "image": {
-        "api_key": "<redacted>",
+        "api_key": "",
         "base_url": "",
         "model": "",
         "provider": ""
@@ -1120,7 +1120,7 @@
       }
     }
   },
-  "generated_at": 1797700848,
-  "generated_at_iso": "2026-12-19T19:20:48+0200",
+  "generated_at": 1797700862,
+  "generated_at_iso": "2026-12-19T19:21:02+0200",
   "note": "Local dev state. Keys, tokens and webhook secrets are redacted."
 }

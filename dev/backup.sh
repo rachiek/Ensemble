@@ -49,7 +49,12 @@ SKIP_KEYS = {"public_id"}  # long-lived prompt2bot identifier
 
 def scrub(value, key=""):
     lowered = key.lower()
-    if any(hint in lowered for hint in SECRET_HINTS) or lowered in SKIP_KEYS:
+    sensitive = any(hint in lowered for hint in SECRET_HINTS) or lowered in SKIP_KEYS
+    if sensitive and not isinstance(value, (dict, list, bool)):
+        # Keep empty strings and flags like has_token as they are; only real
+        # credentials are replaced.
+        if isinstance(value, str) and not value.strip():
+            return ""
         return "<redacted>"
     if isinstance(value, dict):
         return {k: scrub(v, k) for k, v in value.items()}
