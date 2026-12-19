@@ -93,7 +93,11 @@ print("local state snapshot", "updated" if write_if_changed(out_path, payload) e
 # wardrobe in D1. Back that up too so live changes made from any device are
 # in git. /api/state never returns secrets; scrub anyway for safety.
 try:
-    req = urllib.request.Request(LIVE_URL, headers={"Accept": "application/json"})
+    # The Worker rejects the default Python-urllib user agent with a 403.
+    req = urllib.request.Request(
+        LIVE_URL,
+        headers={"Accept": "application/json", "User-Agent": "EnsembleBackup/1.0"},
+    )
     with urllib.request.urlopen(req, timeout=20) as resp:
         live = scrub(json.loads(resp.read().decode("utf-8")))
     live_body = json.dumps(live, indent=2, sort_keys=True, ensure_ascii=False) + "\n"

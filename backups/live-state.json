@@ -1,0 +1,1702 @@
+{
+  "outfit": {
+    "budget": 300,
+    "currency": "ILS",
+    "item_ids": [
+      "edikted.com:s26491_burgundy",
+      "il.shein.com:395830807",
+      "il.shein.com:475305007",
+      "il.shein.com:3287728",
+      "il.shein.com:565437963"
+    ],
+    "items": [
+      {
+        "added_at": 1797020262,
+        "can_cart": true,
+        "cart_url": "https://edikted.com/cart/51284359643303:1",
+        "category": "top",
+        "colors": [
+          {
+            "hex": "#c22a2f",
+            "name": "Red"
+          },
+          {
+            "hex": "#5b1f31",
+            "name": "BURGUNDY"
+          },
+          {
+            "hex": "#7a563c",
+            "name": "Brown"
+          }
+        ],
+        "colour_names": [
+          "BURGUNDY"
+        ],
+        "currency": "ILS",
+        "description": "Sweater Cropped fit Off shoulder design Knit fabric Acrylic, Nylon, Polyester Model wears size S Model height is 5'8 Item care: Machine wash at maximum 30ºC, wash with similar colors, do not bleach, do not tumble dry, iron at a maximum of 110ºC, do not dry clean",
+        "domain": "edikted.com",
+        "from_price": 96.32,
+        "handle": "s26491_burgundy",
+        "id": "edikted.com:s26491_burgundy",
+        "image": "/api/image?u=https%3A%2F%2Fcdn.shopify.com%2Fs%2Ffiles%2F1%2F0467%2F4148%2F7783%2Ffiles%2Fs26491_burgundy_25-08-2653.jpg%3Fv%3D1788360573",
+        "material": [
+          "Knit",
+          "Polyester",
+          "Nylon"
+        ],
+        "matte": true,
+        "original_currency": "USD",
+        "original_price": 29,
+        "price": 96.32,
+        "price_is_from": false,
+        "price_overridden": false,
+        "price_override": null,
+        "product_type": "Sweater",
+        "remote_image": "https://cdn.shopify.com/s/files/1/0467/4148/7783/files/s26491_burgundy_25-08-2653.jpg?v=1788360573",
+        "sheen": false,
+        "size_price": null,
+        "size_price_currency": "",
+        "size_recommendation": {
+          "alternate": "S",
+          "basis": "Bust 86 cm · Waist 68 cm · Hips 94 cm",
+          "confidence": 0.91,
+          "key": "M",
+          "note": "Closest match across bust, waist and hip; this label runs small",
+          "size": "M"
+        },
+        "sizes": [
+          "XS",
+          "S",
+          "M",
+          "L",
+          "XL"
+        ],
+        "tags": [
+          "50discount",
+          "__color_burgundy:s26491_burgundy",
+          "__with:ACC1070_DARK-BROWN",
+          "__with:S14091_COSMOS-BLUE",
+          "Bloomingdales",
+          "Bloomingdales1",
+          "Color_RED",
+          "Drop_2026-09-24",
+          "ESN-S26491",
+          "Macys",
+          "Macys1",
+          "Mcat.Outerwear",
+          "New In",
+          "No_Garage",
+          "Nordstrom",
+          "NotClearance"
+        ],
+        "title": "Karsen Off Shoulder Cropped Sweater",
+        "url": "https://edikted.com/products/s26491_burgundy",
+        "variants": [
+          {
+            "available": true,
+            "id": "51284359577767",
+            "option1": "BURGUNDY",
+            "option2": "XS",
+            "option3": "",
+            "title": "BURGUNDY / XS"
+          },
+          {
+            "available": true,
+            "id": "51284359610535",
+            "option1": "BURGUNDY",
+            "option2": "S",
+            "option3": "",
+            "title": "BURGUNDY / S"
+          },
+          {
+            "available": true,
+            "id": "51284359643303",
+            "option1": "BURGUNDY",
+            "option2": "M",
+            "option3": "",
+            "title": "BURGUNDY / M"
+          },
+          {
+            "available": true,
+            "id": "51284359676071",
+            "option1": "BURGUNDY",
+            "option2": "L",
+            "option3": "",
+            "title": "BURGUNDY / L"
+          },
+          {
+            "available": true,
+            "id": "51284359708839",
+            "option1": "BURGUNDY",
+            "option2": "XL",
+            "option3": "",
+            "title": "BURGUNDY / XL"
+          }
+        ],
+        "vendor": "Edikted"
+      },
+      {
+        "can_cart": false,
+        "cart_url": "",
+        "category": "bottom",
+        "currency": "ILS",
+        "domain": "il.shein.com",
+        "from_price": 39.2,
+        "handle": "395830807",
+        "id": "il.shein.com:395830807",
+        "image": "/api/image?u=https%3A%2F%2Fimg.ltwebstatic.com%2Fv4%2Fj%2Fdps%2FPS202610161119%2F5f60b233260fd4462bb3a18606bcd8e7a630ae8d6e4e793bf8f87c30ed04b0e7_thumbnail_405x552.jpg",
+        "original_currency": "ILS",
+        "original_price": 150.43,
+        "price": 39.2,
+        "price_checked_at": 1797700822957,
+        "price_is_from": false,
+        "price_overridden": true,
+        "price_overridden_at": 1797187848663,
+        "price_override": 39.2,
+        "remote_image": "https://img.ltwebstatic.com/v4/j/dps/PS202610161119/5f60b233260fd4462bb3a18606bcd8e7a630ae8d6e4e793bf8f87c30ed04b0e7_thumbnail_405x552.jpg",
+        "size_price": null,
+        "size_price_currency": "",
+        "size_prices": {
+          "Tall L": 150.43,
+          "Tall M": 181.13,
+          "Tall S": 181.13,
+          "Tall XL": 181.13,
+          "Tall XS": 181.13
+        },
+        "size_recommendation": {
+          "alternate": "S",
+          "basis": "Bust 86 cm · Waist 68 cm · Hips 94 cm",
+          "confidence": 0.6,
+          "key": "M",
+          "note": "Between M and S; — M sits closer to the body, S is roomier; this label runs small",
+          "size": "M"
+        },
+        "sizes": [
+          "Tall XS",
+          "Tall S",
+          "Tall M",
+          "Tall L",
+          "Tall XL",
+          "0XL-4XL"
+        ],
+        "tags": [
+          "Women Pants",
+          "sz251202709711700077"
+        ],
+        "title": "SHEIN Tall Old Money High Waist Pleated Wide Leg Pants For Women,Black Winter Modest Business Casual Office Wear,Elegant Solid Loose Trousers Chic Tailored Work, Tall Women",
+        "url": "https://il.shein.com/SHEIN-Tall-Old-Money-High-Waist-Pleated-Wide-Leg-Pants-For-Women-Black-Winter-Modest-Business-Casual-Office-Wear-Elegant-Solid-Loose-Trousers-Chic-Tailored-Work-Tall-Women-p-395830807.html",
+        "vendor": "SHEIN"
+      },
+      {
+        "can_cart": false,
+        "cart_url": "",
+        "category": "accessory",
+        "currency": "ILS",
+        "domain": "il.shein.com",
+        "from_price": 7.4,
+        "handle": "475305007",
+        "id": "il.shein.com:475305007",
+        "image": "/api/image?u=https%3A%2F%2Fimg.ltwebstatic.com%2Fv4%2Fj%2Fspmp%2F2026%2F05%2F19%2F89%2F1779171725b541651a5f7c3cf686a906d2236617d3_thumbnail_405x552.jpg",
+        "original_currency": "ILS",
+        "original_price": 20.13,
+        "price": 7.4,
+        "price_checked_at": 1797700822808,
+        "price_is_from": false,
+        "price_overridden": true,
+        "price_overridden_at": 1797188184974,
+        "price_override": 7.4,
+        "remote_image": "https://img.ltwebstatic.com/v4/j/spmp/2026/05/19/89/1779171725b541651a5f7c3cf686a906d2236617d3_thumbnail_405x552.jpg",
+        "size_price": null,
+        "size_price_currency": "",
+        "size_recommendation": {
+          "alternate": "",
+          "confidence": 0.7,
+          "note": "Sold as a one-size accessory.",
+          "size": "One size"
+        },
+        "tags": [
+          "Women Pendant Necklaces",
+          "sj260519140987385826538"
+        ],
+        "title": "1pc Water Drop Pendant Necklace, Minimalist Luxury Design, Elegant Delicate Clavicle Chain Suitable For Daily Wear, Dates, Parties",
+        "url": "https://il.shein.com/1pc-Water-Drop-Pendant-Necklace-Minimalist-Luxury-Design-Elegant-Delicate-Clavicle-Chain-Suitable-For-Daily-Wear-Dates-Parties-p-475305007.html",
+        "vendor": "SHEIN"
+      },
+      {
+        "can_cart": false,
+        "cart_url": "",
+        "category": "bottom",
+        "currency": "ILS",
+        "domain": "il.shein.com",
+        "from_price": 39,
+        "handle": "3287728",
+        "id": "il.shein.com:3287728",
+        "image": "/api/image?u=https%3A%2F%2Fimg.ltwebstatic.com%2Fimages3_pi%2F2021%2F08%2F02%2F1627893286044ad5666255194505a25c5d369b69a5_thumbnail_405x552.jpg",
+        "original_currency": "ILS",
+        "original_price": 154.38,
+        "price": 39,
+        "price_checked_at": 1797700822046,
+        "price_is_from": false,
+        "price_overridden": true,
+        "price_overridden_at": 1797188173530,
+        "price_override": 39,
+        "remote_image": "https://img.ltwebstatic.com/images3_pi/2021/08/02/1627893286044ad5666255194505a25c5d369b69a5_thumbnail_405x552.jpg",
+        "size_price": null,
+        "size_price_currency": "",
+        "size_prices": {
+          "EUR35": 154.38,
+          "EUR36": 154.38,
+          "EUR37": 154.38,
+          "EUR38": 154.38,
+          "EUR39": 154.38,
+          "EUR40": 154.38,
+          "EUR41": 154.38
+        },
+        "size_recommendation": null,
+        "sizes": [
+          "EUR35",
+          "EUR36",
+          "EUR37",
+          "EUR38",
+          "EUR39",
+          "EUR40",
+          "EUR41"
+        ],
+        "tags": [
+          "Women Ankle Boots & Booties",
+          "sw2108014977956749"
+        ],
+        "title": "Fall/Winter Women's Basic Black Slip-On Fashion Boots Go With Pants, Style With Leggings,Boots For Women",
+        "url": "https://il.shein.com/Fall-Winter-Women-s-Basic-Black-Slip-On-Fashion-Boots-Go-With-Pants-Style-With-Leggings-Boots-For-Women-p-3287728.html",
+        "vendor": "SHEIN"
+      },
+      {
+        "can_cart": false,
+        "cart_url": "",
+        "category": "bag",
+        "currency": "ILS",
+        "domain": "il.shein.com",
+        "from_price": 75.94,
+        "handle": "565437963",
+        "id": "il.shein.com:565437963",
+        "image": "/api/image?u=https%3A%2F%2Fimg.ltwebstatic.com%2Fv4%2Fj%2Fspmp%2F2026%2F09%2F07%2F9d%2F178877347757e4832ddfe5adb2f911147d638df621_thumbnail_405x552.jpg",
+        "original_currency": "ILS",
+        "original_price": 75.94,
+        "price": 75.94,
+        "price_checked_at": 1797700823222,
+        "price_is_from": false,
+        "price_overridden": false,
+        "price_override": null,
+        "remote_image": "https://img.ltwebstatic.com/v4/j/spmp/2026/09/07/9d/178877347757e4832ddfe5adb2f911147d638df621_thumbnail_405x552.jpg",
+        "size_price": null,
+        "size_price_currency": "",
+        "size_prices": {
+          "one-size": 75.94
+        },
+        "size_recommendation": null,
+        "sizes": [
+          "one-size"
+        ],
+        "tags": [
+          "Women Evening Bags",
+          "sg260623213652341332831"
+        ],
+        "title": "Evening Party Velvet Clutch, Luxurious Elegant Black Handbag, Essential Wedding Accessory, Valentine's Day Gift, Suitable For Weddings, Evening Parties And Other Formal Occasions, Also Can Be Used As A Versatile Accessory For Daily Outfits",
+        "url": "https://il.shein.com/Evening-Party-Velvet-Clutch-Luxurious-Elegant-Black-Handbag-Essential-Wedding-Accessory-Valentine-s-Day-Gift-Suitable-For-Weddings-Evening-Parties-And-Other-Formal-Occasions-Also-Can-Be-Used-As-A-Versatile-Accessory-For-Daily-Outfits-p-565437963.html",
+        "vendor": "SHEIN"
+      }
+    ],
+    "missing_ids": [],
+    "over_budget": false,
+    "palette": {
+      "label": "Tonal",
+      "notes": "Quiet base colours let cut and texture do the talking.",
+      "score": 84,
+      "swatches": [
+        {
+          "hex": "#c22a2f",
+          "name": "Red"
+        }
+      ]
+    },
+    "remaining": 42.14,
+    "render": {
+      "created_at": 1797110411,
+      "elapsed_ms": 8471,
+      "file": "render-c0abb87efdb6abaf.png",
+      "model": "gemini-3.1-flash-image",
+      "pieces": [
+        "edikted.com:s26491_burgundy",
+        "il.shein.com:395830807",
+        "il.shein.com:475305007",
+        "il.shein.com:3287728",
+        "il.shein.com:565437963"
+      ],
+      "provider": "gemini",
+      "url": "/media/render-c0abb87efdb6abaf.png?v=1797110411"
+    },
+    "sizes": [
+      {
+        "alternate": "S",
+        "confidence": 0.91,
+        "item_id": "edikted.com:s26491_burgundy",
+        "note": "Closest match across bust, waist and hip; this label runs small",
+        "size": "M",
+        "title": "Karsen Off Shoulder Cropped Sweater",
+        "vendor": "Edikted"
+      },
+      {
+        "alternate": "S",
+        "confidence": 0.6,
+        "item_id": "il.shein.com:395830807",
+        "note": "Between M and S; — M sits closer to the body, S is roomier; this label runs small",
+        "size": "M",
+        "title": "SHEIN Tall Old Money High Waist Pleated Wide Leg Pants For Women,Black Winter Modest Business Casual Office Wear,Elegant Solid Loose Trousers Chic Tailored Work, Tall Women",
+        "vendor": "SHEIN"
+      },
+      {
+        "alternate": "",
+        "confidence": 0.7,
+        "item_id": "il.shein.com:475305007",
+        "note": "Sold as a one-size accessory.",
+        "size": "One size",
+        "title": "1pc Water Drop Pendant Necklace, Minimalist Luxury Design, Elegant Delicate Clavicle Chain Suitable For Daily Wear, Dates, Parties",
+        "vendor": "SHEIN"
+      }
+    ],
+    "title": "Juvéderm Evening Work Look",
+    "total": 257.86
+  },
+  "profile": {
+    "avoid": "skirts",
+    "budget": 300,
+    "bust_cm": 86,
+    "currency": "ILS",
+    "fit": "regular",
+    "gender": "neutral",
+    "height_cm": 165,
+    "hips_cm": 94,
+    "inseam_cm": 76,
+    "name": "",
+    "shoulder_cm": 38,
+    "style_notes": "",
+    "underbust_cm": 74,
+    "unit": "cm",
+    "updated_at": 1796841219,
+    "waist_cm": 68
+  },
+  "saved": {
+    "count": 3,
+    "currency": "ILS",
+    "item_ids": [
+      "il.shein.com:555717628",
+      "il.shein.com:358116439",
+      "edikted.com:s26491_burgundy"
+    ],
+    "items": [
+      {
+        "added_at": 1796578007,
+        "can_cart": false,
+        "cart_url": "",
+        "category": "top",
+        "colors": [],
+        "colour_names": [],
+        "currency": "ILS",
+        "description": "Women Undershirt Tops",
+        "domain": "il.shein.com",
+        "from_price": 107.14,
+        "handle": "555717628",
+        "id": "il.shein.com:555717628",
+        "image": "/api/image?u=https%3A%2F%2Fimg.ltwebstatic.com%2Fv4%2Fj%2Fspmp%2F2026%2F09%2F22%2F41%2F1790062983b2b89a79bbeb48785ebc91e342a8d557_thumbnail_405x552.jpg",
+        "material": [
+          "Lace",
+          "Knit"
+        ],
+        "matte": true,
+        "original_currency": "ILS",
+        "original_price": 107.14,
+        "price": 107.14,
+        "price_checked_at": 1797700822564,
+        "price_is_from": false,
+        "price_overridden": false,
+        "price_override": null,
+        "product_type": "Women Undershirt Tops",
+        "remote_image": "https://img.ltwebstatic.com/v4/j/spmp/2026/09/22/41/1790062983b2b89a79bbeb48785ebc91e342a8d557_thumbnail_405x552.jpg",
+        "sheen": false,
+        "size_price": 107.14,
+        "size_price_currency": "ILS",
+        "size_prices": {
+          "L": 107.14,
+          "M": 107.14,
+          "S": 107.14,
+          "XL": 107.14,
+          "XXL": 107.14
+        },
+        "size_recommendation": {
+          "alternate": "S",
+          "basis": "Bust 86 cm · Waist 68 cm · Hips 94 cm",
+          "confidence": 0.6,
+          "key": "M",
+          "note": "Between M and S; — M sits closer to the body, S is roomier; this label runs small",
+          "size": "M"
+        },
+        "sizes": [
+          "S",
+          "M",
+          "L",
+          "XL",
+          "XXL"
+        ],
+        "tags": [
+          "Women Undershirt Tops",
+          "si260718183096124873799"
+        ],
+        "title": "Women's Lace Trim Square Neck Long Sleeve Ribbed Top, Bow Front Slim Fit Solid Color Knit T-Shirt, Casual Blouse Suitable For Daily Wear And Outings",
+        "url": "https://il.shein.com/Women-s-Lace-Trim-Square-Neck-Long-Sleeve-Ribbed-Top-Bow-Front-Slim-Fit-Solid-Color-Knit-T-Shirt-Casual-Blouse-Suitable-For-Daily-Wear-And-Outings-p-555717628.html",
+        "vendor": "SHEIN"
+      },
+      {
+        "can_cart": false,
+        "cart_url": "",
+        "category": "top",
+        "currency": "ILS",
+        "domain": "il.shein.com",
+        "from_price": 91.18,
+        "handle": "358116439",
+        "id": "il.shein.com:358116439",
+        "image": "/api/image?u=https%3A%2F%2Fimg.ltwebstatic.com%2Fv4%2Fj%2Fspmp%2F2026%2F11%2F23%2Fcb%2F1795417551f3d4e8544f16fed906a1da8fb5afe582_thumbnail_405x552.jpg",
+        "original_currency": "ILS",
+        "original_price": 91.18,
+        "price": 91.18,
+        "price_checked_at": 1797700822761,
+        "price_is_from": false,
+        "price_overridden": false,
+        "price_override": null,
+        "remote_image": "https://img.ltwebstatic.com/v4/j/spmp/2026/11/23/cb/1795417551f3d4e8544f16fed906a1da8fb5afe582_thumbnail_405x552.jpg",
+        "size_price": 91.18,
+        "size_price_currency": "ILS",
+        "size_prices": {
+          "L": 91.18,
+          "M": 91.18,
+          "S": 91.18,
+          "XL": 91.18
+        },
+        "size_recommendation": {
+          "alternate": "S",
+          "basis": "Bust 86 cm · Waist 68 cm · Hips 94 cm",
+          "confidence": 0.6,
+          "key": "M",
+          "note": "Between M and S; — M sits closer to the body, S is roomier; this label runs small",
+          "size": "M"
+        },
+        "sizes": [
+          "S",
+          "M",
+          "L",
+          "XL"
+        ],
+        "tags": [
+          "Women Blouses & Shirts",
+          "sz251219184275157863530"
+        ],
+        "title": "Women's Elegant Solid Satin Blouse, Suitable For Dates And Office Occasions Summer",
+        "url": "https://il.shein.com/Women-s-Elegant-Solid-Satin-Blouse-Suitable-For-Dates-And-Office-Occasions-Summer-p-358116439.html",
+        "vendor": "SHEIN"
+      },
+      {
+        "added_at": 1797020262,
+        "can_cart": true,
+        "cart_url": "https://edikted.com/cart/51284359643303:1",
+        "category": "top",
+        "colors": [
+          {
+            "hex": "#c22a2f",
+            "name": "Red"
+          },
+          {
+            "hex": "#5b1f31",
+            "name": "BURGUNDY"
+          },
+          {
+            "hex": "#7a563c",
+            "name": "Brown"
+          }
+        ],
+        "colour_names": [
+          "BURGUNDY"
+        ],
+        "currency": "ILS",
+        "description": "Sweater Cropped fit Off shoulder design Knit fabric Acrylic, Nylon, Polyester Model wears size S Model height is 5'8 Item care: Machine wash at maximum 30ºC, wash with similar colors, do not bleach, do not tumble dry, iron at a maximum of 110ºC, do not dry clean",
+        "domain": "edikted.com",
+        "from_price": 96.32,
+        "handle": "s26491_burgundy",
+        "id": "edikted.com:s26491_burgundy",
+        "image": "/api/image?u=https%3A%2F%2Fcdn.shopify.com%2Fs%2Ffiles%2F1%2F0467%2F4148%2F7783%2Ffiles%2Fs26491_burgundy_25-08-2653.jpg%3Fv%3D1788360573",
+        "material": [
+          "Knit",
+          "Polyester",
+          "Nylon"
+        ],
+        "matte": true,
+        "original_currency": "USD",
+        "original_price": 29,
+        "price": 96.32,
+        "price_is_from": false,
+        "price_overridden": false,
+        "price_override": null,
+        "product_type": "Sweater",
+        "remote_image": "https://cdn.shopify.com/s/files/1/0467/4148/7783/files/s26491_burgundy_25-08-2653.jpg?v=1788360573",
+        "sheen": false,
+        "size_price": null,
+        "size_price_currency": "",
+        "size_recommendation": {
+          "alternate": "S",
+          "basis": "Bust 86 cm · Waist 68 cm · Hips 94 cm",
+          "confidence": 0.91,
+          "key": "M",
+          "note": "Closest match across bust, waist and hip; this label runs small",
+          "size": "M"
+        },
+        "sizes": [
+          "XS",
+          "S",
+          "M",
+          "L",
+          "XL"
+        ],
+        "tags": [
+          "50discount",
+          "__color_burgundy:s26491_burgundy",
+          "__with:ACC1070_DARK-BROWN",
+          "__with:S14091_COSMOS-BLUE",
+          "Bloomingdales",
+          "Bloomingdales1",
+          "Color_RED",
+          "Drop_2026-09-24",
+          "ESN-S26491",
+          "Macys",
+          "Macys1",
+          "Mcat.Outerwear",
+          "New In",
+          "No_Garage",
+          "Nordstrom",
+          "NotClearance"
+        ],
+        "title": "Karsen Off Shoulder Cropped Sweater",
+        "url": "https://edikted.com/products/s26491_burgundy",
+        "variants": [
+          {
+            "available": true,
+            "id": "51284359577767",
+            "option1": "BURGUNDY",
+            "option2": "XS",
+            "option3": "",
+            "title": "BURGUNDY / XS"
+          },
+          {
+            "available": true,
+            "id": "51284359610535",
+            "option1": "BURGUNDY",
+            "option2": "S",
+            "option3": "",
+            "title": "BURGUNDY / S"
+          },
+          {
+            "available": true,
+            "id": "51284359643303",
+            "option1": "BURGUNDY",
+            "option2": "M",
+            "option3": "",
+            "title": "BURGUNDY / M"
+          },
+          {
+            "available": true,
+            "id": "51284359676071",
+            "option1": "BURGUNDY",
+            "option2": "L",
+            "option3": "",
+            "title": "BURGUNDY / L"
+          },
+          {
+            "available": true,
+            "id": "51284359708839",
+            "option1": "BURGUNDY",
+            "option2": "XL",
+            "option3": "",
+            "title": "BURGUNDY / XL"
+          }
+        ],
+        "vendor": "Edikted"
+      }
+    ],
+    "total": 294.64
+  },
+  "settings": {
+    "base_url": "",
+    "has_key": false,
+    "image": {
+      "base_url": "https://generativelanguage.googleapis.com/v1beta",
+      "choice": "",
+      "has_key": true,
+      "key_source": "settings",
+      "model": "gemini-3.1-flash-image",
+      "options": {
+        "custom": "",
+        "gemini": "gemini-3.1-flash-image",
+        "openai": "gpt-image-1"
+      },
+      "own_key": true,
+      "provider": "gemini",
+      "ready": true
+    },
+    "key_source": "",
+    "model": "",
+    "prompt2bot": {
+      "base_url": "https://ensemble.rachiek.workers.dev",
+      "bot_id": "f76683f8-0780-4b84-b915-32fc4aafc020",
+      "bot_name": "Fashion Assistant Bot",
+      "chat_ready": true,
+      "configured_at": 1796999007,
+      "enabled": true,
+      "has_token": "<redacted>",
+      "has_webhook_secret": "<redacted>",
+      "last_error": "",
+      "public_id": "<redacted>",
+      "ready": true,
+      "token_source": "<redacted>",
+      "tools_ready": true
+    },
+    "provider": "openai"
+  },
+  "wardrobe": {
+    "count": 17,
+    "items": [
+      {
+        "added_at": 1797020262,
+        "can_cart": true,
+        "cart_url": "https://edikted.com/cart/51284359643303:1",
+        "category": "top",
+        "colors": [
+          {
+            "hex": "#c22a2f",
+            "name": "Red"
+          },
+          {
+            "hex": "#5b1f31",
+            "name": "BURGUNDY"
+          },
+          {
+            "hex": "#7a563c",
+            "name": "Brown"
+          }
+        ],
+        "colour_names": [
+          "BURGUNDY"
+        ],
+        "currency": "ILS",
+        "description": "Sweater Cropped fit Off shoulder design Knit fabric Acrylic, Nylon, Polyester Model wears size S Model height is 5'8 Item care: Machine wash at maximum 30ºC, wash with similar colors, do not bleach, do not tumble dry, iron at a maximum of 110ºC, do not dry clean",
+        "domain": "edikted.com",
+        "from_price": 96.32,
+        "handle": "s26491_burgundy",
+        "id": "edikted.com:s26491_burgundy",
+        "image": "/api/image?u=https%3A%2F%2Fcdn.shopify.com%2Fs%2Ffiles%2F1%2F0467%2F4148%2F7783%2Ffiles%2Fs26491_burgundy_25-08-2653.jpg%3Fv%3D1788360573",
+        "material": [
+          "Knit",
+          "Polyester",
+          "Nylon"
+        ],
+        "matte": true,
+        "original_currency": "USD",
+        "original_price": 29,
+        "price": 96.32,
+        "price_is_from": false,
+        "price_overridden": false,
+        "price_override": null,
+        "product_type": "Sweater",
+        "remote_image": "https://cdn.shopify.com/s/files/1/0467/4148/7783/files/s26491_burgundy_25-08-2653.jpg?v=1788360573",
+        "sheen": false,
+        "size_price": null,
+        "size_price_currency": "",
+        "size_recommendation": {
+          "alternate": "S",
+          "basis": "Bust 86 cm · Waist 68 cm · Hips 94 cm",
+          "confidence": 0.91,
+          "key": "M",
+          "note": "Closest match across bust, waist and hip; this label runs small",
+          "size": "M"
+        },
+        "sizes": [
+          "XS",
+          "S",
+          "M",
+          "L",
+          "XL"
+        ],
+        "tags": [
+          "50discount",
+          "__color_burgundy:s26491_burgundy",
+          "__with:ACC1070_DARK-BROWN",
+          "__with:S14091_COSMOS-BLUE",
+          "Bloomingdales",
+          "Bloomingdales1",
+          "Color_RED",
+          "Drop_2026-09-24",
+          "ESN-S26491",
+          "Macys",
+          "Macys1",
+          "Mcat.Outerwear",
+          "New In",
+          "No_Garage",
+          "Nordstrom",
+          "NotClearance"
+        ],
+        "title": "Karsen Off Shoulder Cropped Sweater",
+        "url": "https://edikted.com/products/s26491_burgundy",
+        "variants": [
+          {
+            "available": true,
+            "id": "51284359577767",
+            "option1": "BURGUNDY",
+            "option2": "XS",
+            "option3": "",
+            "title": "BURGUNDY / XS"
+          },
+          {
+            "available": true,
+            "id": "51284359610535",
+            "option1": "BURGUNDY",
+            "option2": "S",
+            "option3": "",
+            "title": "BURGUNDY / S"
+          },
+          {
+            "available": true,
+            "id": "51284359643303",
+            "option1": "BURGUNDY",
+            "option2": "M",
+            "option3": "",
+            "title": "BURGUNDY / M"
+          },
+          {
+            "available": true,
+            "id": "51284359676071",
+            "option1": "BURGUNDY",
+            "option2": "L",
+            "option3": "",
+            "title": "BURGUNDY / L"
+          },
+          {
+            "available": true,
+            "id": "51284359708839",
+            "option1": "BURGUNDY",
+            "option2": "XL",
+            "option3": "",
+            "title": "BURGUNDY / XL"
+          }
+        ],
+        "vendor": "Edikted"
+      },
+      {
+        "added_at": 1796674241,
+        "can_cart": true,
+        "cart_url": "https://brandymelvilleusa.com/cart/43576770953425:1",
+        "category": "other",
+        "colors": [
+          {
+            "hex": "#c22a2f",
+            "name": "Red"
+          }
+        ],
+        "colour_names": [
+          "Red with Light Red Stripes"
+        ],
+        "currency": "ILS",
+        "description": "Soft cotton undies with a bow and an elastic waistband. All intimates are final sale. Fabrics: 96% cotton, 4% elastane Measurements: 8.5\" (22cm) rise, 22\" (56cm) waist (stretches) Made in: Europe",
+        "domain": "brandymelvilleusa.com",
+        "from_price": 26.57,
+        "handle": "striped-underwear-3",
+        "id": "brandymelvilleusa.com:striped-underwear-3",
+        "image": "/api/image?u=https%3A%2F%2Fcdn.shopify.com%2Fs%2Ffiles%2F1%2F0455%2F9827%2F7796%2Ffiles%2FMVSLIP1-58PS88A00R16.jpg%3Fv%3D1795472512",
+        "material": [
+          "Cotton"
+        ],
+        "matte": true,
+        "original_currency": "USD",
+        "original_price": 8,
+        "price": 26.57,
+        "price_is_from": false,
+        "price_overridden": false,
+        "price_override": null,
+        "product_type": "Underwear",
+        "remote_image": "https://cdn.shopify.com/s/files/1/0455/9827/7796/files/MVSLIP1-58PS88A00R16.jpg?v=1795472512",
+        "sheen": false,
+        "size_price": null,
+        "size_price_currency": "",
+        "size_recommendation": null,
+        "sizes": [
+          "XS/S"
+        ],
+        "tags": [
+          "basic underwear",
+          "bow detail",
+          "bow underwear",
+          "bow undies",
+          "cotton underwear",
+          "cotton undies",
+          "INTIMATE",
+          "intimate set",
+          "intimates",
+          "intimates set",
+          "intimates sets",
+          "intimates view all",
+          "MVSLIP1-58PS88A00R16",
+          "red striped",
+          "red striped underwear",
+          "red stripes"
+        ],
+        "title": "Striped Underwear",
+        "url": "https://brandymelvilleusa.com/products/striped-underwear-3",
+        "variants": [
+          {
+            "available": true,
+            "id": "43576770953425",
+            "option1": "Red with Light Red Stripes",
+            "option2": "XS/S",
+            "option3": "",
+            "title": "Red with Light Red Stripes / XS/S"
+          }
+        ],
+        "vendor": "Brandy Melville"
+      },
+      {
+        "added_at": 1796666617,
+        "can_cart": true,
+        "cart_url": "https://brandymelvilleusa.com/cart/43591077953745:1",
+        "category": "other",
+        "colors": [
+          {
+            "hex": "#b3286b",
+            "name": "Fuchsia"
+          },
+          {
+            "hex": "#df7fa0",
+            "name": "Pink"
+          }
+        ],
+        "colour_names": [
+          "Fuchsia"
+        ],
+        "currency": "ILS",
+        "description": "Soft cotton floral lace undies with a bow and an elastic waistband. All intimates are final sale. Fabrics: 90% polyamide, 10% elastane Measurements: 13\" (33cm) rise, 28\" (71cm) waist (stretches) Made in: China",
+        "domain": "brandymelvilleusa.com",
+        "from_price": 26.57,
+        "handle": "floral-lace-underwear-1",
+        "id": "brandymelvilleusa.com:floral-lace-underwear-1",
+        "image": "/api/image?u=https%3A%2F%2Fcdn.shopify.com%2Fs%2Ffiles%2F1%2F0455%2F9827%2F7796%2Ffiles%2FMSLIP1-Z367SY9400PZ.jpg%3Fv%3D1795648086",
+        "material": [
+          "Lace",
+          "Cotton"
+        ],
+        "matte": true,
+        "original_currency": "USD",
+        "original_price": 8,
+        "price": 26.57,
+        "price_is_from": false,
+        "price_overridden": false,
+        "price_override": null,
+        "product_type": "Underwear",
+        "remote_image": "https://cdn.shopify.com/s/files/1/0455/9827/7796/files/MSLIP1-Z367SY9400PZ.jpg?v=1795648086",
+        "sheen": false,
+        "size_price": null,
+        "size_price_currency": "",
+        "size_recommendation": null,
+        "sizes": [
+          "XS/S"
+        ],
+        "tags": [
+          "basic intimates",
+          "basic underwear",
+          "bow underwear",
+          "bow undies",
+          "Bra Underwear",
+          "cotton underwear",
+          "cotton undies",
+          "Floral Lace Underwear",
+          "Floral Underwear",
+          "floral undies",
+          "INTIMATE",
+          "intimate set",
+          "intimates",
+          "intimates set",
+          "intimates sets",
+          "intimates view all"
+        ],
+        "title": "Floral Lace Underwear",
+        "url": "https://brandymelvilleusa.com/products/floral-lace-underwear-1",
+        "variants": [
+          {
+            "available": true,
+            "id": "43591077953745",
+            "option1": "Fuchsia",
+            "option2": "XS/S",
+            "option3": "",
+            "title": "Fuchsia / XS/S"
+          }
+        ],
+        "vendor": "Brandy Melville"
+      },
+      {
+        "added_at": 1796578008,
+        "can_cart": false,
+        "cart_url": "",
+        "category": "top",
+        "colors": [
+          {
+            "hex": "#f7f5f2",
+            "name": "White"
+          }
+        ],
+        "colour_names": [
+          "White"
+        ],
+        "currency": "ILS",
+        "description": "Women Sweater Pants",
+        "domain": "il.shein.com",
+        "from_price": 202.37,
+        "handle": "511008259",
+        "id": "il.shein.com:511008259",
+        "image": "/api/image?u=https%3A%2F%2Fimg.ltwebstatic.com%2Fv4%2Fj%2Fpi%2F2026%2F07%2F21%2F61%2F17846235839fee905ad04f09ad22140a566c1881bd_thumbnail_405x552.jpg",
+        "material": [
+          "Knit"
+        ],
+        "matte": true,
+        "original_currency": "ILS",
+        "original_price": 202.37,
+        "price": 202.37,
+        "price_checked_at": 1797700822597,
+        "price_is_from": true,
+        "price_overridden": false,
+        "price_override": null,
+        "product_type": "Women Sweater Pants",
+        "remote_image": "https://img.ltwebstatic.com/v4/j/pi/2026/07/21/61/17846235839fee905ad04f09ad22140a566c1881bd_thumbnail_405x552.jpg",
+        "sheen": false,
+        "size_price": 326.27,
+        "size_price_currency": "ILS",
+        "size_prices": {
+          "L": 326.27,
+          "M": 326.27,
+          "S": 326.27,
+          "XL": 284.97,
+          "XS": 202.37,
+          "XXS": 284.97
+        },
+        "size_recommendation": {
+          "alternate": "S",
+          "basis": "Bust 86 cm · Waist 68 cm · Hips 94 cm",
+          "confidence": 0.6,
+          "key": "M",
+          "note": "Between M and S; — M sits closer to the body, S is roomier; this label runs small",
+          "size": "M"
+        },
+        "sizes": [
+          "XXS",
+          "XS",
+          "S",
+          "M",
+          "L",
+          "XL"
+        ],
+        "tags": [
+          "Women Sweater Pants",
+          "sz260512183428458059825"
+        ],
+        "title": "CovetEZ Women's Solid Color Folded Waist Casual Flare Knit Pants Lounge White Autumn",
+        "url": "https://il.shein.com/CovetEZ-Women-s-Solid-Color-Folded-Waist-Casual-Flare-Knit-Pants-Lounge-White-Autumn-p-511008259.html",
+        "vendor": "SHEIN"
+      },
+      {
+        "added_at": 1796578007,
+        "can_cart": false,
+        "cart_url": "",
+        "category": "top",
+        "colors": [],
+        "colour_names": [],
+        "currency": "ILS",
+        "description": "Women Undershirt Tops",
+        "domain": "il.shein.com",
+        "from_price": 107.14,
+        "handle": "555717628",
+        "id": "il.shein.com:555717628",
+        "image": "/api/image?u=https%3A%2F%2Fimg.ltwebstatic.com%2Fv4%2Fj%2Fspmp%2F2026%2F09%2F22%2F41%2F1790062983b2b89a79bbeb48785ebc91e342a8d557_thumbnail_405x552.jpg",
+        "material": [
+          "Lace",
+          "Knit"
+        ],
+        "matte": true,
+        "original_currency": "ILS",
+        "original_price": 107.14,
+        "price": 107.14,
+        "price_checked_at": 1797700822564,
+        "price_is_from": false,
+        "price_overridden": false,
+        "price_override": null,
+        "product_type": "Women Undershirt Tops",
+        "remote_image": "https://img.ltwebstatic.com/v4/j/spmp/2026/09/22/41/1790062983b2b89a79bbeb48785ebc91e342a8d557_thumbnail_405x552.jpg",
+        "sheen": false,
+        "size_price": 107.14,
+        "size_price_currency": "ILS",
+        "size_prices": {
+          "L": 107.14,
+          "M": 107.14,
+          "S": 107.14,
+          "XL": 107.14,
+          "XXL": 107.14
+        },
+        "size_recommendation": {
+          "alternate": "S",
+          "basis": "Bust 86 cm · Waist 68 cm · Hips 94 cm",
+          "confidence": 0.6,
+          "key": "M",
+          "note": "Between M and S; — M sits closer to the body, S is roomier; this label runs small",
+          "size": "M"
+        },
+        "sizes": [
+          "S",
+          "M",
+          "L",
+          "XL",
+          "XXL"
+        ],
+        "tags": [
+          "Women Undershirt Tops",
+          "si260718183096124873799"
+        ],
+        "title": "Women's Lace Trim Square Neck Long Sleeve Ribbed Top, Bow Front Slim Fit Solid Color Knit T-Shirt, Casual Blouse Suitable For Daily Wear And Outings",
+        "url": "https://il.shein.com/Women-s-Lace-Trim-Square-Neck-Long-Sleeve-Ribbed-Top-Bow-Front-Slim-Fit-Solid-Color-Knit-T-Shirt-Casual-Blouse-Suitable-For-Daily-Wear-And-Outings-p-555717628.html",
+        "vendor": "SHEIN"
+      },
+      {
+        "added_at": 1794763367,
+        "can_cart": true,
+        "cart_url": "",
+        "category": "dress",
+        "colors": [
+          {
+            "hex": "#f3ead9",
+            "name": "Ivory"
+          },
+          {
+            "hex": "#c1c0c1",
+            "name": "Silver"
+          },
+          {
+            "hex": "#cfd1d6",
+            "name": "Silver"
+          }
+        ],
+        "colour_names": [],
+        "currency": "ILS",
+        "description": "Get the perfect fit with the Paiva Dress in Ivory Satin. It features a mini A-line fit with a scoop cowl neck, thin straps, and tie waistband. Keep the styling simple with some nude knee high boots. MODEL WEARS: EXTRA SMALL - MODEL HEIGHT:5'7",
+        "domain": "motelrocks.com",
+        "from_price": 42.44,
+        "handle": "paiva-dress-satin-ivory",
+        "id": "motelrocks.com:paiva-dress-satin-ivory",
+        "image": "/api/image?u=https%3A%2F%2Fcdn.shopify.com%2Fs%2Ffiles%2F1%2F1444%2F3082%2Fproducts%2FIMG_4415.jpg%3Fv%3D1742817484",
+        "material": [
+          "Satin",
+          "Lace"
+        ],
+        "matte": false,
+        "original_currency": "GBP",
+        "original_price": 10,
+        "price": 42.44,
+        "price_is_from": false,
+        "price_overridden": false,
+        "price_override": null,
+        "product_type": "SLIP DRESSES",
+        "remote_image": "https://cdn.shopify.com/s/files/1/1444/3082/products/IMG_4415.jpg?v=1742817484",
+        "sheen": true,
+        "size_price": null,
+        "size_price_currency": "",
+        "size_recommendation": {
+          "alternate": "S",
+          "basis": "Bust 86 cm · Waist 68 cm · Hips 94 cm",
+          "confidence": 0.87,
+          "key": "M",
+          "note": "Closest match across bust, waist and hip; this label runs small; sizing is UK",
+          "size": "M"
+        },
+        "sizes": [
+          "XXS",
+          "XS",
+          "S",
+          "M",
+          "L",
+          "XL",
+          "XXL"
+        ],
+        "tags": [
+          "a line",
+          "ADDDRESS",
+          "aline",
+          "basic",
+          "cami",
+          "color:paiva-dress-satin-red-17 swatch:https://www.motelrocks.com/cdn/shop/products/RESHOOT-PAIVA-DRESS-SATIN-RED--14170D2.jpg?v=1659435255&width=100",
+          "cowl neckline",
+          "dress",
+          "dresses-sizeguide",
+          "facebook25",
+          "FBFEED",
+          "fullprice",
+          "fullrrp",
+          "going out out",
+          "insta25",
+          "ivory"
+        ],
+        "title": "Paiva Slip Dress in Satin Ivory",
+        "url": "https://motelrocks.com/products/paiva-dress-satin-ivory",
+        "vendor": "Motel Rocks"
+      },
+      {
+        "can_cart": false,
+        "cart_url": "",
+        "category": "bottom",
+        "currency": "ILS",
+        "domain": "il.shein.com",
+        "from_price": 92.41,
+        "handle": "372158141",
+        "id": "il.shein.com:372158141",
+        "image": "/api/image?u=https%3A%2F%2Fimg.ltwebstatic.com%2Fv4%2Fj%2Fspmp%2F2026%2F10%2F19%2F7c%2F17924004775a166e6cd6dfc5a99ea108091c1782ac_thumbnail_405x552.jpg",
+        "original_currency": "ILS",
+        "original_price": 92.41,
+        "price": 92.41,
+        "price_checked_at": 1797700821816,
+        "price_is_from": true,
+        "price_overridden": false,
+        "price_override": null,
+        "remote_image": "https://img.ltwebstatic.com/v4/j/spmp/2026/10/19/7c/17924004775a166e6cd6dfc5a99ea108091c1782ac_thumbnail_405x552.jpg",
+        "size_price": 92.41,
+        "size_price_currency": "ILS",
+        "size_prices": {
+          "L": 92.41,
+          "M": 92.41,
+          "S": 92.41,
+          "XL": 93.39,
+          "XS": 125.6
+        },
+        "size_recommendation": {
+          "alternate": "S",
+          "basis": "Bust 86 cm · Waist 68 cm · Hips 94 cm",
+          "confidence": 0.6,
+          "key": "M",
+          "note": "Between M and S; — M sits closer to the body, S is roomier; this label runs small",
+          "size": "M"
+        },
+        "sizes": [
+          "XS",
+          "S",
+          "M",
+          "L",
+          "XL"
+        ],
+        "tags": [
+          "Women Sports Leggings",
+          "st25082520584778149"
+        ],
+        "title": "1pc Women's Solid Color Minimalist Elastic Tummy Control Butt Lift Tight Outdoor Cycling Sports Leggings",
+        "url": "https://il.shein.com/1pc-Women-s-Solid-Color-Minimalist-Elastic-Tummy-Control-Butt-Lift-Tight-Outdoor-Cycling-Sports-Leggings-p-372158141.html",
+        "vendor": "SHEIN"
+      },
+      {
+        "can_cart": false,
+        "cart_url": "",
+        "category": "other",
+        "currency": "ILS",
+        "domain": "il.shein.com",
+        "from_price": 48.91,
+        "handle": "455952652",
+        "id": "il.shein.com:455952652",
+        "image": "/api/image?u=https%3A%2F%2Fimg.ltwebstatic.com%2Fv4%2Fj%2Fspmp%2F2026%2F04%2F25%2Fff%2F1777108284962fc17e2632422376972bb45050e6f0_thumbnail_405x552.jpg",
+        "original_currency": "ILS",
+        "original_price": 48.91,
+        "price": 48.91,
+        "price_checked_at": 1797700822131,
+        "price_is_from": false,
+        "price_overridden": false,
+        "price_override": null,
+        "remote_image": "https://img.ltwebstatic.com/v4/j/spmp/2026/04/25/ff/1777108284962fc17e2632422376972bb45050e6f0_thumbnail_405x552.jpg",
+        "size_price": null,
+        "size_price_currency": "",
+        "size_prices": {
+          "36-39": 48.91,
+          "40-43": 48.91,
+          "43-46": 48.91
+        },
+        "size_recommendation": null,
+        "sizes": [
+          "36-39",
+          "40-43",
+          "43-46"
+        ],
+        "tags": [
+          "Women Crew Socks",
+          "si260425171183205979659"
+        ],
+        "title": "7 Pairs Unisex Striped & Letter Print Mid-Calf Socks, Comfortable Soft Casual Socks For Women, New Versatile Athletic Crew Socks, Stylish School Uniform Socks",
+        "url": "https://il.shein.com/7-Pairs-Unisex-Striped-Letter-Print-Mid-Calf-Socks-Comfortable-Soft-Casual-Socks-For-Women-New-Versatile-Athletic-Crew-Socks-Stylish-School-Uniform-Socks-p-455952652.html",
+        "vendor": "SHEIN"
+      },
+      {
+        "can_cart": true,
+        "cart_url": "",
+        "catalog_only": true,
+        "category": "top",
+        "colors": [
+          {
+            "hex": "#272627",
+            "name": "שחור"
+          },
+          {
+            "hex": "#5864ad",
+            "name": "כחול-סגול"
+          }
+        ],
+        "colour_names": [
+          "שחור",
+          "כחול-סגול"
+        ],
+        "currency": "ILS",
+        "description": "גופיית ספורט עם חזייה מובנית SoftMove™‎",
+        "domain": "www2.hm.com",
+        "from_price": 99.9,
+        "handle": "1371933001",
+        "id": "www2.hm.com:1371933001",
+        "image": "/api/image?u=https%3A%2F%2Fimage.hm.com%2Fassets%2Fhm%2F68%2F2f%2F682fe32195df4b402fbc3b4865c6e5a7bb966994.jpg",
+        "original_currency": "ILS",
+        "original_price": 99.9,
+        "price": 99.9,
+        "price_is_from": false,
+        "price_overridden": false,
+        "price_override": null,
+        "product_type": "sportswear_women_activity_training_tops",
+        "remote_image": "https://image.hm.com/assets/hm/68/2f/682fe32195df4b402fbc3b4865c6e5a7bb966994.jpg",
+        "size_price": null,
+        "size_price_currency": "",
+        "size_recommendation": {
+          "alternate": "S",
+          "basis": "Bust 86 cm · Waist 68 cm · Hips 94 cm",
+          "confidence": 0.7,
+          "key": "M",
+          "note": "Between M and S; — M sits closer to the body, S is roomier",
+          "size": "M"
+        },
+        "sizes": [
+          "XXS",
+          "XS",
+          "S",
+          "M",
+          "L",
+          "XL",
+          "XXL"
+        ],
+        "tags": [
+          "sportswear_women_activity_training_tops",
+          "שחור",
+          "פחם",
+          "Available"
+        ],
+        "title": "גופיית ספורט עם חזייה מובנית SoftMove™‎",
+        "url": "https://www2.hm.com/hw_il/productpage.1371933001.html",
+        "vendor": "H&M Israel"
+      },
+      {
+        "can_cart": true,
+        "cart_url": "",
+        "catalog_only": true,
+        "category": "top",
+        "colors": [
+          {
+            "hex": "#eeede1",
+            "name": "קרם"
+          },
+          {
+            "hex": "#969696",
+            "name": "אפור כהה מלאנז'"
+          },
+          {
+            "hex": "#5a504b",
+            "name": "חום-אפור כהה"
+          }
+        ],
+        "colour_names": [
+          "קרם",
+          "אפור כהה מלאנז'",
+          "חום-אפור כהה"
+        ],
+        "currency": "ILS",
+        "description": "חולצת גולף מסריג דק",
+        "domain": "www2.hm.com",
+        "from_price": 99.9,
+        "handle": "1293965007",
+        "id": "www2.hm.com:1293965007",
+        "image": "/api/image?u=https%3A%2F%2Fimage.hm.com%2Fassets%2Fhm%2F42%2F51%2F42511931321f8cc08517abd2d9f69d11aed8dfba.jpg",
+        "original_currency": "ILS",
+        "original_price": 99.9,
+        "price": 99.9,
+        "price_is_from": false,
+        "price_overridden": false,
+        "price_override": null,
+        "product_type": "ladies_cardigansjumpers_jumpers",
+        "remote_image": "https://image.hm.com/assets/hm/42/51/42511931321f8cc08517abd2d9f69d11aed8dfba.jpg",
+        "size_price": null,
+        "size_price_currency": "",
+        "size_recommendation": {
+          "alternate": "S",
+          "basis": "Bust 86 cm · Waist 68 cm · Hips 94 cm",
+          "confidence": 0.7,
+          "key": "M",
+          "note": "Between M and S; — M sits closer to the body, S is roomier",
+          "size": "M"
+        },
+        "sizes": [
+          "XS",
+          "S",
+          "M",
+          "L",
+          "XL"
+        ],
+        "tags": [
+          "ladies_cardigansjumpers_jumpers",
+          "קרם",
+          "קרם|שנהב|לבן אפרפר|אפור לבן",
+          "Available"
+        ],
+        "title": "חולצת גולף מסריג דק",
+        "url": "https://www2.hm.com/hw_il/productpage.1293965007.html",
+        "vendor": "H&M Israel"
+      },
+      {
+        "can_cart": true,
+        "cart_url": "",
+        "catalog_only": true,
+        "category": "bottom",
+        "colors": [
+          {
+            "hex": "#5b5449",
+            "name": "חום-אפור כהה"
+          }
+        ],
+        "colour_names": [
+          "חום-אפור כהה"
+        ],
+        "currency": "ILS",
+        "description": "מכנסיים עם רצועה במותן",
+        "domain": "www2.hm.com",
+        "from_price": 68.7,
+        "handle": "1348170001",
+        "id": "www2.hm.com:1348170001",
+        "image": "/api/image?u=https%3A%2F%2Fimage.hm.com%2Fassets%2Fhm%2F33%2Ff1%2F33f11b99dddb01ffb163e0aabd179d12b8e71c36.jpg",
+        "original_currency": "ILS",
+        "original_price": 68.7,
+        "price": 68.7,
+        "price_is_from": false,
+        "price_overridden": false,
+        "price_override": null,
+        "product_type": "ladies_trousers_barrel",
+        "remote_image": "https://image.hm.com/assets/hm/33/f1/33f11b99dddb01ffb163e0aabd179d12b8e71c36.jpg",
+        "size_price": null,
+        "size_price_currency": "",
+        "size_recommendation": {
+          "alternate": "36",
+          "basis": "Bust 86 cm · Waist 68 cm · Hips 94 cm",
+          "confidence": 0.34,
+          "key": "XL",
+          "note": "Between XL and XL; — XL sits closer to the body, XL is roomier",
+          "size": "34"
+        },
+        "sizes": [
+          "34",
+          "36",
+          "38",
+          "40",
+          "42"
+        ],
+        "tags": [
+          "ladies_trousers_barrel",
+          "חום-אפור כהה",
+          "Available"
+        ],
+        "title": "מכנסיים עם רצועה במותן",
+        "url": "https://www2.hm.com/hw_il/productpage.1348170001.html",
+        "vendor": "H&M Israel"
+      },
+      {
+        "can_cart": false,
+        "cart_url": "",
+        "category": "accessory",
+        "currency": "ILS",
+        "domain": "il.shein.com",
+        "from_price": 7.4,
+        "handle": "475305007",
+        "id": "il.shein.com:475305007",
+        "image": "/api/image?u=https%3A%2F%2Fimg.ltwebstatic.com%2Fv4%2Fj%2Fspmp%2F2026%2F05%2F19%2F89%2F1779171725b541651a5f7c3cf686a906d2236617d3_thumbnail_405x552.jpg",
+        "original_currency": "ILS",
+        "original_price": 20.13,
+        "price": 7.4,
+        "price_checked_at": 1797700822808,
+        "price_is_from": false,
+        "price_overridden": true,
+        "price_overridden_at": 1797188184974,
+        "price_override": 7.4,
+        "remote_image": "https://img.ltwebstatic.com/v4/j/spmp/2026/05/19/89/1779171725b541651a5f7c3cf686a906d2236617d3_thumbnail_405x552.jpg",
+        "size_price": null,
+        "size_price_currency": "",
+        "size_recommendation": {
+          "alternate": "",
+          "confidence": 0.7,
+          "note": "Sold as a one-size accessory.",
+          "size": "One size"
+        },
+        "tags": [
+          "Women Pendant Necklaces",
+          "sj260519140987385826538"
+        ],
+        "title": "1pc Water Drop Pendant Necklace, Minimalist Luxury Design, Elegant Delicate Clavicle Chain Suitable For Daily Wear, Dates, Parties",
+        "url": "https://il.shein.com/1pc-Water-Drop-Pendant-Necklace-Minimalist-Luxury-Design-Elegant-Delicate-Clavicle-Chain-Suitable-For-Daily-Wear-Dates-Parties-p-475305007.html",
+        "vendor": "SHEIN"
+      },
+      {
+        "can_cart": false,
+        "cart_url": "",
+        "category": "bottom",
+        "currency": "ILS",
+        "domain": "il.shein.com",
+        "from_price": 39,
+        "handle": "3287728",
+        "id": "il.shein.com:3287728",
+        "image": "/api/image?u=https%3A%2F%2Fimg.ltwebstatic.com%2Fimages3_pi%2F2021%2F08%2F02%2F1627893286044ad5666255194505a25c5d369b69a5_thumbnail_405x552.jpg",
+        "original_currency": "ILS",
+        "original_price": 154.38,
+        "price": 39,
+        "price_checked_at": 1797700822046,
+        "price_is_from": false,
+        "price_overridden": true,
+        "price_overridden_at": 1797188173530,
+        "price_override": 39,
+        "remote_image": "https://img.ltwebstatic.com/images3_pi/2021/08/02/1627893286044ad5666255194505a25c5d369b69a5_thumbnail_405x552.jpg",
+        "size_price": null,
+        "size_price_currency": "",
+        "size_prices": {
+          "EUR35": 154.38,
+          "EUR36": 154.38,
+          "EUR37": 154.38,
+          "EUR38": 154.38,
+          "EUR39": 154.38,
+          "EUR40": 154.38,
+          "EUR41": 154.38
+        },
+        "size_recommendation": null,
+        "sizes": [
+          "EUR35",
+          "EUR36",
+          "EUR37",
+          "EUR38",
+          "EUR39",
+          "EUR40",
+          "EUR41"
+        ],
+        "tags": [
+          "Women Ankle Boots & Booties",
+          "sw2108014977956749"
+        ],
+        "title": "Fall/Winter Women's Basic Black Slip-On Fashion Boots Go With Pants, Style With Leggings,Boots For Women",
+        "url": "https://il.shein.com/Fall-Winter-Women-s-Basic-Black-Slip-On-Fashion-Boots-Go-With-Pants-Style-With-Leggings-Boots-For-Women-p-3287728.html",
+        "vendor": "SHEIN"
+      },
+      {
+        "can_cart": false,
+        "cart_url": "",
+        "category": "top",
+        "currency": "ILS",
+        "domain": "il.shein.com",
+        "from_price": 91.18,
+        "handle": "358116439",
+        "id": "il.shein.com:358116439",
+        "image": "/api/image?u=https%3A%2F%2Fimg.ltwebstatic.com%2Fv4%2Fj%2Fspmp%2F2026%2F11%2F23%2Fcb%2F1795417551f3d4e8544f16fed906a1da8fb5afe582_thumbnail_405x552.jpg",
+        "original_currency": "ILS",
+        "original_price": 91.18,
+        "price": 91.18,
+        "price_checked_at": 1797700822761,
+        "price_is_from": false,
+        "price_overridden": false,
+        "price_override": null,
+        "remote_image": "https://img.ltwebstatic.com/v4/j/spmp/2026/11/23/cb/1795417551f3d4e8544f16fed906a1da8fb5afe582_thumbnail_405x552.jpg",
+        "size_price": 91.18,
+        "size_price_currency": "ILS",
+        "size_prices": {
+          "L": 91.18,
+          "M": 91.18,
+          "S": 91.18,
+          "XL": 91.18
+        },
+        "size_recommendation": {
+          "alternate": "S",
+          "basis": "Bust 86 cm · Waist 68 cm · Hips 94 cm",
+          "confidence": 0.6,
+          "key": "M",
+          "note": "Between M and S; — M sits closer to the body, S is roomier; this label runs small",
+          "size": "M"
+        },
+        "sizes": [
+          "S",
+          "M",
+          "L",
+          "XL"
+        ],
+        "tags": [
+          "Women Blouses & Shirts",
+          "sz251219184275157863530"
+        ],
+        "title": "Women's Elegant Solid Satin Blouse, Suitable For Dates And Office Occasions Summer",
+        "url": "https://il.shein.com/Women-s-Elegant-Solid-Satin-Blouse-Suitable-For-Dates-And-Office-Occasions-Summer-p-358116439.html",
+        "vendor": "SHEIN"
+      },
+      {
+        "can_cart": false,
+        "cart_url": "",
+        "category": "bottom",
+        "currency": "ILS",
+        "domain": "il.shein.com",
+        "from_price": 39.2,
+        "handle": "395830807",
+        "id": "il.shein.com:395830807",
+        "image": "/api/image?u=https%3A%2F%2Fimg.ltwebstatic.com%2Fv4%2Fj%2Fdps%2FPS202610161119%2F5f60b233260fd4462bb3a18606bcd8e7a630ae8d6e4e793bf8f87c30ed04b0e7_thumbnail_405x552.jpg",
+        "original_currency": "ILS",
+        "original_price": 150.43,
+        "price": 39.2,
+        "price_checked_at": 1797700822957,
+        "price_is_from": false,
+        "price_overridden": true,
+        "price_overridden_at": 1797187848663,
+        "price_override": 39.2,
+        "remote_image": "https://img.ltwebstatic.com/v4/j/dps/PS202610161119/5f60b233260fd4462bb3a18606bcd8e7a630ae8d6e4e793bf8f87c30ed04b0e7_thumbnail_405x552.jpg",
+        "size_price": null,
+        "size_price_currency": "",
+        "size_prices": {
+          "Tall L": 150.43,
+          "Tall M": 181.13,
+          "Tall S": 181.13,
+          "Tall XL": 181.13,
+          "Tall XS": 181.13
+        },
+        "size_recommendation": {
+          "alternate": "S",
+          "basis": "Bust 86 cm · Waist 68 cm · Hips 94 cm",
+          "confidence": 0.6,
+          "key": "M",
+          "note": "Between M and S; — M sits closer to the body, S is roomier; this label runs small",
+          "size": "M"
+        },
+        "sizes": [
+          "Tall XS",
+          "Tall S",
+          "Tall M",
+          "Tall L",
+          "Tall XL",
+          "0XL-4XL"
+        ],
+        "tags": [
+          "Women Pants",
+          "sz251202709711700077"
+        ],
+        "title": "SHEIN Tall Old Money High Waist Pleated Wide Leg Pants For Women,Black Winter Modest Business Casual Office Wear,Elegant Solid Loose Trousers Chic Tailored Work, Tall Women",
+        "url": "https://il.shein.com/SHEIN-Tall-Old-Money-High-Waist-Pleated-Wide-Leg-Pants-For-Women-Black-Winter-Modest-Business-Casual-Office-Wear-Elegant-Solid-Loose-Trousers-Chic-Tailored-Work-Tall-Women-p-395830807.html",
+        "vendor": "SHEIN"
+      },
+      {
+        "can_cart": false,
+        "cart_url": "",
+        "category": "shoes",
+        "currency": "ILS",
+        "domain": "il.shein.com",
+        "from_price": 157.13,
+        "handle": "590484267",
+        "id": "il.shein.com:590484267",
+        "image": "/api/image?u=https%3A%2F%2Fimg.ltwebstatic.com%2Fv4%2Fj%2Fspmp%2F2026%2F12%2F05%2F71%2F1796462996fb35f12bd674a71daa226a3ce3a252be_thumbnail_405x552.jpg",
+        "original_currency": "ILS",
+        "original_price": 157.13,
+        "price": 157.13,
+        "price_checked_at": 1797700822808,
+        "price_is_from": false,
+        "price_overridden": false,
+        "price_override": null,
+        "remote_image": "https://img.ltwebstatic.com/v4/j/spmp/2026/12/05/71/1796462996fb35f12bd674a71daa226a3ce3a252be_thumbnail_405x552.jpg",
+        "size_price": null,
+        "size_price_currency": "",
+        "size_prices": {
+          "CN35": 157.13,
+          "CN36": 157.13,
+          "CN37": 157.13,
+          "CN38": 157.13,
+          "CN39": 157.13,
+          "CN40": 157.13,
+          "CN41": 157.13,
+          "CN42": 157.13
+        },
+        "size_recommendation": null,
+        "sizes": [
+          "CN35",
+          "CN36",
+          "CN37",
+          "CN38",
+          "CN39",
+          "CN40",
+          "CN41",
+          "CN42"
+        ],
+        "tags": [
+          "Women Heeled Sandals",
+          "sx261205172574324492965"
+        ],
+        "title": "LangMoon Ashlee Women's Nude Fuzzy One-Strap Pointed Toe Stiletto Mule Slippers, Faux Suede Khaki Plush High Heel Sandals, Elegant Evening Shoes For Wedding Guests, Cocktail Parties, Dates, Dinner Parties And Various Occasions",
+        "url": "https://il.shein.com/LangMoon-Ashlee-Women-s-Nude-Fuzzy-One-Strap-Pointed-Toe-Stiletto-Mule-Slippers-Faux-Suede-Khaki-Plush-High-Heel-Sandals-Elegant-Evening-Shoes-For-Wedding-Guests-Cocktail-Parties-Dates-Dinner-Parties-And-Various-Occasions-p-590484267.html",
+        "vendor": "SHEIN"
+      },
+      {
+        "can_cart": false,
+        "cart_url": "",
+        "category": "bag",
+        "currency": "ILS",
+        "domain": "il.shein.com",
+        "from_price": 75.94,
+        "handle": "565437963",
+        "id": "il.shein.com:565437963",
+        "image": "/api/image?u=https%3A%2F%2Fimg.ltwebstatic.com%2Fv4%2Fj%2Fspmp%2F2026%2F09%2F07%2F9d%2F178877347757e4832ddfe5adb2f911147d638df621_thumbnail_405x552.jpg",
+        "original_currency": "ILS",
+        "original_price": 75.94,
+        "price": 75.94,
+        "price_checked_at": 1797700823222,
+        "price_is_from": false,
+        "price_overridden": false,
+        "price_override": null,
+        "remote_image": "https://img.ltwebstatic.com/v4/j/spmp/2026/09/07/9d/178877347757e4832ddfe5adb2f911147d638df621_thumbnail_405x552.jpg",
+        "size_price": null,
+        "size_price_currency": "",
+        "size_prices": {
+          "one-size": 75.94
+        },
+        "size_recommendation": null,
+        "sizes": [
+          "one-size"
+        ],
+        "tags": [
+          "Women Evening Bags",
+          "sg260623213652341332831"
+        ],
+        "title": "Evening Party Velvet Clutch, Luxurious Elegant Black Handbag, Essential Wedding Accessory, Valentine's Day Gift, Suitable For Weddings, Evening Parties And Other Formal Occasions, Also Can Be Used As A Versatile Accessory For Daily Outfits",
+        "url": "https://il.shein.com/Evening-Party-Velvet-Clutch-Luxurious-Elegant-Black-Handbag-Essential-Wedding-Accessory-Valentine-s-Day-Gift-Suitable-For-Weddings-Evening-Parties-And-Other-Formal-Occasions-Also-Can-Be-Used-As-A-Versatile-Accessory-For-Daily-Outfits-p-565437963.html",
+        "vendor": "SHEIN"
+      }
+    ]
+  }
+}

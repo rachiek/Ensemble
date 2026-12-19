@@ -398,11 +398,16 @@ Ensemble backs itself up to git. While the local server is running, a background
 `dev/backup.sh` every 30 minutes (set `ENSEMBLE_BACKUP_INTERVAL` in seconds to change it, or
 `ENSEMBLE_BACKUP=0` to turn it off):
 
-1. It snapshots the local JSON state in `data/` to `backups/local-state.json`. API keys, tokens
-   and webhook secrets are replaced with `<redacted>` before writing; `data/settings.json` itself
-   stays out of git via `.gitignore`.
+1. It snapshots state to `backups/`, replacing API keys, tokens and webhook secrets with
+   `<redacted>` before writing:
+   - `backups/local-state.json` — the local JSON in `data/` (`data/settings.json` itself stays
+     out of git via `.gitignore`);
+   - `backups/live-state.json` — the deployed Worker's `/api/state`: profile, board, saved and
+     wardrobe, so changes made from any device are captured (skipped quietly when offline).
+   Each file is only rewritten when its contents actually changed.
 2. It commits any pending changes with an `Auto-backup <date> <time>` message and pushes to
    `origin/main`. If the machine is offline the push fails quietly and the next run retries.
+   Product images in `data/media/` are a re-downloadable cache and stay out of git.
 
 Run it by hand any time:
 
