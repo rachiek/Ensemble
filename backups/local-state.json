@@ -1120,7 +1120,7 @@
       }
     }
   },
-  "generated_at": 1797843052,
-  "generated_at_iso": "2026-12-21T10:50:52+0200",
+  "generated_at": 1797868972,
+  "generated_at_iso": "2026-12-21T18:02:52+0200",
   "note": "Local dev state. Keys, tokens and webhook secrets are redacted."
 }
