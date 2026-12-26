@@ -501,6 +501,34 @@ def save_outfit(outfit: dict) -> dict:
     return outfit
 
 
+def load_looks() -> dict:
+    data = read("looks", {"looks": []})
+    if not isinstance(data, dict) or not isinstance(data.get("looks"), list):
+        return {"looks": []}
+    looks = []
+    for entry in data["looks"]:
+        if not isinstance(entry, dict) or not entry.get("id"):
+            continue
+        ids = entry.get("item_ids")
+        if not isinstance(ids, list):
+            continue
+        looks.append({
+            "id": str(entry["id"]),
+            "title": str(entry.get("title") or ""),
+            "item_ids": [str(item_id) for item_id in ids if item_id],
+            "created_at": int(entry.get("created_at") or 0),
+            "updated_at": int(entry.get("updated_at") or 0),
+        })
+    return {"looks": looks}
+
+
+def save_looks(data: dict) -> dict:
+    looks = data.get("looks") if isinstance(data, dict) and isinstance(data.get("looks"), list) else []
+    payload = {"looks": looks}
+    write("looks", payload)
+    return payload
+
+
 CATALOG_TTL_SECONDS = 3 * 60 * 60
 CATALOG_MAX = 80
 
@@ -624,10 +652,22 @@ def render_for(items: list) -> dict:
 def save_render(items: list, entry: dict) -> dict:
     renders = load_renders()
     renders[outfit_signature(items)] = entry
-    # Keep the cache small: this is a single-user local app.
+    # Keep the cache small, but never evict an image a saved look can jump
+    # back to: saved looks protect their render signatures.
     if len(renders) > 24:
-        for key in sorted(renders, key=lambda k: renders[k].get("created_at", 0))[:-24]:
+        protected = set()
+        for look in load_looks().get("looks", []):
+            protected.add(outfit_signature([{"id": item_id} for item_id in look.get("item_ids", [])]))
+        removable = sorted(
+            (key for key in renders if key not in protected),
+            key=lambda k: renders[k].get("created_at", 0),
+        )
+        total = len(renders)
+        for key in removable:
+            if total <= 24:
+                break
             old = renders.pop(key, None)
+            total -= 1
             if old and old.get("file"):
                 try:
                     os.remove(os.path.join(MEDIA_DIR, os.path.basename(old["file"])))

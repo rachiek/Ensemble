@@ -10,6 +10,7 @@ import json
 import mimetypes
 import os
 import re
+import secrets
 import subprocess
 import sys
 import threading
@@ -39,6 +40,7 @@ def _bootstrap() -> dict:
         "profile": profile,
         "wardrobe": state.wardrobe_payload(profile),
         "outfit": state.outfit_payload(profile),
+        "looks": state.looks_payload(profile),
         "chat": store.load_chat(),
         "settings": store.public_settings(),
         "vendors": store.vendors_for_country(store.load_vendors(), profile.get("country")),
@@ -150,6 +152,7 @@ class Handler(BaseHTTPRequestHandler):
                     "profile": profile,
                     "wardrobe": state.wardrobe_payload(profile),
                     "outfit": state.outfit_payload(profile),
+                    "looks": state.looks_payload(profile),
                     "settings": store.public_settings(),
                     "vendors": store.vendors_for_country(store.load_vendors(), profile.get("country")),
                 })
@@ -363,6 +366,115 @@ class Handler(BaseHTTPRequestHandler):
                 store.save_outfit(outfit)
                 profile = store.load_profile()
                 self._json({"outfit": state.outfit_payload(profile)})
+                return
+
+            if path == "/api/looks/save":
+                profile = store.load_profile()
+                wardrobe = store.load_wardrobe()
+                outfit = store.load_outfit()
+                ids = []
+                for raw in outfit.get("item_ids") or []:
+                    item_id = str(raw)
+                    if item_id in wardrobe["items"] and item_id not in ids:
+                        ids.append(item_id)
+                if not ids:
+                    self._error("Add pieces to the board before saving a look.", 400)
+                    return
+                data = store.load_looks()
+                requested_id = str(body.get("id") or "").strip()
+                set_key = "|".join(sorted(ids))
+                look = None
+                for entry in data["looks"]:
+                    if requested_id:
+                        if entry.get("id") == requested_id:
+                            look = entry
+                            break
+                    elif "|".join(sorted(str(i) for i in entry.get("item_ids", []))) == set_key:
+                        look = entry
+                        break
+                requested_title = (
+                    str(body.get("title") or "").strip()[:60] if "title" in body else ""
+                )
+                now = int(time.time())
+                created = False
+                if look is not None:
+                    if requested_title:
+                        look["title"] = requested_title
+                    if not look.get("title"):
+                        look["title"] = outfit.get("title") or f"Look {len(data['looks']) + 1}"
+                    look["item_ids"] = ids
+                    look["updated_at"] = now
+                else:
+                    if len(data["looks"]) >= 30:
+                        self._error("Your saved looks are full (30). Delete one first.", 400)
+                        return
+                    look = {
+                        "id": "lk_" + secrets.token_hex(6),
+                        "title": (requested_title or outfit.get("title")
+                                  or f"Look {len(data['looks']) + 1}"),
+                        "item_ids": ids,
+                        "created_at": now,
+                        "updated_at": now,
+                    }
+                    data["looks"].append(look)
+                    created = True
+                store.save_looks(data)
+                if look.get("title") and outfit.get("title") != look.get("title"):
+                    outfit["title"] = look["title"]
+                    store.save_outfit(outfit)
+                self._json({
+                    "looks": state.looks_payload(profile),
+                    "saved_look_id": look["id"],
+                    "created": created,
+                    "outfit": state.outfit_payload(profile),
+                })
+                return
+
+            if path == "/api/looks/load":
+                look_id = str(body.get("id") or "").strip()
+                if not look_id:
+                    self._error("Missing look id.", 400)
+                    return
+                data = store.load_looks()
+                look = next((entry for entry in data["looks"] if entry.get("id") == look_id), None)
+                if look is None:
+                    self._error("That saved look was not found.", 404)
+                    return
+                wardrobe = store.load_wardrobe()
+                ids = []
+                for raw in look.get("item_ids") or []:
+                    item_id = str(raw)
+                    if item_id in wardrobe["items"] and item_id not in ids:
+                        ids.append(item_id)
+                if not ids:
+                    self._error("The pieces in that saved look are no longer in your wardrobe.", 400)
+                    return
+                outfit = store.load_outfit()
+                outfit["item_ids"] = ids[:8]
+                outfit["title"] = look.get("title") or ""
+                store.save_outfit(outfit)
+                profile = store.load_profile()
+                self._json({
+                    "outfit": state.outfit_payload(profile),
+                    "looks": state.looks_payload(profile),
+                    "active_look_id": look_id,
+                })
+                return
+
+            if path == "/api/looks/delete":
+                look_id = str(body.get("id") or "").strip()
+                if not look_id:
+                    self._error("Missing look id.", 400)
+                    return
+                data = store.load_looks()
+                before = len(data["looks"])
+                data["looks"] = [entry for entry in data["looks"] if entry.get("id") != look_id]
+                if len(data["looks"]) == before:
+                    self._error("That saved look was not found.", 404)
+                    return
+                store.save_looks(data)
+                profile = store.load_profile()
+                self._json({"looks": state.looks_payload(profile)})
                 return
 
             if path == "/api/chat":

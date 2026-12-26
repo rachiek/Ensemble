@@ -221,7 +221,7 @@
         "base_url": "https://ensemble.rachiek.workers.dev",
         "bot_id": "f76683f8-0780-4b84-b915-32fc4aafc020",
         "bot_name": "Fashion Assistant Bot",
-        "configured_at": 1798303928,
+        "configured_at": 1798308559,
         "enabled": true,
         "last_error": "",
         "public_id": "<redacted>",
@@ -1120,7 +1120,7 @@
       }
     }
   },
-  "generated_at": 1798308540,
-  "generated_at_iso": "2026-12-26T20:09:00+0200",
+  "generated_at": 1798310030,
+  "generated_at_iso": "2026-12-26T20:33:50+0200",
   "note": "Local dev state. Keys, tokens and webhook secrets are redacted."
 }

@@ -2,13 +2,14 @@ import { timingSafeEqual } from "./crypto.js";
 import { fail, json, readJson, fetchWithTimeout } from "./http.js";
 import { convert } from "./money.js";
 import { generate, RenderError, serveRender } from "./render.js";
-import { outfitPayload, savedPayload, wardrobePayload } from "./state.js";
+import { looksPayload, outfitPayload, savedPayload, wardrobePayload } from "./state.js";
 import {
   COUNTRIES,
   COUNTRY_OPTIONS,
   DEFAULT_PROFILE,
   IMAGE_MODELS,
   loadChat,
+  loadLooks,
   loadOutfit,
   loadProfile,
   loadSaved,
@@ -19,6 +20,7 @@ import {
   publicSettings,
   registryStore,
   saveChat,
+  saveLooks,
   saveOutfit,
   saveProfile,
   saveSaved,
@@ -77,6 +79,7 @@ async function bootstrap(env, origin) {
     wardrobe: await wardrobePayload(env, profile),
     outfit: await outfitPayload(env, profile),
     saved: await savedPayload(env, profile),
+    looks: await looksPayload(env, profile),
     chat: await loadChat(env),
     settings: await publicSettings(env, origin),
     vendors: vendorsForCountry(await loadVendors(env), profile.country),
@@ -383,6 +386,97 @@ async function handlePost(env, request, path, origin) {
       return json({ outfit: await outfitPayload(env, profile) });
     }
 
+    if (path === "/api/looks/save") {
+      const profile = await loadProfile(env);
+      const wardrobe = await loadWardrobe(env);
+      const outfit = await loadOutfit(env);
+      const ids = [];
+      for (const raw of outfit.item_ids || []) {
+        const itemId = String(raw);
+        if (wardrobe.items[itemId] && !ids.includes(itemId)) ids.push(itemId);
+      }
+      if (!ids.length) return fail("Add pieces to the board before saving a look.", 400);
+      const data = await loadLooks(env);
+      const requestedId = String(body.id || "").trim();
+      const setKey = [...ids].sort().join("|");
+      let look = requestedId
+        ? data.looks.find((entry) => entry.id === requestedId)
+        : data.looks.find((entry) => [...entry.item_ids].sort().join("|") === setKey);
+      const requestedTitle =
+        "title" in body ? String(body.title || "").trim().slice(0, 60) : "";
+      const now = Math.floor(Date.now() / 1000);
+      let created = false;
+      if (look) {
+        if (requestedTitle) look.title = requestedTitle;
+        if (!look.title) look.title = outfit.title || `Look ${data.looks.length + 1}`;
+        look.item_ids = ids;
+        look.updated_at = now;
+      } else {
+        if (data.looks.length >= 30) {
+          return fail("Your saved looks are full (30). Delete one first.", 400);
+        }
+        look = {
+          id: `lk_${crypto.randomUUID().replace(/-/g, "").slice(0, 12)}`,
+          title: requestedTitle || outfit.title || `Look ${data.looks.length + 1}`,
+          item_ids: ids,
+          created_at: now,
+          updated_at: now,
+        };
+        data.looks.push(look);
+        created = true;
+      }
+      await saveLooks(env, data);
+      if (look.title && outfit.title !== look.title) {
+        outfit.title = look.title;
+        await saveOutfit(env, outfit);
+      }
+      return json({
+        looks: await looksPayload(env, profile),
+        saved_look_id: look.id,
+        created,
+        outfit: await outfitPayload(env, profile),
+      });
+    }
+
+    if (path === "/api/looks/load") {
+      const lookId = String(body.id || "").trim();
+      if (!lookId) return fail("Missing look id.", 400);
+      const data = await loadLooks(env);
+      const look = data.looks.find((entry) => entry.id === lookId);
+      if (!look) return fail("That saved look was not found.", 404);
+      const wardrobe = await loadWardrobe(env);
+      const ids = [];
+      for (const raw of look.item_ids || []) {
+        const itemId = String(raw);
+        if (wardrobe.items[itemId] && !ids.includes(itemId)) ids.push(itemId);
+      }
+      if (!ids.length) {
+        return fail("The pieces in that saved look are no longer in your wardrobe.", 400);
+      }
+      const outfit = await loadOutfit(env);
+      outfit.item_ids = ids.slice(0, 8);
+      outfit.title = look.title || "";
+      await saveOutfit(env, outfit);
+      const profile = await loadProfile(env);
+      return json({
+        outfit: await outfitPayload(env, profile),
+        looks: await looksPayload(env, profile),
+        active_look_id: look.id,
+      });
+    }
+
+    if (path === "/api/looks/delete") {
+      const lookId = String(body.id || "").trim();
+      if (!lookId) return fail("Missing look id.", 400);
+      const data = await loadLooks(env);
+      const before = data.looks.length;
+      data.looks = data.looks.filter((entry) => entry.id !== lookId);
+      if (data.looks.length === before) return fail("That saved look was not found.", 404);
+      await saveLooks(env, data);
+      const profile = await loadProfile(env);
+      return json({ looks: await looksPayload(env, profile) });
+    }
+
     if (path === "/api/chat") {
       const message = String(body.message || "").trim();
       if (!message) return fail("Write a message first.", 400);
@@ -571,6 +665,7 @@ async function handleGet(env, request, url, origin) {
       wardrobe: await wardrobePayload(env, profile),
       outfit: await outfitPayload(env, profile),
       saved: await savedPayload(env, profile),
+      looks: await looksPayload(env, profile),
       settings: await publicSettings(env, origin),
       vendors: vendorsForCountry(await loadVendors(env), profile.country),
     });

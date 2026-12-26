@@ -140,6 +140,41 @@ def outfit_payload(profile: dict) -> dict:
     }
 
 
+def looks_payload(profile: dict) -> dict:
+    """Saved looks, newest first, with their mannequin render when one exists."""
+    data = store.load_looks()
+    wardrobe = store.load_wardrobe().get("items") or {}
+    # Newest first; reverse before the stable sort so looks saved in the same
+    # second still list the latest one at the front.
+    saved = sorted(
+        reversed(data.get("looks", [])),
+        key=lambda entry: int(entry.get("created_at") or 0),
+        reverse=True,
+    )
+    items = []
+    for look in saved:
+        pieces = [wardrobe[item_id] for item_id in look.get("item_ids", []) if item_id in wardrobe]
+        render = store.render_for(pieces) if pieces else None
+        covers = [piece.get("image") for piece in pieces if piece.get("image")][:4]
+        items.append({
+            "id": look["id"],
+            "title": look.get("title") or "",
+            "item_ids": [piece["id"] for piece in pieces],
+            "missing_count": max(0, len(look.get("item_ids", [])) - len(pieces)),
+            "piece_count": len(pieces),
+            "covers": covers,
+            "render": ({
+                "url": render.get("url") or "",
+                "model": render.get("model") or "",
+                "provider": render.get("provider") or "",
+                "created_at": int(render.get("created_at") or 0),
+            } if render else None),
+            "created_at": int(look.get("created_at") or 0),
+            "updated_at": int(look.get("updated_at") or 0),
+        })
+    return {"items": items, "count": len(items)}
+
+
 def compact_wardrobe(profile: dict, limit: int = 40) -> List[dict]:
     wardrobe = store.load_wardrobe()
     entries = vendors.refresh_items(

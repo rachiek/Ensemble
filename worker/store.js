@@ -602,6 +602,33 @@ export async function saveOutfit(env, outfit) {
   return outfit;
 }
 
+export async function loadLooks(env) {
+  const data = await doc(env, "looks", { looks: [] });
+  if (!data || typeof data !== "object" || !Array.isArray(data.looks)) {
+    return { looks: [] };
+  }
+  const looks = [];
+  for (const entry of data.looks) {
+    if (!entry || typeof entry !== "object" || !entry.id || !Array.isArray(entry.item_ids)) {
+      continue;
+    }
+    looks.push({
+      id: String(entry.id),
+      title: typeof entry.title === "string" ? entry.title : "",
+      item_ids: entry.item_ids.map(String).filter(Boolean),
+      created_at: Number(entry.created_at || 0) || 0,
+      updated_at: Number(entry.updated_at || 0) || 0,
+    });
+  }
+  return { looks };
+}
+
+export async function saveLooks(env, data) {
+  const looks = Array.isArray(data?.looks) ? data.looks : [];
+  await putDoc(env, "looks", { looks });
+  return { looks };
+}
+
 export async function loadChat(env) {
   const data = await doc(env, "chat", { messages: [] });
   if (!data || typeof data !== "object" || !Array.isArray(data.messages)) {
@@ -692,10 +719,26 @@ export async function saveRender(env, items, entry) {
   renders[signature] = entry;
   const keys = Object.keys(renders);
   if (keys.length > 24) {
-    keys.sort((a, b) => (renders[a].created_at || 0) - (renders[b].created_at || 0));
-    for (const key of keys.slice(0, keys.length - 24)) {
+    // Saved looks keep their mannequin image even when the cache gets busy:
+    // never evict a render that a saved look can jump back to.
+    const protectedKeys = new Set();
+    try {
+      const saved = await loadLooks(env);
+      for (const look of saved.looks) {
+        protectedKeys.add(await outfitSignature(look.item_ids.map((id) => ({ id }))));
+      }
+    } catch {
+      // fall through and prune normally
+    }
+    const removable = keys
+      .filter((key) => !protectedKeys.has(key))
+      .sort((a, b) => (renders[a].created_at || 0) - (renders[b].created_at || 0));
+    let total = keys.length;
+    for (const key of removable) {
+      if (total <= 24) break;
       const old = renders[key];
       delete renders[key];
+      total -= 1;
       if (old && old.file) {
         try {
           await env.CACHE.delete(`render:${old.file}`);

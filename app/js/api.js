@@ -33,6 +33,9 @@ export const api = {
   chat: (message) => request("/api/chat", { method: "POST", body: JSON.stringify({ message }) }),
   setOutfit: (itemIds, title) =>
     request("/api/outfit", { method: "POST", body: JSON.stringify({ item_ids: itemIds, ...(title !== undefined ? { title } : {}) }) }),
+  saveLook: (payload) => request("/api/looks/save", { method: "POST", body: JSON.stringify(payload) }),
+  loadLook: (id) => request("/api/looks/load", { method: "POST", body: JSON.stringify({ id }) }),
+  deleteLook: (id) => request("/api/looks/delete", { method: "POST", body: JSON.stringify({ id }) }),
   saveSettings: (settings) => request("/api/settings", { method: "POST", body: JSON.stringify(settings) }),
   testKey: () => request("/api/settings/test", { method: "POST", body: "{}" }),
   addVendor: (domain, name) => request("/api/vendors/add", { method: "POST", body: JSON.stringify({ domain, name }) }),

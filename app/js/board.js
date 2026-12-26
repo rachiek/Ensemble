@@ -135,6 +135,125 @@ function renderViewToggle() {
 let renderBusy = false;
 let renderError = "";
 let lastOutfitKey = "";
+let lastLookbookKey = "";
+
+/* ---------------- saved looks ---------------- */
+
+function sameItemSet(a, b) {
+  const left = [...(a || [])].map(String).sort();
+  const right = [...(b || [])].map(String).sort();
+  return left.length > 0 && left.length === right.length && left.every((id, index) => id === right[index]);
+}
+
+function activeSavedLook() {
+  const current = state.outfit?.item_ids || [];
+  if (!current.length) return null;
+  return (state.looks?.items || []).find((look) => sameItemSet(look.item_ids, current)) || null;
+}
+
+function lookTileMarkup(look, activeId) {
+  const title = escapeHtml(look.title || "Untitled look");
+  const image = look.render?.url
+    ? `<img src="${escapeHtml(look.render.url)}" alt="${title} on a mannequin" loading="lazy" />`
+    : look.covers?.length
+      ? `<span class="look-tile__collage look-tile__collage--${Math.min(look.covers.length, 4)}">${look.covers
+          .slice(0, 4)
+          .map(
+            (src) =>
+              `<img src="${escapeHtml(src)}" alt="" loading="lazy" onerror="this.style.opacity=0" />`
+          )
+          .join("")}</span>`
+      : `<span class="look-tile__empty" aria-hidden="true">${escapeHtml(
+          (look.title || "?").trim().slice(0, 1).toUpperCase()
+        )}</span>`;
+  const pieces = `${look.piece_count} piece${look.piece_count === 1 ? "" : "s"}`;
+  const badge = look.render?.url ? `<span class="look-tile__badge">AI look</span>` : "";
+  const missing = look.missing_count ? ` · ${look.missing_count} removed` : "";
+  return `
+    <div class="look-tile${look.id === activeId ? " is-active" : ""}" data-look-id="${escapeHtml(look.id)}">
+      <button type="button" class="look-tile__open" data-load-look="${escapeHtml(look.id)}" title="Put ${title} back on the board">
+        <span class="look-tile__frame">${image}${badge}</span>
+        <span class="look-tile__name">${title}</span>
+        <span class="look-tile__meta">${pieces}${missing}</span>
+      </button>
+      <button type="button" class="look-tile__delete" data-delete-look="${escapeHtml(look.id)}" aria-label="Delete saved look ${title}" title="Delete saved look">×</button>
+    </div>`;
+}
+
+function renderLookbook() {
+  const box = document.getElementById("lookbook");
+  const rail = document.getElementById("lookbook-rail");
+  if (!box || !rail) return;
+  const looks = state.looks?.items || [];
+  const activeId = activeSavedLook()?.id || "";
+  const key = JSON.stringify([activeId, looks]);
+  if (key === lastLookbookKey) return;
+  lastLookbookKey = key;
+  box.classList.toggle("is-hidden", looks.length === 0);
+  if (!looks.length) {
+    rail.innerHTML = "";
+    return;
+  }
+  const scroll = rail.scrollLeft;
+  rail.innerHTML = looks.map((look) => lookTileMarkup(look, activeId)).join("");
+  rail.scrollLeft = scroll;
+}
+
+async function saveLook() {
+  if (!(state.outfit?.items || []).length) {
+    toast("Add pieces to the board before saving a look.", true);
+    return;
+  }
+  const active = activeSavedLook();
+  const count = state.looks?.items?.length || 0;
+  const fallback = active?.title || state.outfit?.title || `Look ${count + 1}`;
+  const raw = window.prompt("Name this look — you can jump back to it any time.", fallback);
+  if (raw === null) return;
+  const title = String(raw).trim().slice(0, 60);
+  try {
+    const result = await api.saveLook({
+      title,
+      ...(active ? { id: active.id } : {}),
+    });
+    patch({
+      looks: result.looks,
+      ...(result.outfit ? { outfit: result.outfit } : {}),
+    });
+    const saved = (result.looks?.items || []).find((look) => look.id === result.saved_look_id);
+    const label = saved?.title || title || fallback;
+    toast(result.created === false ? `Updated "${label}".` : `Saved "${label}" to your looks.`);
+  } catch (error) {
+    toast(error.message, true);
+  }
+}
+
+async function loadLook(lookId) {
+  const look = (state.looks?.items || []).find((entry) => entry.id === lookId);
+  if (look && sameItemSet(look.item_ids, state.outfit?.item_ids)) return;
+  try {
+    const result = await api.loadLook(lookId);
+    patch({
+      outfit: result.outfit,
+      ...(result.looks ? { looks: result.looks } : {}),
+    });
+    toast(`Back to "${look?.title || "your saved look"}".`);
+  } catch (error) {
+    toast(error.message, true);
+  }
+}
+
+async function deleteLook(lookId) {
+  const look = (state.looks?.items || []).find((entry) => entry.id === lookId);
+  const label = look?.title || "this look";
+  if (!window.confirm(`Remove "${label}" from saved looks? Your board will stay as it is.`)) return;
+  try {
+    const result = await api.deleteLook(lookId);
+    patch({ looks: result.looks });
+    toast("Removed from saved looks.");
+  } catch (error) {
+    toast(error.message, true);
+  }
+}
 
 const GHOST_SVG = `
   <svg class="mannequin__ghost" viewBox="0 0 80 120" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true">
@@ -186,6 +305,7 @@ function mannequinMarkup(outfit, items) {
           <span class="mannequin__badge">AI render</span>
           ${busyVeil}
           <div class="mannequin__tools">
+            <button type="button" class="mannequin__tool" data-save-look>Save look</button>
             <button type="button" class="mannequin__tool" data-generate-look="force">Regenerate</button>
             <a class="mannequin__tool" href="${escapeHtml(entry.url)}" download="ensemble-look.png">Download</a>
           </div>
@@ -340,6 +460,8 @@ export function renderBoard() {
     lastOutfitKey = outfitKey;
     renderError = "";
   }
+
+  renderLookbook();
 
   if (boardView === "mannequin") {
     grid.className = "look-grid look-grid--board";
@@ -513,6 +635,12 @@ export function initBoard() {
   const canvas = document.getElementById("look-canvas");
   if (canvas) {
     canvas.addEventListener("click", (event) => {
+      const saveLookBtn = event.target.closest("[data-save-look]");
+      if (saveLookBtn) {
+        event.preventDefault();
+        saveLook();
+        return;
+      }
       const generate = event.target.closest("[data-generate-look]");
       if (generate) {
         event.preventDefault();
@@ -551,6 +679,24 @@ export function initBoard() {
     });
   }
   document.getElementById("btn-clear-look")?.addEventListener("click", clearBoard);
+  document.getElementById("btn-save-look")?.addEventListener("click", saveLook);
+
+  const lookbook = document.getElementById("lookbook");
+  if (lookbook) {
+    lookbook.addEventListener("click", (event) => {
+      const load = event.target.closest("[data-load-look]");
+      if (load) {
+        event.preventDefault();
+        loadLook(load.dataset.loadLook);
+        return;
+      }
+      const remove = event.target.closest("[data-delete-look]");
+      if (remove) {
+        event.preventDefault();
+        deleteLook(remove.dataset.deleteLook);
+      }
+    });
+  }
 
   document.querySelectorAll("[data-board-view]").forEach((button) => {
     button.addEventListener("click", () => setBoardView(button.dataset.boardView));

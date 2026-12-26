@@ -193,6 +193,14 @@
       </div>
     </div>
 
+    <div class="lookbook is-hidden" id="lookbook">
+      <div class="lookbook__head">
+        <span class="meta-label">Saved looks</span>
+        <span class="lookbook__hint">Tap a look to put it back on the board</span>
+      </div>
+      <div class="lookbook__rail" id="lookbook-rail" aria-label="Saved looks"></div>
+    </div>
+
     <div class="look-canvas" id="look-canvas">
       <div class="look-empty" id="look-empty">
         <div class="look-empty__art" aria-hidden="true">
@@ -225,8 +233,9 @@
         <div id="size-list" class="size-list"><p class="muted">Add pieces to see size matches from your measurements.</p></div>
       </div>
 
-      <div class="look-actions look-actions--single">
-        <button class="btn btn--line" id="btn-clear-look">Clear board</button>
+      <div class="look-actions">
+        <button class="btn btn--primary" id="btn-save-look" type="button">Save look</button>
+        <button class="btn btn--line" id="btn-clear-look" type="button">Clear board</button>
       </div>
     </div>
   </section>
