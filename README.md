@@ -201,6 +201,17 @@ never leave the browser.
 - `set-custom-tools` turns off code execution, task management and image generation for this
   bot, but leaves web search and browser use on so it can read product pages that block the
   JSON feed.
+- The published prompt has a **Trends & research** section that tells the agent when to use
+  web search (trend questions, unfamiliar occasions or seasons, tall/curvy fit guidance) and
+  where to start: Vogue Runway and Vogue Business, Who What Wear, Harper's Bazaar, Elle,
+  Refinery29, The Zoe Report, NYLON and The Cut for trend reports; the Lyst Index, Pinterest
+  Predicts, Google Trends and TikTok Creative Center for what shoppers are actually searching
+  and buying; Stylish Curves, The Curvy Fashionista and The Tall Society for tall and curvy
+  fit advice; and Xnet, Mako, Ynet, Walla! fashion plus the local weather forecast for Israel.
+  Research only shapes styling advice: product picks, prices and links must still come from
+  `search_products` or the wardrobe, and the agent must not claim something is trending
+  without a current source. Re-publish tools after changing the prompt in `prompt2bot.js` or
+  `lib/prompt2bot.py`.
 
 ### Keeping the bridge alive
 
