@@ -266,6 +266,27 @@ nothing else. Keys stay in `ensemble/data/settings.json` (chmod 600) or the envi
 `ENSEMBLE_IMAGE_API_KEY` for any image provider, or `OPENAI_API_KEY` / `GEMINI_API_KEY` /
 `GOOGLE_API_KEY`.
 
+## Saved looks
+
+The **Save look** button under the board (and in the mannequin toolbar) keeps the current
+outfit under a name, so you can build several looks and jump between them later. Saved looks
+appear in a strip between the board header and the outfit cards, newest first:
+
+- Each tile shows the look's **generated mannequin** when one exists (badged **AI look**),
+  otherwise a collage of its first four product shots. The active look — the one whose
+  pieces are currently on the board — is outlined in ink.
+- **Tap a tile** to put that look back on the board: its pieces, title and cached mannequin
+  render return exactly as saved. Pressing **Save look** on the same set again renames it
+  instead of duplicating it; a changed set becomes a new saved look.
+- **×** deletes a saved look. Deleting a look never changes the board, your wardrobe or the
+  **Saved pieces** cart, and a look that references pieces later removed from the wardrobe
+  reports how many are missing.
+- Up to 30 looks are kept (`data/looks.json` locally, the `looks` document in D1/KV on
+  Cloudflare). Renders belonging to saved looks are protected from the 24-image cache
+  eviction, so jumping back to a saved look keeps its mannequin image instead of re-billing
+  the image provider. Generating a mannequin for the current look while it is saved updates
+  its tile immediately.
+
 ## What the agent can do
 
 The stylist talks to a real model with tool calling, so it acts on the app rather than just
@@ -413,7 +434,7 @@ ensemble/
 ├── dev/mock_llm.py      Keyless mock model for testing the agent loop
 ├── dev/mock_image.py    Keyless mock image endpoint for testing the mannequin view
 ├── backups/             Auto-backup snapshots of local state (secrets redacted)
-└── data/                Runtime state (git-ignored): profile, wardrobe, saved, chat, media cache
+└── data/                Runtime state (git-ignored): profile, wardrobe, outfit, saved, looks, chat, media cache
 ```
 
 State is human-readable JSON in `ensemble/data/`, so you can inspect, back it up, or reset it
@@ -428,7 +449,7 @@ worker/
 ├── vendors.js       Shopify + SHEIN + H&M search/fetch, image URL normalising
 ├── cart.js          Shopify cart permalinks and variant matching
 ├── sizing.js        Size charts and measurement matching
-├── state.js         Serialisation and outfit/wardrobe payloads
+├── state.js         Serialisation and outfit/wardrobe/saved-look payloads
 ├── colors.js        Tag/text-derived palettes and HSL harmony
 ├── money.js         FX rates, D1 cache, fallback table
 ├── render.js        Mannequin prompt, provider calls, KV render cache
@@ -455,8 +476,9 @@ Ensemble backs itself up to git. While the local server is running, a background
    `<redacted>` before writing:
    - `backups/local-state.json` — the local JSON in `data/` (`data/settings.json` itself stays
      out of git via `.gitignore`);
-   - `backups/live-state.json` — the deployed Worker's `/api/state`: profile, board, saved and
-     wardrobe, so changes made from any device are captured (skipped quietly when offline).
+   - `backups/live-state.json` — the deployed Worker's `/api/state`: profile, board, saved
+     pieces, saved looks and wardrobe, so changes made from any device are captured (skipped
+     quietly when offline).
    Each file is only rewritten when its contents actually changed.
 2. It commits any pending changes with an `Auto-backup <date> <time>` message and pushes to
    `origin/main`. If the machine is offline the push fails quietly and the next run retries.

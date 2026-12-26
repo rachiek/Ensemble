@@ -2,7 +2,7 @@ import * as cart from "./cart.js";
 import { evaluatePalette } from "./colors.js";
 import { convert } from "./money.js";
 import { normaliseSize, recommend, serialiseItem } from "./sizing.js";
-import { loadLooks, loadOutfit, loadSaved, loadWardrobe, renderFor } from "./store.js";
+import { doc, loadLooks, loadOutfit, loadSaved, loadWardrobe, outfitSignature, renderFor } from "./store.js";
 import { refreshItems } from "./vendors.js";
 
 const money = (value) => Math.round(Number(value || 0) * 100) / 100;
@@ -157,6 +157,7 @@ export async function outfitPayload(env, profile) {
 export async function looksPayload(env, profile) {
   const data = await loadLooks(env);
   const wardrobe = await loadWardrobe(env);
+  const renders = data.looks.length ? await doc(env, "renders", {}) : {};
   // Newest first; reverse before the stable sort so looks saved in the same
   // second still list the latest one at the front.
   const sorted = [...data.looks].reverse().sort(
@@ -167,7 +168,8 @@ export async function looksPayload(env, profile) {
     const pieces = (look.item_ids || [])
       .map((itemId) => wardrobe.items[itemId])
       .filter(Boolean);
-    const render = pieces.length ? await renderFor(env, pieces) : null;
+    const entry = pieces.length ? renders[await outfitSignature(pieces)] : null;
+    const render = entry && entry.file ? entry : null;
     const covers = pieces.map((piece) => piece.image || "").filter(Boolean).slice(0, 4);
     items.push({
       id: look.id,

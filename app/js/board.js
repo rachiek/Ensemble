@@ -199,6 +199,28 @@ function renderLookbook() {
   rail.scrollLeft = scroll;
 }
 
+function syncSavedLookRender(render) {
+  if (!render?.url) return;
+  const looks = state.looks?.items || [];
+  if (!looks.length) return;
+  let changed = false;
+  const next = looks.map((look) => {
+    if (!sameItemSet(look.item_ids, state.outfit?.item_ids)) return look;
+    if (look.render?.url === render.url) return look;
+    changed = true;
+    return {
+      ...look,
+      render: {
+        url: render.url,
+        model: render.model || "",
+        provider: render.provider || "",
+        created_at: render.created_at || 0,
+      },
+    };
+  });
+  if (changed) patch({ looks: { ...state.looks, items: next, count: next.length } });
+}
+
 async function saveLook() {
   if (!(state.outfit?.items || []).length) {
     toast("Add pieces to the board before saving a look.", true);
@@ -398,6 +420,7 @@ async function generateLook(force = false) {
       outfit: result.outfit,
       ...(result.settings ? { settings: result.settings } : {}),
     });
+    syncSavedLookRender(result.outfit?.render);
     toast("Mannequin ready.");
   } catch (error) {
     renderError = error.message;
