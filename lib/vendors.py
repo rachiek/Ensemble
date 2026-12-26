@@ -24,6 +24,7 @@ import socket
 import threading
 import time
 import urllib.parse
+from concurrent.futures import ThreadPoolExecutor
 from typing import Iterable, List, Optional
 
 import requests
@@ -74,6 +75,11 @@ SHEIN_CURRENCY_SYMBOLS = (
 def _is_shein(domain: str) -> bool:
     domain = (domain or "").lower().replace("www.", "")
     return domain == "shein.com" or domain.endswith(".shein.com")
+
+
+def _is_hm(domain: str) -> bool:
+    value = (domain or "").lower().replace("www.", "")
+    return value == "hm.com" or value == "www2.hm.com" or value.endswith(".hm.com")
 
 
 def _shein_headers(domain: str) -> dict:
@@ -448,7 +454,7 @@ def _shein_title_from_ref(ref: str) -> str:
     return ""
 
 
-def _fetch_shein(domain: str, goods_id: str, ref: str = "") -> dict:
+def _fetch_shein(domain: str, goods_id: str, ref: str = "", entry: Optional[dict] = None) -> dict:
     item_id = f"{domain}:{goods_id}"
     card = _shein_card(domain, goods_id)
     info = _shein_detail(domain, goods_id)
@@ -465,7 +471,7 @@ def _fetch_shein(domain: str, goods_id: str, ref: str = "") -> dict:
         price = _shein_amount(card_sale)
     currency = currency or _shein_currency(card_sale)
 
-    vendor_entry = _vendor_for_domain(domain)
+    vendor_entry = _vendor_for_domain(domain, entry)
     currency = currency or vendor_entry.get("currency") or "USD"
 
     remote = _shein_image(card.get("goods_img") or "")
@@ -520,6 +526,194 @@ def _fetch_shein(domain: str, goods_id: str, ref: str = "") -> dict:
         "added_at": int(time.time()),
         "price_checked_at": int(time.time() * 1000),
     }
+    item.update(_material_flags(materials))
+    return item
+
+
+# ---------- H&M ----------
+# H&M's storefront (www2.hm.com) sits behind Akamai; the public product/search
+# API at api.hm.com is not blocked. The API is per-market: Israel is hw_il (no
+# locale param), the US is hw_us plus locale=en_US. Both storefronts share
+# www2.hm.com, so the vendor entry (not the domain) carries the market.
+HM_API = "https://api.hm.com/search-services/v1"
+HM_MARKET_DEFAULT = "hw_il"
+
+
+def _hm_market(entry: dict) -> str:
+    return str((entry or {}).get("market") or HM_MARKET_DEFAULT)
+
+
+def _hm_locale(entry: dict) -> str:
+    return str((entry or {}).get("locale") or "")
+
+
+def _hm_headers(entry: dict) -> dict:
+    english = (_hm_locale(entry).lower().startswith("en")
+               or _hm_market(entry).endswith("_us"))
+    return {
+        "Accept": "application/json",
+        "Accept-Language": "en-US,en;q=0.9" if english else "he-IL,he;q=0.9,en;q=0.8",
+        "Referer": "https://www2.hm.com/",
+    }
+
+
+def _hm_product_id(ref: str) -> str:
+    text = str(ref or "").strip()
+    for pattern in (
+        r"productpage\.(\d+)\.html",
+        r"[?&]productId=(\d+)",
+        r"[?&]articleId=(\d+)",
+        r"/product/(\d+)",
+    ):
+        match = re.search(pattern, text, re.I)
+        if match:
+            return match.group(1)
+    return text if re.fullmatch(r"\d{7,}", text) else ""
+
+
+def _hm_api_search(entry: dict, query: str, limit: int = 10, page: int = 1) -> List[dict]:
+    params = {
+        "query": str(query),
+        "page": str(page),
+        "page-size": str(max(1, min(limit, 36))),
+        "touchPoint": "MOBILE",
+        "skipStockCheck": "false",
+    }
+    locale = _hm_locale(entry)
+    if locale:
+        params["locale"] = locale
+    url = f"{HM_API}/{_hm_market(entry)}/search/resultpage"
+    response = _get(url, attempts=2, params=params, headers=_hm_headers(entry), timeout=22)
+    if response.status_code != 200:
+        raise ValueError(f"H&M search failed ({response.status_code}).")
+    payload = response.json() or {}
+    return ((payload.get("searchHits") or {}).get("productList") or [])
+
+
+def _hm_price(product: dict) -> float:
+    prices = product.get("prices") if isinstance(product.get("prices"), list) else []
+    red = next((p for p in prices if str(p.get("priceType") or "").lower() == "redprice"), None)
+    white = next((p for p in prices if str(p.get("priceType") or "").lower() == "whiteprice"), None)
+    chosen = red or white or (prices[0] if prices else {})
+    try:
+        amount = float(chosen.get("price", chosen.get("minPrice", chosen.get("maxPrice", 0))) or 0)
+    except (TypeError, ValueError):
+        amount = 0.0
+    return round(amount, 2)
+
+
+def _hm_image(product: dict) -> str:
+    direct = str(product.get("productImage") or product.get("modelImage") or "").strip()
+    if direct:
+        return direct
+    for image in product.get("images") or []:
+        if isinstance(image, dict) and image.get("url"):
+            return str(image["url"])
+    return ""
+
+
+def _hm_colours(product: dict) -> List[dict]:
+    named = {name.lower(): value for name, value in colors.NAMED}
+    found, seen = [], set()
+    for swatch in product.get("swatches") or []:
+        raw = str(swatch.get("colorCode") or "").lstrip("#").strip()
+        hex_value = f"#{raw.lower()}" if re.fullmatch(r"[0-9a-fA-F]{6}", raw) else ""
+        name = _clean_text(str(swatch.get("colorName") or ""))
+        key = hex_value or name.lower()
+        if not key or key in seen:
+            continue
+        seen.add(key)
+        found.append({"hex": hex_value or "#cccccc", "name": name or "Colour"})
+        if len(found) >= 3:
+            break
+    if not found:
+        name = _clean_text(str(product.get("colorName") or ""))
+        if name:
+            found.append({"hex": named.get(name.lower()) or "#cccccc", "name": name})
+    return found
+
+
+def _hm_url(product: dict, domain: str, entry: dict) -> str:
+    path = str(product.get("url") or "").strip()
+    if path.startswith("http"):
+        return path
+    if path.startswith("/"):
+        return f"https://{domain}{path}"
+    segment = "en_us" if _hm_locale(entry).lower().startswith("en") else "hw_il"
+    return f"https://{domain}/{segment}/productpage.{product.get('id')}.html"
+
+
+def _hm_result(product: dict, entry: dict, domain: str) -> Optional[dict]:
+    product_id = str(product.get("id") or "").strip()
+    if not product_id:
+        return None
+    title = _clean_text(str(product.get("productName") or "")) or f"H&M item {product_id}"
+    product_type = _clean_text(str(product.get("mainCatCode") or ""))
+    colour_rows = _hm_colours(product)
+    sizes = [_clean_text(str(size.get("label") or ""))
+             for size in (product.get("sizes") or []) if isinstance(size, dict)]
+    sizes = [size for size in sizes if size]
+    tags = [
+        _clean_text(str(tag))
+        for tag in (
+            product_type,
+            product.get("colorName"),
+            product.get("colourShades"),
+            (product.get("availability") or {}).get("stockState"),
+        )
+        if _clean_text(str(tag or ""))
+    ]
+    remote = _hm_image(product)
+    return {
+        "id": f"{domain}:{product_id}",
+        "handle": product_id,
+        "domain": domain,
+        "vendor": (entry or {}).get("name") or "H&M",
+        "title": title,
+        "price": _hm_price(product),
+        "currency": str((entry or {}).get("currency") or "ILS").upper(),
+        "url": _hm_url(product, domain, entry),
+        "image": image_url(remote),
+        "remote_image": remote,
+        "category": _infer_category(title, product_type.replace("_", " "), " ".join(tags)),
+        "product_type": product_type,
+        "sizes": sizes,
+        "colour_names": [row["name"] for row in colour_rows][:3],
+        "colors": colour_rows[:3],
+        "tags": tags[:16],
+        "description": title[:700],
+    }
+
+
+def _hm_search(entry: dict, query: str, limit: int) -> List[dict]:
+    products = _hm_api_search(entry, query, limit)
+    results, seen = [], set()
+    for product in products:
+        item = _hm_result(product, entry, entry["domain"])
+        if not item or item["id"] in seen:
+            continue
+        seen.add(item["id"])
+        results.append(item)
+        if len(results) >= limit:
+            break
+    return results
+
+
+def _fetch_hm(domain: str, handle: str, ref: str = "", entry: Optional[dict] = None) -> dict:
+    matched = entry if (entry and _is_hm(entry.get("domain") or "")) else _infer_vendor(domain, ref)
+    products = _hm_api_search(matched, handle, 5)
+    product = next((p for p in products if str(p.get("id")) == str(handle)), None) or (
+        products[0] if products else None
+    )
+    if not product:
+        raise ValueError("H&M did not return this product. Check the link or try again.")
+    base = _hm_result(product, matched, domain)
+    if not base:
+        raise ValueError("H&M did not return this product. Check the link or try again.")
+    materials = _infer_materials(base["title"], base.get("product_type", ""), " ".join(base.get("tags") or []))
+    item = dict(base)
+    item["material"] = materials
+    item["added_at"] = int(time.time())
     item.update(_material_flags(materials))
     return item
 
@@ -739,12 +933,40 @@ def image_url(remote: str) -> str:
     return "/api/image?u=" + urllib.parse.quote(remote, safe="")
 
 
-def _vendor_for_domain(domain: str) -> dict:
-    domain = domain.lower().replace("www.", "")
+def _infer_vendor(domain: str, ref: str = "") -> dict:
+    """Fallback entry when a pasted link belongs to a shop outside the active list."""
+    value = (domain or "").lower()
+    value = value[4:] if value.startswith("www.") else value
+    if _is_shein(value):
+        sub = value.split(".")[0]
+        currency = {"il": "ILS", "us": "USD", "uk": "GBP", "eu": "EUR"}.get(sub, "USD")
+        return {"name": "SHEIN", "domain": value, "currency": currency, "platform": "shein"}
+    if _is_hm(value):
+        us = "/en_us/" in str(ref or "").lower()
+        return {
+            "name": "H&M US" if us else "H&M Israel",
+            "domain": value,
+            "currency": "USD" if us else "ILS",
+            "platform": "hm",
+            "market": "hw_us" if us else "hw_il",
+            "locale": "en_US" if us else "",
+        }
+    return {
+        "name": _domain_vendor(value),
+        "domain": value,
+        "currency": "USD",
+        "platform": "shopify",
+    }
+
+
+def _vendor_for_domain(domain: str, entry: Optional[dict] = None) -> dict:
+    if entry:
+        return entry
+    domain = (domain or "").lower().replace("www.", "")
     for vendor in store.load_vendors():
-        if vendor["domain"].replace("www.", "") == domain:
+        if str(vendor.get("domain") or "").lower().replace("www.", "") == domain:
             return vendor
-    return {"name": _domain_vendor(domain), "domain": domain}
+    return _infer_vendor(domain)
 
 
 def _vendor_matches(entry: dict, wanted: str) -> bool:
@@ -761,6 +983,9 @@ def _vendor_matches(entry: dict, wanted: str) -> bool:
     name = str(entry.get("name") or "").strip().lower()
     if wanted == name:
         return True
+    # "H&M" should find "H&M Israel" / "H&M US" (the active country decides which).
+    if "." not in wanted and (name.startswith(wanted + " ") or wanted.startswith(name + " ")):
+        return True
     wanted = wanted.removeprefix("www.")
     domain = domain.removeprefix("www.")
     if wanted == domain:
@@ -776,19 +1001,208 @@ def _price_in(price: float, currency: str, target: str) -> float:
         return float(price or 0)
 
 
+# English → Hebrew fashion terms. The stylist searches in English, while
+# Israeli shops (Fox, Renuar, …) title their products in Hebrew, so search
+# terms are mapped before hitting the storefront search page.
+HEBREW_GLOSSARY = {
+    "dress": "שמלה", "dresses": "שמלה", "gown": "שמלה", "skirt": "חצאית", "skirts": "חצאית",
+    "pants": "מכנסיים", "trousers": "מכנסיים", "jeans": "ג'ינס", "denim": "ג'ינס",
+    "shorts": "שורטס", "leggings": "טייץ", "top": "חולצה", "tops": "חולצה",
+    "shirt": "חולצה", "shirts": "חולצה", "blouse": "חולצה", "tee": "טישרט",
+    "tshirt": "טישרט", "sweatshirt": "סווטשירט", "hoodie": "הודי", "sweater": "סריג",
+    "sweaters": "סריג", "jumper": "סריג", "knit": "סריג", "knitwear": "סריג",
+    "cardigan": "קרדיגן", "jacket": "ג'קט", "jackets": "ג'קט", "coat": "מעיל",
+    "coats": "מעיל", "blazer": "בליزر", "trench": "טרנץ'", "puffer": "פוך", "vest": "אפודה",
+    "bodysuit": "בודי", "corset": "קורסט", "jumpsuit": "אוברול", "romper": "אוברול",
+    "pajamas": "פיג'מה", "pyjamas": "פיג'מה", "swimsuit": "בגד ים", "boots": "מגפיים",
+    "boot": "מגפיים", "shoes": "נעליים", "sneakers": "סניקרס", "sandals": "סנדלים",
+    "heels": "עקבים", "loafers": "מוקסינים", "flats": "בלטרינות", "bag": "תיק",
+    "bags": "תיק", "tote": "תיק", "clutch": "קלאץ'", "backpack": "תיק גב", "belt": "חגורה",
+    "belts": "חגורה", "scarf": "צעיף", "hat": "כובע", "cap": "כובע", "necklace": "שרשרת",
+    "earrings": "עגילים", "ring": "טבעת", "bracelet": "צמיד", "sunglasses": "משקפי שמש",
+    "watch": "שעון", "gloves": "כפפות", "socks": "גרביים", "tights": "גרביונים",
+    "lingerie": "הלבשה תחתונה", "bra": "חזייה", "black": "שחור", "white": "לבן",
+    "red": "אדום", "blue": "כחול", "green": "ירוק", "pink": "ורוד", "beige": "בז'",
+    "brown": "חום", "cream": "קרם", "grey": "אפור", "gray": "אפור", "yellow": "צהוב",
+    "purple": "סגול", "orange": "כתום", "navy": "נייבי", "gold": "זהב", "silver": "כסף",
+    "midi": "מידי", "maxi": "מקסי", "mini": "מיני", "long": "ארוך", "short": "קצר",
+    "floral": "פרחוני", "striped": "פסים", "stripes": "פסים", "oversized": "אוברסייז",
+    "cropped": "קרופ", "basic": "בייסיק", "casual": "יומי", "elegant": "אלגנטי",
+    "winter": "חורף", "summer": "קיץ", "party": "מסיבה", "wedding": "חתונה",
+    "cotton": "כותנה", "linen": "פשתן", "wool": "צמר", "satin": "סאטן", "velvet": "קטיפה",
+    "lace": "תחרה", "leather": "עור", "ribbed": "צלעות", "sequin": "ספארקל",
+    "sequins": "ספארקל", "sparkly": "ספארקל", "glitter": "ספארקל", "wrap": "עטיפה",
+    "pleated": "קפלים", "sleeveless": "ללא שרוולים", "turtleneck": "צווארון גולף",
+    "halter": "האלטר",
+}
+
+HEBREW_GARMENT_HINTS = {
+    "שמלה", "חצאית", "מכנסיים", "ג'ינס", "שורטס", "חולצה", "טישרט", "סריג",
+    "קרדיגן", "ג'קט", "מעיל", "בליزر", "אפודה", "בודי", "קורסט", "אוברול",
+    "פיג'מה", "מגפיים", "נעליים", "סניקרס", "סנדלים", "עקבים", "תיק", "חגורה",
+    "צעיף", "כובע", "שרשרת", "עגילים", "טבעת", "משקפי שמש", "שעון",
+}
+
+
+def _hebrew_query(query: str) -> tuple:
+    tokens = [t for t in re.sub(r"[^a-z0-9\s-]", " ", (query or "").lower()).split() if t]
+    mapped: List[str] = []
+    for token in tokens:
+        hit = HEBREW_GLOSSARY.get(token) or HEBREW_GLOSSARY.get(token.replace("-", ""))
+        if hit and hit not in mapped:
+            mapped.append(hit)
+    if not mapped:
+        return "", ""
+    primary = next((term for term in mapped if term in HEBREW_GARMENT_HINTS), mapped[0])
+    return " ".join(mapped), primary
+
+
+def _shopify_search_handles(entry: dict, query: str, max_handles: int = 20) -> List[str]:
+    headers = {
+        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        "Accept-Language": "he-IL,he;q=0.9,en;q=0.8" if entry.get("lang") == "he" else "en-US,en;q=0.9",
+    }
+    try:
+        response = _get(
+            f"https://{entry['domain']}/search",
+            attempts=1,
+            params={"q": query, "type": "product"},
+            headers=headers,
+            timeout=15,
+        )
+        if response.status_code != 200:
+            return []
+        page = response.text or ""
+    except Exception:
+        return []
+    handles, seen = [], set()
+    for raw in re.findall(r'href="(?:/(?:he|en|he-il|en-il))?/products/([^"?#]+)', page, re.I):
+        handle = urllib.parse.unquote(raw).strip()
+        if not handle or handle in seen:
+            continue
+        seen.add(handle)
+        handles.append(handle)
+        if len(handles) >= max_handles:
+            break
+    return handles
+
+
+def _shopify_search_item(product: dict, entry: dict, domain: str) -> Optional[dict]:
+    handle = str((product or {}).get("handle") or "").strip()
+    if not handle:
+        return None
+    title = _clean_text(str(product.get("title") or "")) or handle
+    tags = _tag_list(product.get("tags"))
+    variants = product.get("variants") if isinstance(product.get("variants"), list) else []
+    prices = []
+    for variant in variants:
+        try:
+            value = float(variant.get("price") or 0)
+        except (TypeError, ValueError, AttributeError):
+            continue
+        if value > 0:
+            prices.append(value)
+    if prices:
+        price = min(prices)
+    else:
+        try:
+            price = float(product.get("price") or 0)
+        except (TypeError, ValueError):
+            price = 0.0
+    images = product.get("images") if isinstance(product.get("images"), list) else []
+    remote = ""
+    if images and isinstance(images[0], dict):
+        remote = str(images[0].get("src") or "")
+    if not remote:
+        image = product.get("image")
+        if isinstance(image, dict):
+            remote = str(image.get("src") or image.get("url") or "")
+    return {
+        "id": f"{domain}:{handle}",
+        "handle": handle,
+        "domain": domain,
+        "vendor": entry["name"],
+        "title": title,
+        "price": price,
+        "currency": entry.get("currency", "USD"),
+        "url": f"https://{domain}/products/{handle}",
+        "image": image_url(remote),
+        "remote_image": remote,
+        "category": _infer_category(title, product.get("product_type") or "", " ".join(tags)),
+        "tags": [str(tag) for tag in tags][:12],
+    }
+
+
+def _shopify_html_search(entry: dict, query: str, limit: int) -> List[dict]:
+    """Storefront search page → product handles → /products/<handle>.json.
+
+    Some Shopify markets (Fox, Renuar in Israel) close /search/suggest.json
+    with HTTP 417, but the search page still renders product links.
+    """
+    domain = entry["domain"]
+    max_items = max(1, min(int(limit or 10), 12))
+    queries: List[str] = []
+    if entry.get("lang") == "he":
+        full, primary = _hebrew_query(query)
+        if full:
+            queries.append(full)
+        if primary and primary != full:
+            queries.append(primary)
+    original = (query or "").strip()
+    if original and original not in queries:
+        queries.append(original)
+    if not queries:
+        return []
+
+    handles, seen = [], set()
+    for candidate in queries:
+        if len(handles) >= max_items:
+            break
+        for handle in _shopify_search_handles(entry, candidate, max_items * 2):
+            if handle in seen:
+                continue
+            seen.add(handle)
+            handles.append(handle)
+            if len(handles) >= max_items:
+                break
+
+    def load(handle: str):
+        try:
+            response = _get(
+                f"https://{domain}/products/{urllib.parse.quote(handle)}.json",
+                attempts=2,
+                timeout=15,
+            )
+            if response.status_code != 200:
+                return None
+            product = (response.json() or {}).get("product")
+            return _shopify_search_item(product, entry, domain) if product else None
+        except Exception:
+            return None
+
+    selected = handles[:max_items]
+    if not selected:
+        return []
+    with ThreadPoolExecutor(max_workers=min(8, len(selected))) as pool:
+        return [item for item in pool.map(load, selected) if item]
+
+
 def search(query: str, vendor: str = "", max_price: float = 0, limit: int = 10) -> List[dict]:
     query = (query or "").strip()
     if not query:
         return []
-    target_currency = str(store.load_profile().get("currency") or "USD").upper()
-    cache_key = f"{query.lower()}|{vendor}|{max_price}|{limit}|{target_currency}"
+    profile = store.load_profile()
+    country = store.normalize_country(profile.get("country"))
+    target_currency = str(profile.get("currency") or "USD").upper()
+    cache_key = f"{country}|{query.lower()}|{vendor}|{max_price}|{limit}|{target_currency}"
     now = time.time()
     with _search_lock:
         hit = _search_cache.get(cache_key)
         if hit and now - hit[0] < 300:
             return hit[1]
 
-    vendors = store.load_vendors()
+    # Only the shops configured for the client's country are searched.
+    vendors = store.vendors_for_country(store.load_vendors(), country)
     if vendor:
         vendors = [v for v in vendors if _vendor_matches(v, vendor)]
 
@@ -808,9 +1222,28 @@ def search(query: str, vendor: str = "", max_price: float = 0, limit: int = 10) 
     for entry in vendors:
         domain = entry["domain"]
         per_vendor = max(3, min(limit, 10))
-        if _is_shein(domain):
+        if _is_shein(domain) or entry.get("platform") == "shein":
             for item in _shein_search(entry, query, per_vendor):
                 keep(item)
+            continue
+
+        if _is_hm(domain) or entry.get("platform") == "hm":
+            try:
+                for item in _hm_search(entry, query, per_vendor):
+                    keep(item)
+            except Exception:
+                continue
+            continue
+
+        products: List[dict] = []
+        if entry.get("platform") == "shopify_html":
+            # Registered market whose suggest endpoint is closed (Fox, Renuar):
+            # go straight to the storefront search page.
+            try:
+                for item in _shopify_html_search(entry, query, per_vendor):
+                    keep(item)
+            except Exception:
+                pass
             continue
 
         try:
@@ -824,10 +1257,14 @@ def search(query: str, vendor: str = "", max_price: float = 0, limit: int = 10) 
                 },
                 timeout=12,
             )
-            if response.status_code != 200:
+            if response.status_code == 200:
+                payload = response.json() or {}
+                products = (payload.get("resources", {}).get("results", {}).get("products") or [])
+            else:
+                # Suggest is blocked for this market; use the storefront search page.
+                for item in _shopify_html_search(entry, query, per_vendor):
+                    keep(item)
                 continue
-            payload = response.json()
-            products = (payload.get("resources", {}).get("results", {}).get("products") or [])
         except Exception:
             continue
 
@@ -871,7 +1308,7 @@ def search(query: str, vendor: str = "", max_price: float = 0, limit: int = 10) 
     return results
 
 
-def parse_ref(ref: str, vendor: str = "") -> dict:
+def parse_ref(ref: str, vendor: str = "", vendors: Optional[list] = None) -> dict:
     """Turn a product URL, /products/handle path, or bare handle into parts."""
     ref = (ref or "").strip()
     if not ref:
@@ -889,6 +1326,11 @@ def parse_ref(ref: str, vendor: str = "") -> dict:
             if not goods_id:
                 raise ValueError("That link is not a SHEIN product page.")
             return {"domain": domain, "handle": goods_id, "url": ref}
+        if _is_hm(domain):
+            product_id = _hm_product_id(ref)
+            if not product_id:
+                raise ValueError("That link is not an H&M product page.")
+            return {"domain": domain, "handle": product_id, "url": ref}
         if "/products/" in path:
             handle = path.split("/products/", 1)[1].split("/")[0]
         else:
@@ -900,15 +1342,16 @@ def parse_ref(ref: str, vendor: str = "") -> dict:
 
     if not domain:
         matched = None
+        known = vendors if vendors is not None else store.load_vendors()
         if vendor:
-            for entry in store.load_vendors():
-                if entry["domain"] == vendor or entry["name"].lower() == vendor.lower():
+            for entry in known:
+                entry_domain = str(entry.get("domain") or "").replace("www.", "")
+                if (entry_domain == vendor.replace("www.", "")
+                        or entry["name"].lower() == vendor.lower()):
                     matched = entry
                     break
-        if not matched:
-            vendors = store.load_vendors()
-            if len(vendors) == 1:
-                matched = vendors[0]
+        if not matched and len(known) == 1:
+            matched = known[0]
         if not matched:
             raise ValueError("Include the full product link so I know which store it is from.")
         domain = matched["domain"]
@@ -919,6 +1362,11 @@ def parse_ref(ref: str, vendor: str = "") -> dict:
         if not goods_id:
             raise ValueError("That link is not a SHEIN product page.")
         return {"domain": domain, "handle": goods_id}
+    if _is_hm(domain):
+        product_id = _hm_product_id(handle) or _hm_product_id(ref)
+        if not product_id:
+            raise ValueError("That link is not an H&M product page.")
+        return {"domain": domain, "handle": product_id}
     if not handle:
         raise ValueError("Could not read a product handle from that link.")
     return {"domain": domain, "handle": handle}
@@ -937,7 +1385,9 @@ def compact_variants(product: dict) -> List[dict]:
             "option1": _clean_text(str(variant.get("option1") or "")),
             "option2": _clean_text(str(variant.get("option2") or "")),
             "option3": _clean_text(str(variant.get("option3") or "")),
-            "available": bool(variant.get("available")),
+            # Some single-product JSON responses (Fox, Renuar) omit the flag;
+            # only an explicit false means sold out.
+            "available": variant.get("available") is not False,
         })
     return variants
 
@@ -1034,8 +1484,19 @@ def refresh_items(items, ttl: float = SHEIN_PRICE_TTL_SECONDS, force: bool = Fal
     return [updated.get(str(item.get("id")), item) for item in entries]
 
 
+def _find_vendor(domain: str, vendors) -> Optional[dict]:
+    wanted = (domain or "").lower().replace("www.", "")
+    for vendor in vendors or []:
+        if str(vendor.get("domain") or "").lower().replace("www.", "") == wanted:
+            return vendor
+    return None
+
+
 def fetch_product(ref: str, vendor: str = "", force: bool = False) -> dict:
-    parts = parse_ref(ref, vendor)
+    profile = store.load_profile()
+    all_vendors = store.load_vendors()
+    active_vendors = store.vendors_for_country(all_vendors, profile.get("country"))
+    parts = parse_ref(ref, vendor, active_vendors)
     domain, handle = parts["domain"], parts["handle"]
     item_id = f"{domain}:{handle}"
     wardrobe = store.load_wardrobe()
@@ -1044,8 +1505,21 @@ def fetch_product(ref: str, vendor: str = "", force: bool = False) -> dict:
         if not _needs_shein_refresh(cached, SHEIN_PRICE_TTL_SECONDS):
             return cached
 
+    # Prefer the shop's entry in the active country (so www2.hm.com resolves to
+    # the right H&M market); fall back to another country's entry for its
+    # name/currency when a link is pasted from outside the selected market.
+    entry = (_find_vendor(domain, active_vendors)
+             or _find_vendor(domain, all_vendors)
+             or _infer_vendor(domain, ref))
+
     if _is_shein(domain):
-        item = _fetch_shein(domain, handle, ref)
+        item = _fetch_shein(domain, handle, ref, entry)
+        wardrobe["items"][item_id] = item
+        store.save_wardrobe(wardrobe)
+        return item
+
+    if _is_hm(domain):
+        item = _fetch_hm(domain, handle, ref, entry)
         wardrobe["items"][item_id] = item
         store.save_wardrobe(wardrobe)
         return item
@@ -1138,7 +1612,7 @@ def fetch_product(ref: str, vendor: str = "", force: bool = False) -> dict:
     category = _infer_category(title, product_type, " ".join(tags))
 
     price = min(prices) if prices else 0.0
-    vendor_entry = _vendor_for_domain(domain)
+    vendor_entry = entry
     item = {
         "id": item_id,
         "handle": handle,
@@ -1204,3 +1678,32 @@ def remove_item(item_id: str) -> dict:
         outfit["item_ids"] = [i for i in outfit["item_ids"] if i != item_id]
         store.save_outfit(outfit)
     return wardrobe
+
+
+def probe_store(domain: str) -> bool:
+    """Check that a domain exposes Shopify's public product feed."""
+    try:
+        response = _get(f"https://{domain}/products.json", attempts=1, params={"limit": 1}, timeout=12)
+        if response.status_code != 200:
+            raise ValueError(f"The store answered HTTP {response.status_code}.")
+        payload = response.json() or {}
+    except ValueError:
+        raise
+    except Exception as exc:
+        raise ValueError(str(exc)) from exc
+    if not isinstance(payload, dict) or not isinstance(payload.get("products"), list):
+        raise ValueError("This store does not expose product data.")
+    return True
+
+
+def probe_currency(domain: str) -> str:
+    """The store's own selling currency, read from Shopify's cart endpoint."""
+    try:
+        response = _get(f"https://{domain}/cart.js", attempts=1, timeout=8)
+        if response.status_code != 200:
+            return ""
+        payload = response.json() or {}
+    except Exception:
+        return ""
+    code = str(payload.get("currency") or "").strip().upper()
+    return code if re.fullmatch(r"[A-Z]{3}", code) else ""

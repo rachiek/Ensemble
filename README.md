@@ -274,14 +274,41 @@ prices or stock, and requires the outfit total to stay within budget.
 
 ## Live catalogs
 
+### Countries and shops
+
+The **Country** selector in the header (next to Currency) decides which shops search fans
+out over. It is separate from the display **Currency**: prices are always converted to the
+currency you pick, while the country decides where you can actually buy. Switching country
+never touches saved pieces, the outfit board or the display currency.
+
+| Country | Default shops |
+| --- | --- |
+| **Israel** (default) | SHEIN (`il.shein.com`, ILS), H&M Israel (`hw_il`, ILS), Fox (`fox.co.il`, ILS), Renuar (`renuar.co.il`, ILS), Edikted, Motel Rocks, Brandy Melville, Allbirds |
+| **United States** | SHEIN (`us.shein.com`, USD), H&M US (`hw_us`, USD), Edikted, Fashion Nova, Oh Polly, Gymshark, White Fox Boutique, Meshki, Brandy Melville, Allbirds, Motel Rocks (GBP) |
+
+The registry lives in `worker/store.js` (`COUNTRIES`) and `lib/store.py` (`COUNTRIES`).
+Existing installs with an older saved vendor list are migrated to Israel automatically.
+Settings → **Connected shops** always shows the shops for the current country. Removing
+or adding a shop affects only that country; if you never customised the list, switching
+country simply swaps in that country's defaults. Any other Shopify store can be added in
+**Settings → Connected shops** (paste its domain; Ensemble verifies the feed before saving
+it and reads the shop's own selling currency from `/cart.js`).
+
 The MVP reads **Shopify's public product JSON**, which requires no API key:
 
 - `/search/suggest.json` for discovery
 - `/products/<handle>.json` for full product data
 
-Connected by default: **Edikted, Motel Rocks, Brandy Melville, Allbirds, SHEIN**. Any other
-Shopify store can be added in **Settings → Connected shops** (paste its domain; Ensemble
-verifies the feed before saving it).
+**Fox** and **Renuar** are Shopify stores whose `/search/suggest.json` answers HTTP 417
+("Unsupported buyer locale"). Their storefront search page (`/search?q=…&type=product`)
+still renders product links, so Ensemble reads the `/products/<handle>` links there and
+hydrates each one from `/products/<handle>.json`. Because their catalogues are titled in
+Hebrew while the stylist searches in English, the query is translated with a small
+English → Hebrew fashion glossary first (e.g. "black dress" → "שחור שמלה", falling back to
+"שמלה" and then the original query). Any Shopify store whose suggest endpoint is closed
+falls back to the same HTML search path. Some single-product JSON responses omit the
+`available` flag on variants; missing means available, only an explicit `false` is treated
+as sold out.
 
 **SHEIN** uses its own connector. Product pages are challenge-protected, but its search page
 and product-detail API answer a Chrome-impersonating request that carries
@@ -301,11 +328,16 @@ labelled "from", and the exact price for the recommended size is kept in the siz
 Prices that depend on the signed-in account (extra coupons, estimated discounts) cannot be
 reproduced without that account, so those can still differ from what a logged-in browser shows.
 
-H&M Israel is supported through H&M's public search API at
-`https://api.hm.com/search-services/v1/hw_il/search/resultpage`. The storefront
-`www2.hm.com` blocks Cloudflare's egress with Akamai, but the API is reachable: search
-returns live names, prices in ILS, sizes, colours and `/hw_il/productpage.<id>.html`
-links. A pasted H&M link is resolved by its product id and looked up the same way.
+H&M is supported through H&M's public search API at
+`https://api.hm.com/search-services/v1/<market>/search/resultpage`, with one market per
+country: **H&M Israel** uses `hw_il` (no `locale` parameter; prices in ILS,
+`/hw_il/productpage.<id>.html` links) and **H&M US** uses `hw_us` with `locale=en_US`
+(prices in USD, `/en_us/productpage.<id>.html` links). Both storefronts share
+`www2.hm.com`, which blocks Cloudflare's egress with Akamai, but the API is reachable:
+search returns live names, prices, sizes and colours. A pasted H&M link is resolved by its
+product id and looked up in the active country's market, so the same product id can resolve
+to the right regional price. The same connector is available in both the Worker and the
+local Python mirror.
 
 Requests are made with `curl_cffi` impersonating Chrome. Plain Python HTTP gets rate-limited
 by Shopify's TLS fingerprinting; the browser-impersonating client does not.
@@ -343,7 +375,7 @@ ensemble/
 ├── server.py            HTTP server, API routes, static/media serving
 ├── lib/
 │   ├── stylist.py       LLM clients, tools, system prompt, agent loop
-│   ├── vendors.py       Shopify + SHEIN search/fetch, image cache, palette, inference
+│   ├── vendors.py       Shopify + SHEIN + H&M search/fetch, image cache, palette, inference
 │   ├── cart.py          Shopify cart permalinks from stored variants
 │   ├── sizing.py        Size charts and measurement matching
 │   ├── state.py         Serialisation, currency conversion
@@ -372,7 +404,7 @@ The Cloudflare runtime mirrors those modules in `worker/`:
 worker/
 ├── index.js         Router, Basic Auth, image proxy, static-asset fallback
 ├── store.js         D1 documents, encrypted settings, render metadata
-├── vendors.js       Shopify + SHEIN search/fetch, image URL normalising
+├── vendors.js       Shopify + SHEIN + H&M search/fetch, image URL normalising
 ├── cart.js          Shopify cart permalinks and variant matching
 ├── sizing.js        Size charts and measurement matching
 ├── state.js         Serialisation and outfit/wardrobe payloads

@@ -220,6 +220,7 @@ async function syncBoard() {
       wardrobe: data.wardrobe,
       outfit: data.outfit,
       saved: data.saved,
+      ...(data.vendors ? { vendors: data.vendors } : {}),
     });
   } catch (error) {
     console.warn("Could not refresh the board after a bot turn.", error);

@@ -12,6 +12,7 @@ export const DEFAULT_PROFILE = {
   shoulder_cm: 38,
   underbust_cm: 74,
   fit: "regular",
+  country: "IL",
   budget: 150,
   currency: "USD",
   style_notes: "",
@@ -67,19 +68,167 @@ export const CHAT_ENV_KEYS = {
   custom: ["ENSEMBLE_API_KEY"],
 };
 
-export const DEFAULT_VENDORS = [
-  { name: "Edikted", domain: "edikted.com", currency: "USD" },
-  { name: "Motel Rocks", domain: "motelrocks.com", currency: "GBP" },
-  { name: "Brandy Melville", domain: "brandymelvilleusa.com", currency: "USD" },
-  { name: "Allbirds", domain: "allbirds.com", currency: "USD" },
-  { name: "SHEIN", domain: "il.shein.com", currency: "ILS" },
-  { name: "H&M Israel", domain: "www2.hm.com", currency: "ILS" },
-];
-
 export const RENDER_PROMPT_VERSION = 1;
 
-const encoder = new TextEncoder();
 const clone = (value) => JSON.parse(JSON.stringify(value));
+
+/* ---------------- countries & store registry ----------------
+ * profile.country decides which shops search fans out over. It is deliberately
+ * separate from profile.currency (display denomination). Every vendor entry is
+ * { name, domain, currency, country, platform, ... }:
+ *   platform "shein" | "hm" | "shopify" | "shopify_html"
+ * H&M needs market + locale because the Israeli and US storefronts share
+ * www2.hm.com. Fox and Renuar are Israeli Shopify shops whose suggest endpoint
+ * is closed (HTTP 417), so they use the storefront search page ("shopify_html")
+ * and are queried with a Hebrew translation of the search terms ("lang": "he").
+ * A registry entry is only a default: the client can remove or add shops per
+ * country in Settings.
+ */
+export const COUNTRIES = {
+  IL: {
+    code: "IL",
+    name: "Israel",
+    currency: "ILS",
+    stores: [
+      { name: "SHEIN", domain: "il.shein.com", currency: "ILS", platform: "shein" },
+      {
+        name: "H&M Israel",
+        domain: "www2.hm.com",
+        currency: "ILS",
+        platform: "hm",
+        market: "hw_il",
+        locale: "",
+      },
+      {
+        name: "Fox",
+        domain: "fox.co.il",
+        currency: "ILS",
+        platform: "shopify_html",
+        lang: "he",
+      },
+      {
+        name: "Renuar",
+        domain: "renuar.co.il",
+        currency: "ILS",
+        platform: "shopify_html",
+        lang: "he",
+      },
+      { name: "Edikted", domain: "edikted.com", currency: "USD", platform: "shopify" },
+      { name: "Motel Rocks", domain: "motelrocks.com", currency: "GBP", platform: "shopify" },
+      { name: "Brandy Melville", domain: "brandymelvilleusa.com", currency: "USD", platform: "shopify" },
+      { name: "Allbirds", domain: "allbirds.com", currency: "USD", platform: "shopify" },
+    ],
+  },
+  US: {
+    code: "US",
+    name: "United States",
+    currency: "USD",
+    stores: [
+      { name: "SHEIN", domain: "us.shein.com", currency: "USD", platform: "shein" },
+      {
+        name: "H&M US",
+        domain: "www2.hm.com",
+        currency: "USD",
+        platform: "hm",
+        market: "hw_us",
+        locale: "en_US",
+      },
+      { name: "Edikted", domain: "edikted.com", currency: "USD", platform: "shopify" },
+      { name: "Fashion Nova", domain: "fashionnova.com", currency: "USD", platform: "shopify" },
+      { name: "Oh Polly", domain: "ohpolly.com", currency: "USD", platform: "shopify" },
+      { name: "Gymshark", domain: "gymshark.com", currency: "USD", platform: "shopify" },
+      { name: "White Fox Boutique", domain: "whitefoxboutique.com", currency: "USD", platform: "shopify" },
+      { name: "Meshki", domain: "meshki.com", currency: "USD", platform: "shopify" },
+      { name: "Brandy Melville", domain: "brandymelvilleusa.com", currency: "USD", platform: "shopify" },
+      { name: "Allbirds", domain: "allbirds.com", currency: "USD", platform: "shopify" },
+      { name: "Motel Rocks", domain: "motelrocks.com", currency: "GBP", platform: "shopify" },
+    ],
+  },
+};
+
+export const COUNTRY_OPTIONS = Object.values(COUNTRIES).map((country) => ({
+  code: country.code,
+  name: country.name,
+  currency: country.currency,
+}));
+
+const bareDomain = (value) =>
+  String(value || "")
+    .trim()
+    .toLowerCase()
+    .replace(/^https?:\/\//, "")
+    .split("/")[0]
+    .replace(/^www\./, "");
+
+export function normalizeCountry(value, fallback = "IL") {
+  const code = String(value || "").trim().toUpperCase();
+  if (Object.prototype.hasOwnProperty.call(COUNTRIES, code)) return code;
+  return fallback;
+}
+
+export function countryName(value) {
+  return COUNTRIES[normalizeCountry(value)].name;
+}
+
+export function storesForCountry(country) {
+  const code = normalizeCountry(country);
+  return COUNTRIES[code].stores.map((store) => ({ ...clone(store), country: code }));
+}
+
+export function registryStore(domain, country) {
+  const wanted = bareDomain(domain);
+  if (!wanted) return null;
+  const codes = country ? [normalizeCountry(country)] : Object.keys(COUNTRIES);
+  for (const code of codes) {
+    for (const store of COUNTRIES[code].stores) {
+      if (bareDomain(store.domain) === wanted) return { ...clone(store), country: code };
+    }
+  }
+  return null;
+}
+
+export function inferPlatform(domain) {
+  const value = bareDomain(domain);
+  if (value === "shein.com" || value.endsWith(".shein.com")) return "shein";
+  if (value === "hm.com" || /^(www|www2|m)\.hm\.com$/.test(value)) return "hm";
+  return "shopify";
+}
+
+/** Canonical form of a shop entry, filling platform/market defaults from the registry. */
+export function normalizeVendor(vendor, fallbackCountry = "IL") {
+  if (!vendor || typeof vendor !== "object" || !vendor.domain) return null;
+  const rawDomain = bareDomain(vendor.domain);
+  if (!rawDomain) return null;
+  const country = normalizeCountry(vendor.country || fallbackCountry);
+  const reg = registryStore(rawDomain, country) || registryStore(rawDomain);
+  const entryCountry = vendor.country ? country : reg ? normalizeCountry(reg.country) : country;
+  const entry = {
+    name: String(vendor.name || reg?.name || rawDomain).trim(),
+    domain: String(reg ? reg.domain : rawDomain).trim().toLowerCase(),
+    currency: String(vendor.currency || reg?.currency || "USD").toUpperCase(),
+    country: entryCountry,
+    platform: String(vendor.platform || reg?.platform || inferPlatform(rawDomain)),
+  };
+  const market = vendor.market || reg?.market;
+  if (market) entry.market = String(market);
+  if (vendor.locale !== undefined) entry.locale = String(vendor.locale || "");
+  else if (reg && reg.locale !== undefined) entry.locale = String(reg.locale || "");
+  const lang = vendor.lang || reg?.lang;
+  if (lang) entry.lang = String(lang);
+  return entry;
+}
+
+export function vendorsForCountry(vendors, country) {
+  const code = normalizeCountry(country);
+  return (Array.isArray(vendors) ? vendors : []).filter(
+    (entry) => normalizeCountry(entry?.country) === code,
+  );
+}
+
+/** Default shops for the Israeli market; kept as an alias for older callers. */
+export const DEFAULT_VENDORS = storesForCountry("IL");
+
+const encoder = new TextEncoder();
 const TEMP_TUNNEL =
   /(^|\.)(trycloudflare\.com|ngrok\.io|ngrok-free\.app|ngrok\.app)$/i;
 
@@ -136,16 +285,22 @@ export async function loadProfile(env) {
       }
     }
   }
+  profile.country = normalizeCountry(profile.country);
   return profile;
 }
 
 export async function saveProfile(env, patch) {
   const profile = await loadProfile(env);
+  const previousCountry = normalizeCountry(profile.country);
   for (const [key, value] of Object.entries(patch || {})) {
-    if (Object.prototype.hasOwnProperty.call(DEFAULT_PROFILE, key)) profile[key] = value;
+    if (!Object.prototype.hasOwnProperty.call(DEFAULT_PROFILE, key)) continue;
+    profile[key] = key === "country" ? normalizeCountry(value, previousCountry) : value;
   }
   profile.updated_at = Math.floor(Date.now() / 1000);
   await putDoc(env, "profile", profile);
+  if (profile.country !== previousCountry) {
+    await seedCountryVendors(env, profile.country);
+  }
   return profile;
 }
 
@@ -448,24 +603,56 @@ export async function saveChat(env, messages) {
   return data;
 }
 
-export async function loadVendors(env) {
-  const data = await doc(env, "vendors", DEFAULT_VENDORS);
-  if (!Array.isArray(data) || !data.length) return clone(DEFAULT_VENDORS);
+function cleanVendorList(data) {
   const clean = [];
+  const seen = new Set();
   for (const vendor of data) {
-    if (vendor && typeof vendor === "object" && vendor.domain) {
-      clean.push({
-        name: String(vendor.name || vendor.domain).trim(),
-        domain: String(vendor.domain).trim().toLowerCase(),
-        currency: String(vendor.currency || "USD").toUpperCase(),
-      });
+    const entry = normalizeVendor(vendor);
+    if (!entry) continue;
+    const key = `${entry.country}|${entry.domain}|${entry.market || ""}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    clean.push(entry);
+  }
+  return clean;
+}
+
+export async function loadVendors(env) {
+  // No stored document yet means the list simply follows the profile's country.
+  const profile = await loadProfile(env);
+  const country = normalizeCountry(profile.country);
+  const data = await doc(env, "vendors", null);
+  if (!Array.isArray(data) || !data.length) return storesForCountry(country);
+  const clean = cleanVendorList(data);
+  return clean.length ? clean : storesForCountry(country);
+}
+
+/**
+ * Called when the country changes. If the client has never customised their
+ * shops the defaults follow the new country automatically; otherwise the new
+ * country's registry stores are added alongside whatever is already there, so
+ * switching back keeps earlier removals and additions intact.
+ */
+export async function seedCountryVendors(env, country) {
+  const code = normalizeCountry(country);
+  const data = await doc(env, "vendors", null);
+  if (!Array.isArray(data) || !data.length) return storesForCountry(code);
+  const clean = cleanVendorList(data);
+  if (!clean.some((entry) => entry.country === code)) {
+    const seen = new Set(clean.map((entry) => `${entry.country}|${entry.domain}|${entry.market || ""}`));
+    for (const store of storesForCountry(code)) {
+      const key = `${store.country}|${store.domain}|${store.market || ""}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      clean.push(store);
     }
+    await saveVendors(env, clean);
   }
   return clean;
 }
 
 export async function saveVendors(env, vendors) {
-  await putDoc(env, "vendors", vendors);
+  await putDoc(env, "vendors", cleanVendorList(vendors || []));
   return vendors;
 }
 

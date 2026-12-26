@@ -1,7 +1,16 @@
 import { NAMED } from "./colors.js";
 import { fetchWithTimeout, UA } from "./http.js";
 import { convert } from "./money.js";
-import { loadProfile, loadSaved, loadVendors, loadWardrobe, saveSaved, saveWardrobe } from "./store.js";
+import {
+  loadProfile,
+  loadSaved,
+  loadVendors,
+  loadWardrobe,
+  normalizeCountry,
+  saveSaved,
+  saveWardrobe,
+  vendorsForCountry,
+} from "./store.js";
 
 const SHEIN_CURRENCY_SYMBOLS = [
   ["C$", "CAD"],
@@ -141,15 +150,30 @@ export function isShein(domain) {
 
 // H&M's storefront (www2.hm.com) sits behind Akamai and refuses Cloudflare's
 // egress IPs. The public product/search API at api.hm.com is not blocked, so
-// every H&M read goes through it instead of scraping the storefront.
+// every H&M read goes through it instead of scraping the storefront. The API
+// is per-market: Israel is hw_il (no locale param), the US is hw_us plus
+// locale=en_US. Both storefronts share www2.hm.com, so the vendor entry (not
+// the domain) carries the market.
 const HM_API = "https://api.hm.com/search-services/v1";
-const HM_MARKET = "hw_il";
-const HM_HEADERS = {
-  "User-Agent": UA,
-  Accept: "application/json",
-  "Accept-Language": "he-IL,he;q=0.9,en;q=0.8",
-  Referer: "https://www2.hm.com/",
-};
+const HM_MARKET_DEFAULT = "hw_il";
+
+function hmMarket(entry) {
+  return String(entry?.market || HM_MARKET_DEFAULT);
+}
+
+function hmLocale(entry) {
+  return String(entry?.locale || "");
+}
+
+function hmHeaders(entry) {
+  const english = hmLocale(entry).toLowerCase().startsWith("en") || hmMarket(entry).endsWith("_us");
+  return {
+    "User-Agent": UA,
+    Accept: "application/json",
+    "Accept-Language": english ? "en-US,en;q=0.9" : "he-IL,he;q=0.9,en;q=0.8",
+    Referer: "https://www2.hm.com/",
+  };
+}
 
 export function isHm(domain) {
   const value = String(domain || "")
@@ -290,18 +314,40 @@ function dedupeColours(...groups) {
   return out;
 }
 
-function domainVendor(domain, vendors) {
-  for (const vendor of vendors) {
-    if (vendor.domain.replace(/^www\./, "") === domain.replace(/^www\./, "")) {
-      return vendor;
-    }
+/** Fallback entry when a pasted link belongs to a shop outside the active list. */
+function inferVendor(domain, ref = "") {
+  const value = String(domain || "").toLowerCase().replace(/^www\./, "");
+  if (isShein(value)) {
+    const sub = value.split(".")[0];
+    const currency = { il: "ILS", us: "USD", uk: "GBP", eu: "EUR" }[sub] || "USD";
+    return { name: "SHEIN", domain: value, currency, platform: "shein" };
   }
-  const label = domain.replace(/^www\./, "").split(".")[0] || domain;
-  return { name: label.charAt(0).toUpperCase() + label.slice(1), domain };
+  if (isHm(value)) {
+    const us = /\/en_us\//i.test(String(ref || ""));
+    return {
+      name: us ? "H&M US" : "H&M Israel",
+      domain: value,
+      currency: us ? "USD" : "ILS",
+      platform: "hm",
+      market: us ? "hw_us" : "hw_il",
+      locale: us ? "en_US" : "",
+    };
+  }
+  const label = value.split(".")[0] || value;
+  return {
+    name: label.charAt(0).toUpperCase() + label.slice(1),
+    domain: value,
+    currency: "USD",
+    platform: "shopify",
+  };
 }
 
 function vendorForDomain(domain, vendors) {
-  return domainVendor(String(domain).toLowerCase().replace(/^www\./, ""), vendors);
+  const clean = String(domain || "").toLowerCase().replace(/^www\./, "");
+  for (const vendor of vendors || []) {
+    if (String(vendor.domain || "").replace(/^www\./, "") === clean) return vendor;
+  }
+  return null;
 }
 
 export function vendorMatches(entry, wanted) {
@@ -310,6 +356,10 @@ export function vendorMatches(entry, wanted) {
   const domain = String(entry.domain || "").trim().toLowerCase();
   const name = String(entry.name || "").trim().toLowerCase();
   if (target === name) return true;
+  // "H&M" should find "H&M Israel" / "H&M US" (the active country decides which).
+  if (!target.includes(".") && (name.startsWith(`${target} `) || target.startsWith(`${name} `))) {
+    return true;
+  }
   const wantedDomain = target.replace(/^www\./, "");
   const entryDomain = domain.replace(/^www\./, "");
   if (wantedDomain === entryDomain) return true;
@@ -751,7 +801,7 @@ async function sheinCard(domain, goodsId) {
   return products.find((product) => String(product.goods_id) === String(goodsId)) || {};
 }
 
-async function fetchShein(domain, goodsId, ref, vendors) {
+async function fetchShein(domain, goodsId, ref, entry) {
   const [card, info] = await Promise.all([
     sheinCard(domain, goodsId),
     sheinDetail(domain, goodsId),
@@ -767,7 +817,7 @@ async function fetchShein(domain, goodsId, ref, vendors) {
   const cardSale = card.salePrice || {};
   const priced = sheinPrice(info);
   const price = priced.amount || sheinAmount(cardSale);
-  const entry = vendorForDomain(domain, vendors);
+  if (!entry) entry = inferVendor(domain, ref);
   const currency = priced.currency || sheinCurrency(cardSale, entry.currency || "USD");
   let remote = sheinImage(card.goods_img);
   if (!remote) {
@@ -871,11 +921,12 @@ function hmColours(product) {
   return found;
 }
 
-function hmUrl(product, domain) {
+function hmUrl(product, domain, entry) {
   const path = String(product.url || "").trim();
   if (path.startsWith("http")) return path;
   if (path.startsWith("/")) return `https://${domain}${path}`;
-  return `https://${domain}/hw_il/productpage.${product.id}.html`;
+  const segment = hmLocale(entry).toLowerCase().startsWith("en") ? "en_us" : "hw_il";
+  return `https://${domain}/${segment}/productpage.${product.id}.html`;
 }
 
 function hmResult(product, entry, domain) {
@@ -900,11 +951,11 @@ function hmResult(product, entry, domain) {
     id: `${domain}:${id}`,
     handle: id,
     domain,
-    vendor: entry.name || "H&M Israel",
+    vendor: entry.name || "H&M",
     title,
     price: hmPrice(product),
     currency: String(entry.currency || "ILS").toUpperCase(),
-    url: hmUrl(product, domain),
+    url: hmUrl(product, domain, entry),
     image: imageUrl(remote),
     remote_image: remote,
     category: inferCategory(title, productType.replace(/_/g, " "), tags.join(" ")),
@@ -917,7 +968,7 @@ function hmResult(product, entry, domain) {
   };
 }
 
-async function hmApiSearch(query, limit, page = 1) {
+async function hmApiSearch(entry, query, limit, page = 1) {
   const params = new URLSearchParams({
     query: String(query),
     page: String(page),
@@ -925,15 +976,17 @@ async function hmApiSearch(query, limit, page = 1) {
     touchPoint: "MOBILE",
     skipStockCheck: "false",
   });
-  const url = `${HM_API}/${HM_MARKET}/search/resultpage?${params.toString()}`;
-  const response = await fetchWithTimeout(url, { headers: HM_HEADERS }, 22000);
+  const locale = hmLocale(entry);
+  if (locale) params.set("locale", locale);
+  const url = `${HM_API}/${hmMarket(entry)}/search/resultpage?${params.toString()}`;
+  const response = await fetchWithTimeout(url, { headers: hmHeaders(entry) }, 22000);
   if (!response.ok) throw new Error(`H&M search failed (${response.status}).`);
   const payload = await response.json();
   return payload?.searchHits?.productList || [];
 }
 
 async function hmSearch(entry, query, limit) {
-  const products = await hmApiSearch(query, limit);
+  const products = await hmApiSearch(entry, query, limit);
   const results = [];
   const seen = new Set();
   for (const product of products) {
@@ -946,12 +999,9 @@ async function hmSearch(entry, query, limit) {
   return results;
 }
 
-async function fetchHm(domain, handle, ref, vendors) {
-  const matched = vendorForDomain(domain, vendors);
-  const entry = isHm(matched.domain)
-    ? matched
-    : { name: "H&M Israel", domain, currency: "ILS" };
-  const products = await hmApiSearch(handle, 5);
+async function fetchHm(domain, handle, ref, entry) {
+  const matched = entry && isHm(entry.domain) ? entry : inferVendor(domain, ref);
+  const products = await hmApiSearch(matched, handle, 5);
   const product =
     products.find((candidate) => String(candidate.id) === String(handle)) ||
     products[0] ||
@@ -959,7 +1009,7 @@ async function fetchHm(domain, handle, ref, vendors) {
   if (!product) {
     throw new Error("H&M did not return this product. Check the link or try again.");
   }
-  const base = hmResult(product, entry, domain);
+  const base = hmResult(product, matched, domain);
   if (!base) {
     throw new Error("H&M did not return this product. Check the link or try again.");
   }
@@ -1035,14 +1085,187 @@ async function fetchShopifyJson(url, timeout = 12000) {
   return { data, status: response ? response.status : 0 };
 }
 
+// English → Hebrew fashion terms. The stylist searches in English, while
+// Israeli shops (Fox, Renuar, …) title their products in Hebrew, so search
+// terms are mapped before hitting the storefront search page.
+const HEBREW_GLOSSARY = {
+  dress: "שמלה", dresses: "שמלה", gown: "שמלה", skirt: "חצאית", skirts: "חצאית",
+  pants: "מכנסיים", trousers: "מכנסיים", jeans: "ג'ינס", denim: "ג'ינס",
+  shorts: "שורטס", leggings: "טייץ", top: "חולצה", tops: "חולצה",
+  shirt: "חולצה", shirts: "חולצה", blouse: "חולצה", tee: "טישרט",
+  tshirt: "טישרט", sweatshirt: "סווטשירט", hoodie: "הודי", sweater: "סריג",
+  sweaters: "סריג", jumper: "סריג", knit: "סריג", knitwear: "סריג",
+  cardigan: "קרדיגן", jacket: "ג'קט", jackets: "ג'קט", coat: "מעיל",
+  coats: "מעיל", blazer: "בליزر", trench: "טרנץ'", puffer: "פוך", vest: "אפודה",
+  bodysuit: "בודי", corset: "קורסט", jumpsuit: "אוברול", romper: "אוברול",
+  pajamas: "פיג'מה", pyjamas: "פיג'מה", swimsuit: "בגד ים", boots: "מגפיים",
+  boot: "מגפיים", shoes: "נעליים", sneakers: "סניקרס", sandals: "סנדלים",
+  heels: "עקבים", loafers: "מוקסינים", flats: "בלטרינות", bag: "תיק",
+  bags: "תיק", tote: "תיק", clutch: "קלאץ'", backpack: "תיק גב", belt: "חגורה",
+  belts: "חגורה", scarf: "צעיף", hat: "כובע", cap: "כובע", necklace: "שרשרת",
+  earrings: "עגילים", ring: "טבעת", bracelet: "צמיד", sunglasses: "משקפי שמש",
+  watch: "שעון", gloves: "כפפות", socks: "גרביים", tights: "גרביונים",
+  lingerie: "הלבשה תחתונה", bra: "חזייה", black: "שחור", white: "לבן",
+  red: "אדום", blue: "כחול", green: "ירוק", pink: "ורוד", beige: "בז'",
+  brown: "חום", cream: "קרם", grey: "אפור", gray: "אפור", yellow: "צהוב",
+  purple: "סגול", orange: "כתום", navy: "נייבי", gold: "זהב", silver: "כסף",
+  midi: "מידי", maxi: "מקסי", mini: "מיני", long: "ארוך", short: "קצר",
+  floral: "פרחוני", striped: "פסים", stripes: "פסים", oversized: "אוברסייז",
+  cropped: "קרופ", basic: "בייסיק", casual: "יומי", elegant: "אלגנטי",
+  winter: "חורף", summer: "קיץ", party: "מסיבה", wedding: "חתונה",
+  cotton: "כותנה", linen: "פשתן", wool: "צמר", satin: "סאטן", velvet: "קטיפה",
+  lace: "תחרה", leather: "עור", ribbed: "צלעות", sequin: "ספארקל",
+  sequins: "ספארקל", sparkly: "ספארקל", glitter: "ספארקל", wrap: "עטיפה",
+  pleated: "קפלים", sleeveless: "ללא שרוולים", turtleneck: "צווארון גולף",
+  halter: "האלטר",
+};
+
+const HEBREW_GARMENT_HINTS = new Set([
+  "שמלה", "חצאית", "מכנסיים", "ג'ינס", "שורטס", "חולצה", "טישרט", "סריג",
+  "קרדיגן", "ג'קט", "מעיל", "בליزر", "אפודה", "בודי", "קורסט", "אוברול",
+  "פיג'מה", "מגפיים", "נעליים", "סניקרס", "סנדלים", "עקבים", "תיק", "חגורה",
+  "צעיף", "כובע", "שרשרת", "עגילים", "טבעת", "משקפי שמש", "שעון",
+]);
+
+function hebrewQuery(query) {
+  const tokens = String(query || "")
+    .toLowerCase()
+    .replace(/[^a-z0-9\s-]/g, " ")
+    .split(/\s+/)
+    .filter(Boolean);
+  const mapped = [];
+  for (const token of tokens) {
+    const hit = HEBREW_GLOSSARY[token] || HEBREW_GLOSSARY[token.replace(/-/g, "")];
+    if (hit && !mapped.includes(hit)) mapped.push(hit);
+  }
+  if (!mapped.length) return { full: "", primary: "" };
+  return {
+    full: mapped.join(" "),
+    primary: mapped.find((term) => HEBREW_GARMENT_HINTS.has(term)) || mapped[0],
+  };
+}
+
+async function shopifySearchHandles(entry, query, max = 20) {
+  const headers = {
+    "User-Agent": UA,
+    Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    "Accept-Language": entry.lang === "he" ? "he-IL,he;q=0.9,en;q=0.8" : "en-US,en;q=0.9",
+  };
+  let html = "";
+  try {
+    const response = await fetchWithTimeout(
+      `https://${entry.domain}/search?q=${encodeURIComponent(query)}&type=product`,
+      { headers },
+      15000,
+    );
+    if (!response.ok) return [];
+    html = await response.text();
+  } catch {
+    return [];
+  }
+  const handles = [];
+  const seen = new Set();
+  const pattern = /href="(?:\/(?:he|en|he-il|en-il))?\/products\/([^"?#]+)/gi;
+  let match;
+  while ((match = pattern.exec(html)) && handles.length < max) {
+    let handle = match[1];
+    try {
+      handle = decodeURIComponent(handle);
+    } catch {
+      // keep the raw handle
+    }
+    if (!handle || seen.has(handle)) continue;
+    seen.add(handle);
+    handles.push(handle);
+  }
+  return handles;
+}
+
+function shopifySearchItem(product, entry, domain) {
+  const handle = String(product?.handle || "").trim();
+  if (!handle) return null;
+  const title = cleanText(product.title) || handle;
+  const tags = tagList(product.tags);
+  const variants = Array.isArray(product.variants) ? product.variants : [];
+  const prices = variants
+    .map((variant) => Number(variant?.price))
+    .filter((value) => Number.isFinite(value) && value > 0);
+  const price = prices.length ? Math.min(...prices) : Number(product.price || 0) || 0;
+  const remote = product?.images?.[0]?.src || product?.image?.src || product?.image?.url || "";
+  return {
+    id: `${domain}:${handle}`,
+    handle,
+    domain,
+    vendor: entry.name,
+    title,
+    price,
+    currency: entry.currency || "USD",
+    url: `https://${domain}/products/${handle}`,
+    image: imageUrl(remote),
+    remote_image: remote,
+    category: inferCategory(title, product.product_type || "", tags.join(" ")),
+    tags: tags.slice(0, 12),
+  };
+}
+
+// Some Shopify markets (Fox, Renuar in Israel) close /search/suggest.json with
+// HTTP 417. Their storefront search page still renders product links, so read
+// the handles there and hydrate each one from /products/<handle>.json.
+async function shopifyHtmlSearch(entry, query, limit) {
+  const domain = entry.domain;
+  const max = Math.max(1, Math.min(Number(limit) || 10, 12));
+  const queries = [];
+  if (entry.lang === "he") {
+    const translated = hebrewQuery(query);
+    if (translated.full) queries.push(translated.full);
+    if (translated.primary && translated.primary !== translated.full) {
+      queries.push(translated.primary);
+    }
+  }
+  const original = String(query || "").trim();
+  if (original && !queries.includes(original)) queries.push(original);
+  if (!queries.length) return [];
+
+  const handles = [];
+  const seen = new Set();
+  for (const q of queries) {
+    if (handles.length >= max) break;
+    for (const handle of await shopifySearchHandles(entry, q, max * 2)) {
+      if (seen.has(handle)) continue;
+      seen.add(handle);
+      handles.push(handle);
+      if (handles.length >= max) break;
+    }
+  }
+
+  const items = await Promise.all(
+    handles.slice(0, max).map(async (handle) => {
+      try {
+        const { data } = await fetchShopifyJson(
+          `https://${domain}/products/${encodeURIComponent(handle)}.json`,
+        );
+        const product = data?.product;
+        return product ? shopifySearchItem(product, entry, domain) : null;
+      } catch {
+        return null;
+      }
+    }),
+  );
+  return items.filter(Boolean);
+}
+
 async function shopifySearch(entry, query, limit) {
+  if (entry.platform === "shopify_html") return shopifyHtmlSearch(entry, query, limit);
   const domain = entry.domain;
   const url =
     `https://${domain}/search/suggest.json?q=${encodeURIComponent(query)}` +
     `&resources[type]=product&resources[limit]=${limit}`;
-  const { data: payload } = await fetchShopifyJson(url);
-  if (!payload) return [];
+  const { data: payload, status } = await fetchShopifyJson(url);
   const products = payload?.resources?.results?.products || [];
+  if (!products.length && status !== 200) {
+    // Suggest is blocked for this market; use the storefront search page.
+    return shopifyHtmlSearch(entry, query, limit);
+  }
   const items = [];
   for (const product of products) {
     const handle = String(product.handle || "").trim();
@@ -1096,7 +1319,7 @@ function colourLike(value) {
   );
 }
 
-async function fetchShopify(domain, handle, vendors) {
+async function fetchShopify(domain, handle, entry) {
   const { data: productData, status } = await fetchShopifyJson(
     `https://${domain}/products/${encodeURIComponent(handle)}.json`,
   );
@@ -1189,16 +1412,16 @@ async function fetchShopify(domain, handle, vendors) {
     colourFromText(body, tags.join(" "), colourNames.join(" ")),
   );
 
-  const entry = vendorForDomain(domain, vendors);
+  const vendor = entry || inferVendor(domain);
   const price = prices.length ? Math.min(...prices) : Number(product.price || 0);
   return {
     id: `${domain}:${handle}`,
     handle,
     domain,
-    vendor: entry.name,
+    vendor: vendor.name,
     title,
     price: Math.round(price * 100) / 100,
-    currency: entry.currency || "USD",
+    currency: vendor.currency || "USD",
     url: `https://${domain}/products/${handle}`,
     image: imageUrl(remote),
     remote_image: remote,
@@ -1291,21 +1514,23 @@ export async function search(env, query, vendor = "", maxPrice = 0, limit = 10) 
   query = String(query || "").trim();
   if (!query) return [];
   const profile = await loadProfile(env);
+  const country = normalizeCountry(profile.country);
   const target = String(profile.currency || "USD").toUpperCase();
-  const cacheKey = `${query.toLowerCase()}|${vendor}|${maxPrice}|${limit}|${target}`;
+  const cacheKey = `${country}|${query.toLowerCase()}|${vendor}|${maxPrice}|${limit}|${target}`;
   const hit = searchCache.get(cacheKey);
   if (hit && Date.now() - hit.at < SEARCH_TTL) return hit.results;
 
-  const vendors = await loadVendors(env);
+  // Only the shops configured for the client's country are searched.
+  const vendors = vendorsForCountry(await loadVendors(env), country);
   const selected = vendor ? vendors.filter((entry) => vendorMatches(entry, vendor)) : vendors;
   if (!selected.length) return [];
 
   const perVendor = Math.max(3, Math.min(limit, 10));
   const groups = await Promise.allSettled(
     selected.map((entry) =>
-      isShein(entry.domain)
+      entry.platform === "shein" || isShein(entry.domain)
         ? sheinSearch(entry, query, perVendor)
-        : isHm(entry.domain)
+        : entry.platform === "hm" || isHm(entry.domain)
           ? hmSearch(entry, query, perVendor)
           : shopifySearch(entry, query, perVendor),
     ),
@@ -1343,15 +1568,17 @@ export async function search(env, query, vendor = "", maxPrice = 0, limit = 10) 
   return results;
 }
 
-function buildProduct(env, domain, handle, ref, vendors) {
-  if (isShein(domain)) return fetchShein(domain, handle, ref, vendors);
-  if (isHm(domain)) return fetchHm(domain, handle, ref, vendors);
-  return fetchShopify(domain, handle, vendors);
+function buildProduct(env, domain, handle, ref, entry) {
+  if (isShein(domain)) return fetchShein(domain, handle, ref, entry);
+  if (isHm(domain)) return fetchHm(domain, handle, ref, entry);
+  return fetchShopify(domain, handle, entry);
 }
 
 export async function fetchProduct(env, ref, vendor = "", force = false) {
-  const vendors = await loadVendors(env);
-  const parts = parseRef(ref, vendor, vendors);
+  const profile = await loadProfile(env);
+  const allVendors = await loadVendors(env);
+  const activeVendors = vendorsForCountry(allVendors, profile.country);
+  const parts = parseRef(ref, vendor, activeVendors);
   const domain = parts.domain;
   const handle = parts.handle;
   const itemId = `${domain}:${handle}`;
@@ -1361,7 +1588,14 @@ export async function fetchProduct(env, ref, vendor = "", force = false) {
     if (!needsSheinRefresh(cached, SHEIN_PRICE_TTL_MS)) return cached;
   }
 
-  const item = await buildProduct(env, domain, handle, ref, vendors);
+  // Prefer the shop's entry in the active country (so www2.hm.com resolves to
+  // the right H&M market); fall back to another country's entry for its
+  // name/currency when a link is pasted from outside the selected market.
+  const entry =
+    vendorForDomain(domain, activeVendors) ||
+    vendorForDomain(domain, allVendors) ||
+    inferVendor(domain, ref);
+  const item = await buildProduct(env, domain, handle, ref, entry);
 
   wardrobe.items[itemId] = item;
   await saveWardrobe(env, wardrobe);
@@ -1423,6 +1657,23 @@ export async function probeStore(domain) {
   const { data } = await fetchShopifyJson(`https://${domain}/products.json?limit=1`);
   if (!data) throw new Error("This store does not expose product data.");
   return true;
+}
+
+/** The store's own selling currency, read from Shopify's cart endpoint. */
+export async function probeCurrency(domain) {
+  try {
+    const response = await fetchWithTimeout(
+      `https://${domain}/cart.js`,
+      { headers: { "User-Agent": UA, Accept: "application/json" } },
+      8000,
+    );
+    if (!response.ok) return "";
+    const payload = await response.json();
+    const code = String(payload?.currency || "").trim().toUpperCase();
+    return /^[A-Z]{3}$/.test(code) ? code : "";
+  } catch {
+    return "";
+  }
 }
 
 export { MAX_IMAGE_BYTES };

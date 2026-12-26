@@ -3,6 +3,7 @@ import { closeModal, escapeHtml, openModal, round1, toast } from "./dom.js";
 import { money, onChange, patch, state } from "./state.js";
 
 const MEASURES = ["height_cm", "bust_cm", "waist_cm", "hips_cm", "inseam_cm", "shoulder_cm", "underbust_cm"];
+const COUNTRY_NAMES = { IL: "Israel", US: "United States" };
 let unit = "cm";
 let savingProfile = false;
 
@@ -24,6 +25,44 @@ function syncCurrencySwitch() {
   if (!select) return;
   const currency = String(state.profile?.currency || "USD").toUpperCase();
   if (select.value !== currency) select.value = currency;
+}
+
+function syncCountrySwitch() {
+  const select = document.getElementById("country-switch");
+  if (!select) return;
+  const country = String(state.profile?.country || "IL").toUpperCase();
+  if (select.value !== country) select.value = country;
+}
+
+async function switchCountry(event) {
+  const select = event.target;
+  const next = String(select.value || "").toUpperCase();
+  const current = String(state.profile?.country || "IL").toUpperCase();
+  if (!next || next === current) {
+    syncCountrySwitch();
+    return;
+  }
+  select.disabled = true;
+  try {
+    // Only the shopping country changes; display currency and budget stay as
+    // they are. The server returns the shops active for the new country.
+    const result = await api.saveProfile({ country: next });
+    patch({
+      profile: result.profile,
+      wardrobe: result.wardrobe,
+      outfit: result.outfit,
+      saved: result.saved,
+      vendors: result.vendors ?? state.vendors,
+    });
+    renderVendors();
+    toast(`Shops switched to ${COUNTRY_NAMES[next] || next}.`);
+  } catch (error) {
+    select.value = current;
+    toast(error.message, true);
+  } finally {
+    select.disabled = false;
+    syncCountrySwitch();
+  }
 }
 
 async function switchCurrency(event) {
@@ -107,7 +146,13 @@ async function saveProfile(event) {
   if (submit) submit.disabled = true;
   try {
     const result = await api.saveProfile(readProfileForm());
-    patch({ profile: result.profile, wardrobe: result.wardrobe, outfit: result.outfit, saved: result.saved });
+    patch({
+      profile: result.profile,
+      wardrobe: result.wardrobe,
+      outfit: result.outfit,
+      saved: result.saved,
+      ...(result.vendors ? { vendors: result.vendors } : {}),
+    });
     syncCurrencySwitch();
     closeModal("modal-profile");
     toast("Brief saved — sizes recalculated.");
@@ -176,6 +221,11 @@ let savingSettings = false;
 function renderVendors() {
   const list = document.getElementById("vendor-list");
   if (!list) return;
+  const label = document.getElementById("vendor-country-label");
+  if (label) {
+    const country = String(state.profile?.country || "IL").toUpperCase();
+    label.textContent = COUNTRY_NAMES[country] || "Israel";
+  }
   list.innerHTML = state.vendors
     .map(
       (vendor) => `<div class="vendor-row">
@@ -660,6 +710,8 @@ export function initProfile() {
 
   document.getElementById("currency-switch")?.addEventListener("change", switchCurrency);
   syncCurrencySwitch();
+  document.getElementById("country-switch")?.addEventListener("change", switchCountry);
+  syncCountrySwitch();
 
   document.getElementById("settings-form")?.addEventListener("submit", (event) => {
     event.preventDefault();
@@ -696,5 +748,6 @@ export function initProfile() {
     const budgetUnit = document.getElementById("budget-modal-unit");
     if (budgetUnit) budgetUnit.textContent = budgetCurrency();
     syncCurrencySwitch();
+    syncCountrySwitch();
   });
 }

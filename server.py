@@ -41,7 +41,8 @@ def _bootstrap() -> dict:
         "outfit": state.outfit_payload(profile),
         "chat": store.load_chat(),
         "settings": store.public_settings(),
-        "vendors": store.load_vendors(),
+        "vendors": store.vendors_for_country(store.load_vendors(), profile.get("country")),
+        "countries": store.COUNTRY_OPTIONS,
         "defaults": {
             "profile": store.DEFAULT_PROFILE,
             "models": {
@@ -150,6 +151,7 @@ class Handler(BaseHTTPRequestHandler):
                     "wardrobe": state.wardrobe_payload(profile),
                     "outfit": state.outfit_payload(profile),
                     "settings": store.public_settings(),
+                    "vendors": store.vendors_for_country(store.load_vendors(), profile.get("country")),
                 })
                 return
 
@@ -254,6 +256,12 @@ class Handler(BaseHTTPRequestHandler):
 
             if path == "/api/profile":
                 patch = dict(body)
+                if "country" in patch:
+                    requested = str(patch.get("country") or "").strip().upper()
+                    if requested not in store.COUNTRIES:
+                        self._error("Choose Israel or the United States.", 400)
+                        return
+                    patch["country"] = requested
                 current = store.load_profile()
                 new_currency = str(patch.get("currency") or "").upper()
                 old_currency = str(current.get("currency") or "USD").upper()
@@ -268,6 +276,9 @@ class Handler(BaseHTTPRequestHandler):
                     "profile": profile,
                     "wardrobe": state.wardrobe_payload(profile),
                     "outfit": state.outfit_payload(profile),
+                    # A country change can seed the new market's shops, so the
+                    # client always gets the active list back.
+                    "vendors": store.vendors_for_country(store.load_vendors(), profile.get("country")),
                 })
                 return
 
@@ -491,35 +502,60 @@ class Handler(BaseHTTPRequestHandler):
                 if not re.fullmatch(r"[a-z0-9.-]+\.[a-z]{2,}", domain):
                     self._error("Enter a shop domain such as shop.example.com.", 400)
                     return
+                if vendors._is_hm(domain):
+                    domain = "www2.hm.com"
+                profile = store.load_profile()
+                country = store.normalize_country(profile.get("country"))
                 vendors_list = store.load_vendors()
-                if any(v["domain"] == domain for v in vendors_list):
+                reg = store.registry_store(domain, country)
+                canonical = str((reg or {}).get("domain") or domain).lower()
+                if any(v["domain"] == canonical and v.get("country") == country for v in vendors_list):
                     self._error("That store is already connected.", 400)
                     return
-                if vendors._is_shein(domain):
-                    currency = {"il.shein.com": "ILS", "us.shein.com": "USD",
-                                "uk.shein.com": "GBP", "eu.shein.com": "EUR"}.get(domain, "USD")
-                    vendors_list.append({"name": name or "SHEIN", "domain": domain, "currency": currency})
+                if vendors._is_shein(canonical) or vendors._is_hm(canonical):
+                    currency = None
+                    if vendors._is_shein(canonical):
+                        currency = {"il.shein.com": "ILS", "us.shein.com": "USD",
+                                    "uk.shein.com": "GBP", "eu.shein.com": "EUR"}.get(canonical, "USD")
+                    entry = store.normalize_vendor(
+                        {"name": name, "domain": canonical, "currency": currency, "country": country},
+                        country,
+                    )
+                    vendors_list.append(entry)
                     store.save_vendors(vendors_list)
-                    self._json({"vendors": store.load_vendors()})
+                    self._json({"vendors": store.vendors_for_country(store.load_vendors(), country)})
                     return
                 try:
-                    probe = vendors._get(f"https://{domain}/products.json?limit=1", attempts=1, timeout=12)
-                    if probe.status_code != 200:
-                        raise ValueError("This store does not expose product data.")
-                    probe.json()
+                    vendors.probe_store(canonical)
                 except Exception as exc:  # noqa: BLE001
                     self._error(f"Couldn't connect to that store: {exc}", 400)
                     return
-                vendors_list.append({"name": name or domain.split(".")[0].capitalize(), "domain": domain})
+                currency = ((reg or {}).get("currency") or vendors.probe_currency(canonical))
+                entry = store.normalize_vendor(
+                    {
+                        "name": name or canonical.split(".")[0].capitalize(),
+                        "domain": canonical,
+                        "country": country,
+                        "currency": currency,
+                    },
+                    country,
+                )
+                vendors_list.append(entry)
                 store.save_vendors(vendors_list)
-                self._json({"vendors": store.load_vendors()})
+                self._json({"vendors": store.vendors_for_country(store.load_vendors(), country)})
                 return
 
             if path == "/api/vendors/remove":
                 domain = str(body.get("domain") or "").strip().lower()
-                vendors_list = [v for v in store.load_vendors() if v["domain"] != domain]
+                country = store.normalize_country(store.load_profile().get("country"))
+                # Only detach the shop from the active country: H&M (and any shop
+                # available in both markets) stays connected for the other country.
+                vendors_list = [
+                    v for v in store.load_vendors()
+                    if not (v["domain"] == domain and v.get("country") == country)
+                ]
                 store.save_vendors(vendors_list)
-                self._json({"vendors": store.load_vendors()})
+                self._json({"vendors": store.vendors_for_country(store.load_vendors(), country)})
                 return
 
             self._error("Not found.", 404)

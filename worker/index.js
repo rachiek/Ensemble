@@ -4,6 +4,8 @@ import { convert } from "./money.js";
 import { generate, RenderError, serveRender } from "./render.js";
 import { outfitPayload, savedPayload, wardrobePayload } from "./state.js";
 import {
+  COUNTRIES,
+  COUNTRY_OPTIONS,
   DEFAULT_PROFILE,
   IMAGE_MODELS,
   loadChat,
@@ -12,13 +14,17 @@ import {
   loadSaved,
   loadVendors,
   loadWardrobe,
+  normalizeCountry,
+  normalizeVendor,
   publicSettings,
+  registryStore,
   saveChat,
   saveOutfit,
   saveProfile,
   saveSaved,
   saveSettings,
   saveVendors,
+  vendorsForCountry,
 } from "./store.js";
 import * as cart from "./cart.js";
 import * as p2b from "./prompt2bot.js";
@@ -73,7 +79,8 @@ async function bootstrap(env, origin) {
     saved: await savedPayload(env, profile),
     chat: await loadChat(env),
     settings: await publicSettings(env, origin),
-    vendors: await loadVendors(env),
+    vendors: vendorsForCountry(await loadVendors(env), profile.country),
+    countries: COUNTRY_OPTIONS,
     defaults: {
       profile: DEFAULT_PROFILE,
       models: DEFAULT_MODELS,
@@ -186,39 +193,53 @@ async function addVendor(env, body) {
     return fail("Enter a shop domain such as shop.example.com.", 400);
   }
   if (vendors.isHm(domain)) domain = "www2.hm.com";
+  const profile = await loadProfile(env);
+  const country = normalizeCountry(profile.country);
   const vendorsList = await loadVendors(env);
-  if (vendorsList.some((entry) => entry.domain === domain)) {
+  const active = () => vendorsForCountry(vendorsList, country);
+  // Prefer the registry's canonical domain (fox.co.il → www.fox.co.il) and
+  // its platform settings for stores we already know in this country.
+  const reg = registryStore(domain, country);
+  const canonical = String(reg?.domain || domain).toLowerCase();
+  if (active().some((entry) => entry.domain === canonical)) {
     return fail("That store is already connected.", 400);
   }
-  if (vendors.isHm(domain)) {
-    vendorsList.push({ name: name || "H&M Israel", domain, currency: "ILS" });
+
+  if (vendors.isHm(canonical) || vendors.isShein(canonical)) {
+    const currency = vendors.isShein(canonical)
+      ? {
+          "il.shein.com": "ILS",
+          "us.shein.com": "USD",
+          "uk.shein.com": "GBP",
+          "eu.shein.com": "EUR",
+        }[canonical] || "USD"
+      : undefined;
+    const entry = normalizeVendor({ name, domain: canonical, currency, country }, country);
+    vendorsList.push(entry);
     await saveVendors(env, vendorsList);
-    return json({ vendors: await loadVendors(env) });
+    return json({ vendors: active() });
   }
-  if (vendors.isShein(domain)) {
-    const currency =
-      {
-        "il.shein.com": "ILS",
-        "us.shein.com": "USD",
-        "uk.shein.com": "GBP",
-        "eu.shein.com": "EUR",
-      }[domain] || "USD";
-    vendorsList.push({ name: name || "SHEIN", domain, currency });
-    await saveVendors(env, vendorsList);
-    return json({ vendors: await loadVendors(env) });
-  }
+
   try {
-    await vendors.probeStore(domain);
+    await vendors.probeStore(canonical);
   } catch (error) {
     return fail(`Couldn't connect to that store: ${error.message || error}`, 400);
   }
-  vendorsList.push({
-    name: name || domain.split(".")[0].replace(/^./, (c) => c.toUpperCase()),
-    domain,
-    currency: "USD",
-  });
+  const currency = registryStore(canonical, country)?.currency || (await vendors.probeCurrency(canonical));
+  const entry = normalizeVendor(
+    {
+      name:
+        name ||
+        canonical.split(".")[0].replace(/^./, (c) => c.toUpperCase()),
+      domain: canonical,
+      country,
+      currency,
+    },
+    country,
+  );
+  vendorsList.push(entry);
   await saveVendors(env, vendorsList);
-  return json({ vendors: await loadVendors(env) });
+  return json({ vendors: active() });
 }
 
 async function handlePost(env, request, path, origin) {
@@ -236,6 +257,13 @@ async function handlePost(env, request, path, origin) {
   try {
     if (path === "/api/profile") {
       const patch = { ...body };
+      if ("country" in patch) {
+        const requested = String(patch.country || "").trim().toUpperCase();
+        if (!Object.prototype.hasOwnProperty.call(COUNTRIES, requested)) {
+          return fail("Choose Israel or the United States.", 400);
+        }
+        patch.country = requested;
+      }
       const current = await loadProfile(env);
       const newCurrency = String(patch.currency || "").toUpperCase();
       const oldCurrency = String(current.currency || "USD").toUpperCase();
@@ -250,6 +278,9 @@ async function handlePost(env, request, path, origin) {
         wardrobe: await wardrobePayload(env, profile),
         outfit: await outfitPayload(env, profile),
         saved: await savedPayload(env, profile),
+        // A country change can seed the new market's shops, so the client
+        // always gets the active list back with the saved profile.
+        vendors: vendorsForCountry(await loadVendors(env), profile.country),
       });
     }
 
@@ -509,9 +540,15 @@ async function handlePost(env, request, path, origin) {
 
     if (path === "/api/vendors/remove") {
       const domain = String(body.domain || "").trim().toLowerCase();
-      const vendorsList = (await loadVendors(env)).filter((entry) => entry.domain !== domain);
+      const profile = await loadProfile(env);
+      const country = normalizeCountry(profile.country);
+      // Only detach the shop from the active country: H&M (and any shop
+      // available in both markets) stays connected for the other country.
+      const vendorsList = (await loadVendors(env)).filter(
+        (entry) => !(entry.domain === domain && normalizeCountry(entry.country) === country),
+      );
       await saveVendors(env, vendorsList);
-      return json({ vendors: await loadVendors(env) });
+      return json({ vendors: vendorsForCountry(await loadVendors(env), country) });
     }
 
     return fail("Not found.", 404);
@@ -535,6 +572,7 @@ async function handleGet(env, request, url, origin) {
       outfit: await outfitPayload(env, profile),
       saved: await savedPayload(env, profile),
       settings: await publicSettings(env, origin),
+      vendors: vendorsForCountry(await loadVendors(env), profile.country),
     });
   }
 

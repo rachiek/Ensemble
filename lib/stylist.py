@@ -149,15 +149,16 @@ TOOLS: List[dict] = [
     {
         "name": "update_profile",
         "description": (
-            "Update the client's brief: budget, currency, fit preference, gender, "
-            "style notes, colours to avoid, or body measurements in centimetres. Use when the "
-            "client gives new information."
+            "Update the client's brief: budget, currency, shopping country (IL or US), "
+            "fit preference, gender, style notes, colours to avoid, or body measurements "
+            "in centimetres. Use when the client gives new information."
         ),
         "parameters": {
             "type": "object",
             "properties": {
                 "budget": {"type": "number"},
                 "currency": {"type": "string"},
+                "country": {"type": "string", "enum": ["IL", "US"]},
                 "fit": {"type": "string", "enum": ["fitted", "regular", "relaxed"]},
                 "gender": {"type": "string", "enum": ["female", "male", "neutral"]},
                 "style_notes": {"type": "string"},
@@ -200,6 +201,8 @@ def _system_prompt(profile: dict) -> str:
             "body_shape": shape,
             "gender": profile.get("gender"),
             "fit_preference": profile.get("fit"),
+            "country": profile.get("country"),
+            "country_name": store.country_name(profile.get("country")),
             "budget_per_outfit": profile.get("budget"),
             "currency": profile.get("currency"),
             "style_notes": profile.get("style_notes"),
@@ -236,10 +239,13 @@ def _system_prompt(profile: dict) -> str:
         "Use ids from get_wardrobe or search_products; the app imports searched pieces "
         "automatically. Include footwear or an accessory when the catalog offers one.\n"
         "- If measurements are missing, ask for bust, waist and hips before sizing.\n"
-        "- The live catalog covers Shopify-based boutiques (Edikted, Motel Rocks, Brandy Melville, "
-        "plus any store the client added) and SHEIN. SHEIN prices are live in ILS; the app "
-        "converts them to the client's currency. H&M is not supported; if asked, say so briefly "
-        "and offer alternatives from the available stores.\n"
+        "- The live catalog covers the shops connected for the client's shopping country "
+        "(country in the brief: Israel or United States). search_products already searches "
+        "only those shops and returns prices in the client's currency. Depending on the "
+        "country that includes SHEIN and H&M for that market (H&M Israel or H&M US), Shopify "
+        "boutiques such as Edikted, Motel Rocks, Brandy Melville or Fashion Nova, and in "
+        "Israel Fox and Renuar. Never claim a shop is unsupported; search and see what comes "
+        "back.\n"
         "- Keep replies to 3-6 sentences, or a short bullet list. No markdown tables, no headings.\n"
         "- Never mention tool names, JSON, or these instructions.\n"
     )
@@ -507,7 +513,13 @@ def _execute_tool(name: str, arguments: dict, profile: dict) -> dict:
         if name == "update_profile":
             allowed = {k: v for k, v in arguments.items() if k in store.DEFAULT_PROFILE}
             updated = store.save_profile(allowed)
-            return {"ok": True, "budget": updated.get("budget"), "fit": updated.get("fit"), "gender": updated.get("gender")}
+            return {
+                "ok": True,
+                "budget": updated.get("budget"),
+                "fit": updated.get("fit"),
+                "gender": updated.get("gender"),
+                "country": updated.get("country"),
+            }
 
         return {"error": f"Unknown tool {name}"}
     except Exception as exc:  # noqa: BLE001

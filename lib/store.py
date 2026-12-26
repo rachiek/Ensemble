@@ -31,6 +31,7 @@ DEFAULT_PROFILE = {
     "shoulder_cm": 38,
     "underbust_cm": 74,
     "fit": "regular",          # fitted | regular | relaxed
+    "country": "IL",           # IL | US — which shops search fans out over
     "budget": 150,
     "currency": "USD",
     "style_notes": "",
@@ -84,13 +85,150 @@ IMAGE_ENV_KEYS = {
 
 RENDER_PROMPT_VERSION = 1
 
-DEFAULT_VENDORS = [
-    {"name": "Edikted", "domain": "edikted.com", "currency": "USD"},
-    {"name": "Motel Rocks", "domain": "motelrocks.com", "currency": "GBP"},
-    {"name": "Brandy Melville", "domain": "brandymelvilleusa.com", "currency": "USD"},
-    {"name": "Allbirds", "domain": "allbirds.com", "currency": "USD"},
-    {"name": "SHEIN", "domain": "il.shein.com", "currency": "ILS"},
+# ---------- countries & store registry ----------
+# profile.country decides which shops search fans out over. It is deliberately
+# separate from profile.currency (display denomination). Every vendor entry is
+# {name, domain, currency, country, platform, ...} where platform is one of
+# "shein" | "hm" | "shopify" | "shopify_html".
+# H&M needs market + locale because the Israeli and US storefronts share
+# www2.hm.com. Fox and Renuar are Israeli Shopify shops whose suggest endpoint
+# is closed (HTTP 417), so they use the storefront search page
+# ("shopify_html") and are queried with a Hebrew translation of the search
+# terms ("lang": "he"). Registry entries are only defaults: the client can
+# remove or add shops per country in Settings.
+COUNTRIES = {
+    "IL": {
+        "code": "IL",
+        "name": "Israel",
+        "currency": "ILS",
+        "stores": [
+            {"name": "SHEIN", "domain": "il.shein.com", "currency": "ILS", "platform": "shein"},
+            {"name": "H&M Israel", "domain": "www2.hm.com", "currency": "ILS", "platform": "hm",
+             "market": "hw_il", "locale": ""},
+            {"name": "Fox", "domain": "fox.co.il", "currency": "ILS", "platform": "shopify_html",
+             "lang": "he"},
+            {"name": "Renuar", "domain": "renuar.co.il", "currency": "ILS",
+             "platform": "shopify_html", "lang": "he"},
+            {"name": "Edikted", "domain": "edikted.com", "currency": "USD", "platform": "shopify"},
+            {"name": "Motel Rocks", "domain": "motelrocks.com", "currency": "GBP", "platform": "shopify"},
+            {"name": "Brandy Melville", "domain": "brandymelvilleusa.com", "currency": "USD",
+             "platform": "shopify"},
+            {"name": "Allbirds", "domain": "allbirds.com", "currency": "USD", "platform": "shopify"},
+        ],
+    },
+    "US": {
+        "code": "US",
+        "name": "United States",
+        "currency": "USD",
+        "stores": [
+            {"name": "SHEIN", "domain": "us.shein.com", "currency": "USD", "platform": "shein"},
+            {"name": "H&M US", "domain": "www2.hm.com", "currency": "USD", "platform": "hm",
+             "market": "hw_us", "locale": "en_US"},
+            {"name": "Edikted", "domain": "edikted.com", "currency": "USD", "platform": "shopify"},
+            {"name": "Fashion Nova", "domain": "fashionnova.com", "currency": "USD", "platform": "shopify"},
+            {"name": "Oh Polly", "domain": "ohpolly.com", "currency": "USD", "platform": "shopify"},
+            {"name": "Gymshark", "domain": "gymshark.com", "currency": "USD", "platform": "shopify"},
+            {"name": "White Fox Boutique", "domain": "whitefoxboutique.com", "currency": "USD",
+             "platform": "shopify"},
+            {"name": "Meshki", "domain": "meshki.com", "currency": "USD", "platform": "shopify"},
+            {"name": "Brandy Melville", "domain": "brandymelvilleusa.com", "currency": "USD",
+             "platform": "shopify"},
+            {"name": "Allbirds", "domain": "allbirds.com", "currency": "USD", "platform": "shopify"},
+            {"name": "Motel Rocks", "domain": "motelrocks.com", "currency": "GBP", "platform": "shopify"},
+        ],
+    },
+}
+
+COUNTRY_OPTIONS = [
+    {"code": country["code"], "name": country["name"], "currency": country["currency"]}
+    for country in COUNTRIES.values()
 ]
+
+
+def _clone(value):
+    return json.loads(json.dumps(value))
+
+
+def _bare_domain(value: str) -> str:
+    text = str(value or "").strip().lower()
+    text = text.replace("https://", "").replace("http://", "")
+    text = text.split("/")[0]
+    return text[4:] if text.startswith("www.") else text
+
+
+def normalize_country(value, fallback: str = "IL") -> str:
+    code = str(value or "").strip().upper()
+    return code if code in COUNTRIES else fallback
+
+
+def country_name(value) -> str:
+    return COUNTRIES[normalize_country(value)]["name"]
+
+
+def stores_for_country(country) -> list:
+    code = normalize_country(country)
+    return [dict(_clone(store), country=code) for store in COUNTRIES[code]["stores"]]
+
+
+def registry_store(domain, country=None):
+    wanted = _bare_domain(domain)
+    if not wanted:
+        return None
+    codes = [normalize_country(country)] if country else list(COUNTRIES)
+    for code in codes:
+        for store in COUNTRIES[code]["stores"]:
+            if _bare_domain(store["domain"]) == wanted:
+                return dict(_clone(store), country=code)
+    return None
+
+
+def infer_platform(domain) -> str:
+    value = _bare_domain(domain)
+    if value == "shein.com" or value.endswith(".shein.com"):
+        return "shein"
+    if value == "hm.com" or value in ("www.hm.com", "www2.hm.com", "m.hm.com"):
+        return "hm"
+    return "shopify"
+
+
+def normalize_vendor(vendor, fallback_country: str = "IL"):
+    """Canonical shop entry, filling platform/market defaults from the registry."""
+    if not isinstance(vendor, dict) or not vendor.get("domain"):
+        return None
+    raw_domain = _bare_domain(vendor["domain"])
+    if not raw_domain:
+        return None
+    country = normalize_country(vendor.get("country") or fallback_country)
+    reg = registry_store(raw_domain, country) or registry_store(raw_domain)
+    entry_country = normalize_country(reg["country"]) if (reg and not vendor.get("country")) else country
+    entry = {
+        "name": str(vendor.get("name") or (reg or {}).get("name") or raw_domain).strip(),
+        "domain": str(reg["domain"] if reg else raw_domain).strip().lower(),
+        "currency": str(vendor.get("currency") or (reg or {}).get("currency") or "USD").upper(),
+        "country": entry_country,
+        "platform": str(vendor.get("platform") or (reg or {}).get("platform")
+                        or infer_platform(raw_domain)),
+    }
+    market = vendor.get("market") or (reg or {}).get("market")
+    if market:
+        entry["market"] = str(market)
+    if "locale" in vendor:
+        entry["locale"] = str(vendor.get("locale") or "")
+    elif reg and "locale" in reg:
+        entry["locale"] = str(reg.get("locale") or "")
+    lang = vendor.get("lang") or (reg or {}).get("lang")
+    if lang:
+        entry["lang"] = str(lang)
+    return entry
+
+
+def vendors_for_country(vendors, country) -> list:
+    code = normalize_country(country)
+    return [entry for entry in (vendors or [])
+            if isinstance(entry, dict) and normalize_country(entry.get("country")) == code]
+
+
+DEFAULT_VENDORS = stores_for_country("IL")
 
 
 def _path(name: str) -> str:
@@ -126,16 +264,20 @@ def load_profile() -> dict:
     stored = read("profile", {})
     if isinstance(stored, dict):
         profile.update({k: v for k, v in stored.items() if k in DEFAULT_PROFILE or k == "updated_at"})
+    profile["country"] = normalize_country(profile.get("country"))
     return profile
 
 
 def save_profile(patch: dict) -> dict:
     profile = load_profile()
+    previous_country = normalize_country(profile.get("country"))
     for key, value in (patch or {}).items():
         if key in DEFAULT_PROFILE:
-            profile[key] = value
+            profile[key] = normalize_country(value, previous_country) if key == "country" else value
     profile["updated_at"] = int(time.time())
     write("profile", profile)
+    if profile.get("country") != previous_country:
+        seed_country_vendors(profile["country"])
     return profile
 
 
@@ -391,24 +533,58 @@ def save_chat(messages: list) -> dict:
     return data
 
 
+def _clean_vendor_list(data) -> list:
+    clean, seen = [], set()
+    for vendor in data or []:
+        entry = normalize_vendor(vendor)
+        if not entry:
+            continue
+        key = (entry["country"], entry["domain"], entry.get("market") or "")
+        if key in seen:
+            continue
+        seen.add(key)
+        clean.append(entry)
+    return clean
+
+
 def load_vendors() -> list:
-    data = read("vendors", DEFAULT_VENDORS)
+    # No stored file yet means the list simply follows the profile's country.
+    country = normalize_country(load_profile().get("country"))
+    data = read("vendors", None)
     if not isinstance(data, list) or not data:
-        data = list(DEFAULT_VENDORS)
-    clean = []
-    for vendor in data:
-        if isinstance(vendor, dict) and vendor.get("domain"):
-            clean.append({
-                "name": str(vendor.get("name") or vendor["domain"]).strip(),
-                "domain": str(vendor["domain"]).strip().lower(),
-                "currency": str(vendor.get("currency") or "USD").upper(),
-            })
+        return stores_for_country(country)
+    clean = _clean_vendor_list(data)
+    return clean or stores_for_country(country)
+
+
+def seed_country_vendors(country) -> list:
+    """Called when the country changes.
+
+    If the client never customised their shops the defaults follow the new
+    country automatically; otherwise the new country's registry stores are
+    added alongside whatever is already there, so switching back keeps earlier
+    removals and additions intact.
+    """
+    code = normalize_country(country)
+    data = read("vendors", None)
+    if not isinstance(data, list) or not data:
+        return stores_for_country(code)
+    clean = _clean_vendor_list(data)
+    if not any(entry["country"] == code for entry in clean):
+        seen = {(entry["country"], entry["domain"], entry.get("market") or "") for entry in clean}
+        for store in stores_for_country(code):
+            key = (store["country"], store["domain"], store.get("market") or "")
+            if key in seen:
+                continue
+            seen.add(key)
+            clean.append(store)
+        save_vendors(clean)
     return clean
 
 
 def save_vendors(vendors: list) -> list:
-    write("vendors", vendors)
-    return vendors
+    write("vendors", _clean_vendor_list(vendors))
+    return load_vendors()
 
 
 # ---------- mannequin renders ----------

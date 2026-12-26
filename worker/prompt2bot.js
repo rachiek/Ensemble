@@ -2,7 +2,7 @@ import { hmacHex, timingSafeEqual } from "./crypto.js";
 import { fetchWithTimeout } from "./http.js";
 import { bodyShape } from "./sizing.js";
 import { compactWardrobe, outfitPayload } from "./state.js";
-import { loadProfile, p2bConfig, preferredBase, saveSettings } from "./store.js";
+import { countryName, loadProfile, p2bConfig, preferredBase, saveSettings } from "./store.js";
 import { TOOLS, executeTool } from "./stylist.js";
 
 const API_URL = "https://api.prompt2bot.com/api";
@@ -118,9 +118,9 @@ export function staticPrompt() {
     "You talk like a good stylist: warm, specific, never gushing or generic.\n\n" +
     "The app adds a live CLIENT BRIEF to the conversation on every message: body " +
     "measurements, body shape, gender (female, male or neutral), budget, " +
-    "currency, style notes, the current wardrobe and what is already on the outfit " +
-    "board. Treat that brief as current truth. Never ask for measurements that are " +
-    "already listed.\n\n" +
+    "currency, shopping country, style notes, the current wardrobe and what is " +
+    "already on the outfit board. Treat that brief as current truth. Never ask for " +
+    "measurements that are already listed.\n\n" +
     "HOW TO STYLE\n" +
     "- Build around colour: a dominant base, a supporting tone, one accent. Consider " +
     "value contrast, not just hue.\n" +
@@ -148,9 +148,9 @@ export function staticPrompt() {
     "app imports searched pieces automatically. Include footwear or an accessory " +
     "when the catalog offers one.\n" +
     "- remove_from_wardrobe: remove a piece from the working wardrobe.\n" +
-    "- update_profile: save a new budget, currency, fit preference, shopping " +
-    "category, style note, avoid list or measurements in centimetres when the " +
-    "client gives them.\n" +
+    "- update_profile: save a new budget, currency, shopping country (IL or US), " +
+    "fit preference, shopping category, style note, avoid list or measurements in " +
+    "centimetres when the client gives them.\n" +
     "- remote_config is an internal hook, not a tool you call.\n" +
     "- The client keeps a separate shopping cart called Saved pieces and adds to it " +
     "themselves. Never claim to have saved or bought something for them.\n\n" +
@@ -161,9 +161,13 @@ export function staticPrompt() {
     "remove pieces.\n" +
     "- Use the size recommendations supplied by the app. Do not recalculate sizes.\n" +
     "- If measurements are missing, ask for bust, waist and hips before sizing.\n" +
-    "- The live catalog covers Shopify-based boutiques (Edikted, Motel Rocks, Brandy " +
-    "Melville, plus any store the client added), SHEIN, and H&M Israel. SHEIN and H&M " +
-    "prices are live in ILS; the app converts them to the client's currency.\n" +
+    "- The live catalog covers the shops connected for the client's shopping country " +
+    "(client.country in the brief: Israel or United States). search_products already " +
+    "searches only those shops and returns prices in the client's currency. Depending " +
+    "on the country that includes SHEIN and H&M for that market (H&M Israel or H&M US), " +
+    "Shopify boutiques such as Edikted, Motel Rocks, Brandy Melville or Fashion Nova, " +
+    "and in Israel Fox and Renuar. Do not claim a shop is unsupported; search and see " +
+    "what comes back.\n" +
     "- Keep replies to 3-6 sentences, or a short bullet list. No markdown tables or " +
     "headings. Product links are welcome as [Shop <vendor>](https://…) using the exact " +
     "url from the tools. Never invent links. Never emit HTML, buttons or other UI " +
@@ -222,6 +226,8 @@ export async function conversationContext(env) {
       body_shape: shape,
       gender: profile.gender,
       fit_preference: profile.fit,
+      country: profile.country,
+      country_name: countryName(profile.country),
       budget_per_outfit: profile.budget,
       currency: profile.currency,
       style_notes: profile.style_notes,

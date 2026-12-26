@@ -29,6 +29,13 @@
   </nav>
 
   <div class="masthead__tools">
+    <label class="currency-switch" title="The country whose shops you search and buy from">
+      <span class="currency-switch__label">Country</span>
+      <select id="country-switch" aria-label="Shopping country">
+        <option value="IL">Israel</option>
+        <option value="US">US</option>
+      </select>
+    </label>
     <label class="currency-switch" title="Switch the currency used across the app">
       <span class="currency-switch__label">Currency</span>
       <select id="currency-switch" aria-label="Display currency">
@@ -421,14 +428,14 @@
       <div class="settings-divider"></div>
 
       <div class="settings-section">
-        <span class="meta-label">Connected shops</span>
+        <span class="meta-label">Connected shops · <span id="vendor-country-label">Israel</span></span>
         <div id="vendor-list" class="vendor-list"></div>
         <div id="vendor-form" class="vendor-form">
           <input id="vendor-domain" type="text" placeholder="shop.example.com" />
           <input id="vendor-name" type="text" placeholder="Name (optional)" />
           <button type="button" class="btn btn--line btn--sm" id="btn-add-vendor">Add</button>
         </div>
-        <p class="settings-note">Any Shopify store with a public product feed works. H&amp;M and SHEIN block direct access — they need a scraping API.</p>
+        <p class="settings-note">Search only covers shops for the country selected next to Currency in the header. Anyone can add a Shopify store with a public product feed; SHEIN and H&amp;M are built in for Israel and the US.</p>
       </div>
 
       <div class="settings-divider"></div>
