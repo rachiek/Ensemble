@@ -147,7 +147,8 @@ fi
 
 # Cap the push so a stalled network call cannot hang the server backup loop
 # (which would leave the lock behind when its timeout kills this script).
-if timeout 90 git push origin HEAD >/dev/null 2>&1; then
+# macOS has no coreutils `timeout`, so enforce the cap with Python.
+if python3 -c 'import subprocess, sys; sys.exit(subprocess.call(["git", "push", "origin", "HEAD"], timeout=int(sys.argv[1])))' 90 >/dev/null 2>&1; then
   say "pushed $ahead commit(s) to origin"
 else
   # Offline is normal (laptop asleep, no wifi). The next run retries.
