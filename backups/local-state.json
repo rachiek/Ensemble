@@ -16,7 +16,7 @@
         "il.shein.com:87963466"
       ],
       "title": "Desert Tactical Burn Look",
-      "updated_at": 1796674657
+      "updated_at": 1798310096
     },
     "profile.json": {
       "avoid": "skirts",
@@ -452,7 +452,7 @@
           "material": [],
           "matte": false,
           "price": 82.33,
-          "price_checked_at": 1798303912316,
+          "price_checked_at": 1798310045291,
           "product_type": "Women Sports Leggings",
           "remote_image": "https://img.ltwebstatic.com/v4/j/spmp/2026/10/19/7c/17924004775a166e6cd6dfc5a99ea108091c1782ac_thumbnail_405x552.jpg",
           "sheen": false,
@@ -506,8 +506,8 @@
             "Mesh"
           ],
           "matte": false,
-          "price": 96.29,
-          "price_checked_at": 1798303910165,
+          "price": 153.82,
+          "price_checked_at": 1798310042733,
           "product_type": "Men Waist Bags",
           "remote_image": "https://img.ltwebstatic.com/v4/p/spmp/2026/03/08/9f/1772935795b75a5924ce0831a0ec26cbf75a6abc1b_thumbnail_405x552.png",
           "sheen": false,
@@ -552,7 +552,7 @@
           ],
           "matte": true,
           "price": 71.35,
-          "price_checked_at": 1798303910780,
+          "price_checked_at": 1798310043648,
           "product_type": "Men Beach Shorts",
           "remote_image": "https://img.ltwebstatic.com/v4/j/spmp/2026/07/01/2b/17828916360bb5839976e582108b9c7b6be7bab3b2_thumbnail_405x552.jpg",
           "sheen": false,
@@ -609,7 +609,7 @@
           "material": [],
           "matte": false,
           "price": 74.67,
-          "price_checked_at": 1798303909443,
+          "price_checked_at": 1798310042045,
           "product_type": "Women Pajama Sets",
           "remote_image": "https://img.ltwebstatic.com/v4/j/pi/2026/06/16/f3/178158252429e85d6ea0d4cefec11e451164749b77_thumbnail_405x552.jpg",
           "sheen": false,
@@ -670,7 +670,7 @@
           ],
           "matte": true,
           "price": 226.32,
-          "price_checked_at": 1798303912891,
+          "price_checked_at": 1798310046008,
           "product_type": "Women Sweater Pants",
           "remote_image": "https://img.ltwebstatic.com/v4/j/dps/PS202612087078/1c0c3cd6b2496e1b824c2441dbce63fe653bce0ddadb8455ede863777eb98671_thumbnail_405x552.jpg",
           "sheen": false,
@@ -724,8 +724,8 @@
           "image": "/media/608fd2533d43242b378f8c972e83.jpg",
           "material": [],
           "matte": false,
-          "price": 28.49,
-          "price_checked_at": 1798303911540,
+          "price": 23.95,
+          "price_checked_at": 1798310044581,
           "product_type": "Cycling Glasses",
           "remote_image": "https://img.ltwebstatic.com/v4/j/spmp/2025/10/22/8d/17611284766ed21ae0c655de990740bfc617740fc4_thumbnail_405x552.jpg",
           "sheen": false,
@@ -1120,7 +1120,7 @@
       }
     }
   },
-  "generated_at": 1798310030,
-  "generated_at_iso": "2026-12-26T20:33:50+0200",
+  "generated_at": 1798310319,
+  "generated_at_iso": "2026-12-26T20:38:39+0200",
   "note": "Local dev state. Keys, tokens and webhook secrets are redacted."
 }
