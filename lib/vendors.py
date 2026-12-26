@@ -686,9 +686,13 @@ def _hm_result(product: dict, entry: dict, domain: str) -> Optional[dict]:
 
 
 def _hm_search(entry: dict, query: str, limit: int) -> List[dict]:
-    products = _hm_api_search(entry, query, limit)
+    # Ask for extra rows so skipped children's items do not leave the result short.
+    fetch_limit = max(limit, min(int(limit) + 12, 36))
+    products = _hm_api_search(entry, query, fetch_limit)
     results, seen = [], set()
     for product in products:
+        if _is_hm_kids(product):
+            continue
         item = _hm_result(product, entry, entry["domain"])
         if not item or item["id"] in seen:
             continue
@@ -1007,16 +1011,16 @@ def _price_in(price: float, currency: str, target: str) -> float:
 HEBREW_GLOSSARY = {
     "dress": "שמלה", "dresses": "שמלה", "gown": "שמלה", "skirt": "חצאית", "skirts": "חצאית",
     "pants": "מכנסיים", "trousers": "מכנסיים", "jeans": "ג'ינס", "denim": "ג'ינס",
-    "shorts": "שורטס", "leggings": "טייץ", "top": "חולצה", "tops": "חולצה",
+    "shorts": "שורטים", "leggings": "טייץ", "top": "חולצה", "tops": "חולצה",
     "shirt": "חולצה", "shirts": "חולצה", "blouse": "חולצה", "tee": "טישרט",
-    "tshirt": "טישרט", "sweatshirt": "סווטשירט", "hoodie": "הודי", "sweater": "סריג",
+    "tshirt": "טישרט", "sweatshirt": "סווטשירט", "hoodie": "קפוצ'ון", "sweater": "סריג",
     "sweaters": "סריג", "jumper": "סריג", "knit": "סריג", "knitwear": "סריג",
     "cardigan": "קרדיגן", "jacket": "ג'קט", "jackets": "ג'קט", "coat": "מעיל",
-    "coats": "מעיל", "blazer": "בליزر", "trench": "טרנץ'", "puffer": "פוך", "vest": "אפודה",
+    "coats": "מעיל", "blazer": "בלייזר", "trench": "טרנץ'", "puffer": "פוך", "vest": "אפודה",
     "bodysuit": "בודי", "corset": "קורסט", "jumpsuit": "אוברול", "romper": "אוברול",
     "pajamas": "פיג'מה", "pyjamas": "פיג'מה", "swimsuit": "בגד ים", "boots": "מגפיים",
     "boot": "מגפיים", "shoes": "נעליים", "sneakers": "סניקרס", "sandals": "סנדלים",
-    "heels": "עקבים", "loafers": "מוקסינים", "flats": "בלטרינות", "bag": "תיק",
+    "heels": "עקבים", "loafers": "מוקסינים", "flats": "בלרינות", "bag": "תיק",
     "bags": "תיק", "tote": "תיק", "clutch": "קלאץ'", "backpack": "תיק גב", "belt": "חגורה",
     "belts": "חגורה", "scarf": "צעיף", "hat": "כובע", "cap": "כובע", "necklace": "שרשרת",
     "earrings": "עגילים", "ring": "טבעת", "bracelet": "צמיד", "sunglasses": "משקפי שמש",
@@ -1037,11 +1041,112 @@ HEBREW_GLOSSARY = {
 }
 
 HEBREW_GARMENT_HINTS = {
-    "שמלה", "חצאית", "מכנסיים", "ג'ינס", "שורטס", "חולצה", "טישרט", "סריג",
-    "קרדיגן", "ג'קט", "מעיל", "בליزر", "אפודה", "בודי", "קורסט", "אוברול",
+    "שמלה", "חצאית", "מכנסיים", "ג'ינס", "שורטים", "חולצה", "טישרט", "סריג",
+    "קרדיגן", "ג'קט", "מעיל", "בלייזר", "אפודה", "בודי", "קורסט", "אוברול",
     "פיג'מה", "מגפיים", "נעליים", "סניקרס", "סנדלים", "עקבים", "תיק", "חגורה",
     "צעיף", "כובע", "שרשרת", "עגילים", "טבעת", "משקפי שמש", "שעון",
 }
+
+
+# ---------- search quality helpers ----------
+
+# Shops like Fox and Renuar mix women/men/kids/baby lines in one catalogue.
+# The stylist dresses adults, so children's products are left out of search.
+_KIDS_VENDOR_TOKENS = {
+    "תינוקות", "תינוק", "ילדים", "ילד", "פעוטות", "פעוט", "בייבי", "בנות", "בנים",
+    "minime", "baby", "babies", "kids", "kid", "children", "child", "girls", "girl",
+    "boys", "boy", "toddler", "toddlers", "infant", "infants", "newborn", "newborns",
+    "nb", "n.b",
+}
+
+
+def _is_kids_vendor(vendor) -> bool:
+    tokens = [t for t in re.split(r"[^a-zא-ת0-9.]+", str(vendor or "").lower()) if t]
+    return any(token in _KIDS_VENDOR_TOKENS for token in tokens)
+
+
+def _is_kids_product(product: dict) -> bool:
+    return _is_kids_vendor((product or {}).get("vendor"))
+
+
+def _is_hm_kids(product: dict) -> bool:
+    """H&M category codes: ladies_dresses_flared, kids_girls_clothing_dresses_party."""
+    code = str((product or {}).get("mainCatCode") or "").lower()
+    return bool(re.search(r"(^|_)(kids|baby|children)(_|$)", code))
+
+
+# Fox's storefront search cards carry the department in the image alt text,
+# e.g. alt="FOX תינוקות בנות אחר שמלה ..." vs "FOX נשים חולצה ...".
+_KIDS_CARD_PREFIXES = (
+    "תינוקות בנים", "תינוקות בנות", "ילדים יוניסקס", "ילדים", "תינוקות",
+    "בנות", "בנים", "N.B בנות", "N.B בנים", "N.B", "NB", "MINIME",
+)
+
+
+def _is_kids_card_alt(alt: str) -> bool:
+    text = (alt or "").strip()
+    if not text.startswith("FOX "):
+        return False
+    rest = text[4:]
+    return any(rest == prefix or rest.startswith(prefix + " ") for prefix in _KIDS_CARD_PREFIXES)
+
+
+def _department_params(entry: dict, gender: str = "neutral") -> dict:
+    department = (entry or {}).get("department")
+    if not isinstance(department, dict) or not department.get("filter"):
+        return {}
+    key = str(gender or "neutral").lower()
+    value = (department.get(key) or department.get("neutral")
+             or department.get("female") or department.get("default"))
+    return {department["filter"]: str(value)} if value else {}
+
+
+_QUERY_STOPWORDS = {
+    "a", "an", "the", "and", "or", "for", "with", "of", "to", "in", "on", "under",
+    "over", "my", "me", "some", "any", "new", "look", "outfit", "outfits", "style",
+}
+_HEBREW_TO_ENGLISH = {}
+for _english, _hebrew in HEBREW_GLOSSARY.items():
+    _HEBREW_TO_ENGLISH.setdefault(_hebrew, _english)
+del _english, _hebrew
+
+
+def _query_tokens(query: str) -> List[List[str]]:
+    """Expand each query word to the English/Hebrew forms a product title may use."""
+    raw = [t for t in re.split(r"[^a-z0-9א-ת-]+", (query or "").lower()) if t]
+    tokens: List[List[str]] = []
+    seen = set()
+    for token in raw:
+        clean = token.replace("-", "")
+        if len(clean) < 2 or clean in _QUERY_STOPWORDS or clean in seen:
+            continue
+        seen.add(clean)
+        variants = [token, clean]
+        hebrew = HEBREW_GLOSSARY.get(token) or HEBREW_GLOSSARY.get(clean)
+        if hebrew:
+            variants.append(hebrew)
+        else:
+            english = _HEBREW_TO_ENGLISH.get(token) or _HEBREW_TO_ENGLISH.get(clean)
+            if english:
+                variants.append(english)
+        tokens.append(list(dict.fromkeys(v for v in variants if v)))
+    return tokens
+
+
+def _title_has_term(title: str, term: str) -> bool:
+    text = str(title or "").lower()
+    value = str(term or "").lower()
+    if not value or not text:
+        return False
+    if value in text:
+        return True
+    # Hebrew words inflect (שמלה → שמלת/שמלות) and English ones pluralise
+    # (dress → dresses); a one-letter stem covers both without matching short words.
+    return len(value) >= 4 and value[:-1] in text
+
+
+def _query_relevance(title: str, tokens: List[List[str]]) -> int:
+    return sum(1 for variants in tokens if any(_title_has_term(title, v) for v in variants))
 
 
 def _hebrew_query(query: str) -> tuple:
@@ -1057,16 +1162,67 @@ def _hebrew_query(query: str) -> tuple:
     return " ".join(mapped), primary
 
 
-def _shopify_search_handles(entry: dict, query: str, max_handles: int = 20) -> List[str]:
+def _parse_shopify_cards(page: str, max_cards: int = 20) -> List[tuple]:
+    """Read (handle, alt) pairs from a storefront search results page."""
+    cards: List[tuple] = []
+    seen = set()
+
+    def add(raw_handle: str, alt: str = "") -> None:
+        if not raw_handle or len(cards) >= max_cards:
+            return
+        handle = urllib.parse.unquote(str(raw_handle)).strip()
+        if not handle or handle in seen:
+            return
+        seen.add(handle)
+        cards.append((handle, " ".join((alt or "").split())))
+
+    # Fox theme: <div class="product-grid-item" data-product-block> cards.
+    if "data-product-block" in page:
+        for block in re.findall(r"data-product-block.*?(?=data-product-block|$)", page, re.S):
+            if len(cards) >= max_cards:
+                break
+            link = re.search(r'href="(?:/(?:he|en|he-il|en-il))?/products/([^"?#]+)', block, re.I)
+            if not link:
+                continue
+            image = re.search(r'<img[^>]*\balt="([^"]*)"', block, re.I)
+            add(link.group(1), html.unescape(image.group(1)) if image else "")
+        return cards
+
+    # Renuar theme: <product-card handle="…"> custom element cards.
+    if "<product-card" in page:
+        for block in page.split("<product-card")[1:]:
+            if len(cards) >= max_cards:
+                break
+            link = (re.search(r'\bhandle="([^"]+)"', block, re.I)
+                    or re.search(r'href="(?:/(?:he|en|he-il|en-il))?/products/([^"?#]+)', block, re.I))
+            if not link:
+                continue
+            image = re.search(r'<img[^>]*\balt="([^"]*)"', block, re.I)
+            add(link.group(1), html.unescape(image.group(1)) if image else "")
+        return cards
+
+    # Any other theme: follow the product links in order.
+    for raw in re.findall(r'href="(?:/(?:he|en|he-il|en-il))?/products/([^"?#]+)', page, re.I):
+        if len(cards) >= max_cards:
+            break
+        add(raw)
+    return cards
+
+
+def _shopify_search_cards(entry: dict, query: str, max_cards: int = 20,
+                          extra_params: Optional[dict] = None) -> List[tuple]:
     headers = {
         "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
         "Accept-Language": "he-IL,he;q=0.9,en;q=0.8" if entry.get("lang") == "he" else "en-US,en;q=0.9",
     }
+    params = {"q": query, "type": "product"}
+    if extra_params:
+        params.update(extra_params)
     try:
         response = _get(
             f"https://{entry['domain']}/search",
             attempts=1,
-            params={"q": query, "type": "product"},
+            params=params,
             headers=headers,
             timeout=15,
         )
@@ -1075,16 +1231,7 @@ def _shopify_search_handles(entry: dict, query: str, max_handles: int = 20) -> L
         page = response.text or ""
     except Exception:
         return []
-    handles, seen = [], set()
-    for raw in re.findall(r'href="(?:/(?:he|en|he-il|en-il))?/products/([^"?#]+)', page, re.I):
-        handle = urllib.parse.unquote(raw).strip()
-        if not handle or handle in seen:
-            continue
-        seen.add(handle)
-        handles.append(handle)
-        if len(handles) >= max_handles:
-            break
-    return handles
+    return _parse_shopify_cards(page, max_cards)
 
 
 def _shopify_search_item(product: dict, entry: dict, domain: str) -> Optional[dict]:
@@ -1133,11 +1280,14 @@ def _shopify_search_item(product: dict, entry: dict, domain: str) -> Optional[di
     }
 
 
-def _shopify_html_search(entry: dict, query: str, limit: int) -> List[dict]:
-    """Storefront search page → product handles → /products/<handle>.json.
+def _shopify_html_search(entry: dict, query: str, limit: int,
+                         gender: str = "neutral") -> List[dict]:
+    """Storefront search page → product cards → /products/<handle>.json.
 
     Some Shopify markets (Fox, Renuar in Israel) close /search/suggest.json
-    with HTTP 417, but the search page still renders product links.
+    with HTTP 417, but the search page still renders product cards. Shops with
+    a department filter (Fox) are queried inside the right department, and
+    children's products are skipped.
     """
     domain = entry["domain"]
     max_items = max(1, min(int(limit or 10), 12))
@@ -1154,16 +1304,18 @@ def _shopify_html_search(entry: dict, query: str, limit: int) -> List[dict]:
     if not queries:
         return []
 
+    extra = _department_params(entry, gender)
+    wanted = min(max_items + 4, 16)
     handles, seen = [], set()
     for candidate in queries:
-        if len(handles) >= max_items:
+        if len(handles) >= wanted:
             break
-        for handle in _shopify_search_handles(entry, candidate, max_items * 2):
-            if handle in seen:
+        for handle, alt in _shopify_search_cards(entry, candidate, wanted * 2, extra):
+            if handle in seen or _is_kids_card_alt(alt):
                 continue
             seen.add(handle)
             handles.append(handle)
-            if len(handles) >= max_items:
+            if len(handles) >= wanted:
                 break
 
     def load(handle: str):
@@ -1176,15 +1328,17 @@ def _shopify_html_search(entry: dict, query: str, limit: int) -> List[dict]:
             if response.status_code != 200:
                 return None
             product = (response.json() or {}).get("product")
-            return _shopify_search_item(product, entry, domain) if product else None
+            if not product or _is_kids_product(product):
+                return None
+            return _shopify_search_item(product, entry, domain)
         except Exception:
             return None
 
-    selected = handles[:max_items]
-    if not selected:
+    if not handles:
         return []
-    with ThreadPoolExecutor(max_workers=min(8, len(selected))) as pool:
-        return [item for item in pool.map(load, selected) if item]
+    with ThreadPoolExecutor(max_workers=min(8, len(handles))) as pool:
+        items = [item for item in pool.map(load, handles) if item]
+    return items[:max_items]
 
 
 def search(query: str, vendor: str = "", max_price: float = 0, limit: int = 10) -> List[dict]:
@@ -1194,7 +1348,8 @@ def search(query: str, vendor: str = "", max_price: float = 0, limit: int = 10) 
     profile = store.load_profile()
     country = store.normalize_country(profile.get("country"))
     target_currency = str(profile.get("currency") or "USD").upper()
-    cache_key = f"{country}|{query.lower()}|{vendor}|{max_price}|{limit}|{target_currency}"
+    gender = str(profile.get("gender") or "neutral").lower()
+    cache_key = f"{country}|{query.lower()}|{vendor}|{max_price}|{limit}|{target_currency}|{gender}"
     now = time.time()
     with _search_lock:
         hit = _search_cache.get(cache_key)
@@ -1240,7 +1395,7 @@ def search(query: str, vendor: str = "", max_price: float = 0, limit: int = 10) 
             # Registered market whose suggest endpoint is closed (Fox, Renuar):
             # go straight to the storefront search page.
             try:
-                for item in _shopify_html_search(entry, query, per_vendor):
+                for item in _shopify_html_search(entry, query, per_vendor, gender):
                     keep(item)
             except Exception:
                 pass
@@ -1262,7 +1417,7 @@ def search(query: str, vendor: str = "", max_price: float = 0, limit: int = 10) 
                 products = (payload.get("resources", {}).get("results", {}).get("products") or [])
             else:
                 # Suggest is blocked for this market; use the storefront search page.
-                for item in _shopify_html_search(entry, query, per_vendor):
+                for item in _shopify_html_search(entry, query, per_vendor, gender):
                     keep(item)
                 continue
         except Exception:
@@ -1295,7 +1450,15 @@ def search(query: str, vendor: str = "", max_price: float = 0, limit: int = 10) 
                 "tags": [str(t) for t in tags][:12],
             })
 
-    results.sort(key=lambda item: _price_in(item["price"], item.get("currency") or "USD", target_currency) or 10 ** 9)
+    # Products whose title matches the query (in English or Hebrew) come first;
+    # otherwise cheap accessories/basics would crowd out the actual garment.
+    tokens = _query_tokens(query)
+    results.sort(
+        key=lambda item: (
+            -_query_relevance(item.get("title") or "", tokens),
+            _price_in(item["price"], item.get("currency") or "USD", target_currency) or 10 ** 9,
+        )
+    )
     results = results[:limit]
     # Show every store in the brief's currency, not each shop's native one.
     for item in results:

@@ -106,7 +106,12 @@ COUNTRIES = {
             {"name": "H&M Israel", "domain": "www2.hm.com", "currency": "ILS", "platform": "hm",
              "market": "hw_il", "locale": ""},
             {"name": "Fox", "domain": "fox.co.il", "currency": "ILS", "platform": "shopify_html",
-             "lang": "he"},
+             "lang": "he",
+             # Fox's storefront is shared by women/men/kids/baby lines; its search
+             # taxonomy has a department filter without which "dress" returns mostly
+             # baby clothes.
+             "department": {"filter": "filter.p.m.custom.prep1",
+                            "female": "נשים", "neutral": "נשים", "male": "גברים"}},
             {"name": "Renuar", "domain": "renuar.co.il", "currency": "ILS",
              "platform": "shopify_html", "lang": "he"},
             {"name": "Edikted", "domain": "edikted.com", "currency": "USD", "platform": "shopify"},
@@ -219,6 +224,9 @@ def normalize_vendor(vendor, fallback_country: str = "IL"):
     lang = vendor.get("lang") or (reg or {}).get("lang")
     if lang:
         entry["lang"] = str(lang)
+    department = vendor.get("department") or (reg or {}).get("department")
+    if isinstance(department, dict) and department.get("filter"):
+        entry["department"] = _clone(department)
     return entry
 
 

@@ -986,10 +986,13 @@ async function hmApiSearch(entry, query, limit, page = 1) {
 }
 
 async function hmSearch(entry, query, limit) {
-  const products = await hmApiSearch(entry, query, limit);
+  // Ask for extra rows so skipped children's items do not leave the result short.
+  const fetchLimit = Math.max(limit, Math.min(Number(limit) + 12, 36));
+  const products = await hmApiSearch(entry, query, fetchLimit);
   const results = [];
   const seen = new Set();
   for (const product of products) {
+    if (isHmKids(product)) continue;
     const item = hmResult(product, entry, entry.domain);
     if (!item || seen.has(item.id)) continue;
     seen.add(item.id);
@@ -1091,16 +1094,16 @@ async function fetchShopifyJson(url, timeout = 12000) {
 const HEBREW_GLOSSARY = {
   dress: "שמלה", dresses: "שמלה", gown: "שמלה", skirt: "חצאית", skirts: "חצאית",
   pants: "מכנסיים", trousers: "מכנסיים", jeans: "ג'ינס", denim: "ג'ינס",
-  shorts: "שורטס", leggings: "טייץ", top: "חולצה", tops: "חולצה",
+  shorts: "שורטים", leggings: "טייץ", top: "חולצה", tops: "חולצה",
   shirt: "חולצה", shirts: "חולצה", blouse: "חולצה", tee: "טישרט",
-  tshirt: "טישרט", sweatshirt: "סווטשירט", hoodie: "הודי", sweater: "סריג",
+  tshirt: "טישרט", sweatshirt: "סווטשירט", hoodie: "קפוצ'ון", sweater: "סריג",
   sweaters: "סריג", jumper: "סריג", knit: "סריג", knitwear: "סריג",
   cardigan: "קרדיגן", jacket: "ג'קט", jackets: "ג'קט", coat: "מעיל",
-  coats: "מעיל", blazer: "בליزر", trench: "טרנץ'", puffer: "פוך", vest: "אפודה",
+  coats: "מעיל", blazer: "בלייזר", trench: "טרנץ'", puffer: "פוך", vest: "אפודה",
   bodysuit: "בודי", corset: "קורסט", jumpsuit: "אוברול", romper: "אוברול",
   pajamas: "פיג'מה", pyjamas: "פיג'מה", swimsuit: "בגד ים", boots: "מגפיים",
   boot: "מגפיים", shoes: "נעליים", sneakers: "סניקרס", sandals: "סנדלים",
-  heels: "עקבים", loafers: "מוקסינים", flats: "בלטרינות", bag: "תיק",
+  heels: "עקבים", loafers: "מוקסינים", flats: "בלרינות", bag: "תיק",
   bags: "תיק", tote: "תיק", clutch: "קלאץ'", backpack: "תיק גב", belt: "חגורה",
   belts: "חגורה", scarf: "צעיף", hat: "כובע", cap: "כובע", necklace: "שרשרת",
   earrings: "עגילים", ring: "טבעת", bracelet: "צמיד", sunglasses: "משקפי שמש",
@@ -1121,11 +1124,115 @@ const HEBREW_GLOSSARY = {
 };
 
 const HEBREW_GARMENT_HINTS = new Set([
-  "שמלה", "חצאית", "מכנסיים", "ג'ינס", "שורטס", "חולצה", "טישרט", "סריג",
-  "קרדיגן", "ג'קט", "מעיל", "בליزر", "אפודה", "בודי", "קורסט", "אוברול",
+  "שמלה", "חצאית", "מכנסיים", "ג'ינס", "שורטים", "חולצה", "טישרט", "סריג",
+  "קרדיגן", "ג'קט", "מעיל", "בלייזר", "אפודה", "בודי", "קורסט", "אוברול",
   "פיג'מה", "מגפיים", "נעליים", "סניקרס", "סנדלים", "עקבים", "תיק", "חגורה",
   "צעיף", "כובע", "שרשרת", "עגילים", "טבעת", "משקפי שמש", "שעון",
 ]);
+
+/* ---------- search quality helpers ---------- */
+
+// Shops like Fox and Renuar mix women/men/kids/baby lines in one catalogue.
+// The stylist dresses adults, so children's products are left out of search.
+const KIDS_VENDOR_TOKENS = new Set([
+  "תינוקות", "תינוק", "ילדים", "ילד", "פעוטות", "פעוט", "בייבי", "בנות", "בנים",
+  "minime", "baby", "babies", "kids", "kid", "children", "child", "girls", "girl",
+  "boys", "boy", "toddler", "toddlers", "infant", "infants", "newborn", "newborns",
+  "nb", "n.b",
+]);
+
+function isKidsVendor(vendor) {
+  const tokens = String(vendor || "").toLowerCase().split(/[^a-zא-ת0-9.]+/).filter(Boolean);
+  return tokens.some((token) => KIDS_VENDOR_TOKENS.has(token));
+}
+
+function isKidsProduct(product) {
+  return isKidsVendor(product?.vendor);
+}
+
+// H&M category codes look like "ladies_dresses_flared",
+// "kids_girls_clothing_dresses_party", "kids_baby_girl_clothing_dresses".
+function isHmKids(product) {
+  return /(^|_)(kids|baby|children)(_|$)/.test(String(product?.mainCatCode || "").toLowerCase());
+}
+
+// Fox's storefront search cards carry the department in the image alt text,
+// e.g. alt="FOX תינוקות בנות אחר שמלה ..." vs "FOX נשים חולצה ...".
+const KIDS_CARD_PREFIXES = [
+  "תינוקות בנים", "תינוקות בנות", "ילדים יוניסקס", "ילדים", "תינוקות",
+  "בנות", "בנים", "N.B בנות", "N.B בנים", "N.B", "NB", "MINIME",
+];
+
+function isKidsCardAlt(alt) {
+  const text = String(alt || "").trim();
+  if (!text.startsWith("FOX ")) return false;
+  const rest = text.slice(4);
+  return KIDS_CARD_PREFIXES.some((prefix) => rest === prefix || rest.startsWith(`${prefix} `));
+}
+
+function departmentParams(entry, gender) {
+  const department = entry?.department;
+  if (!department || typeof department !== "object" || !department.filter) return {};
+  const key = String(gender || "neutral").toLowerCase();
+  const value = department[key] || department.neutral || department.female || department.default;
+  return value ? { [department.filter]: String(value) } : {};
+}
+
+const QUERY_STOPWORDS = new Set([
+  "a", "an", "the", "and", "or", "for", "with", "of", "to", "in", "on", "under",
+  "over", "my", "me", "some", "any", "new", "look", "outfit", "outfits", "style",
+]);
+
+let HEBREW_TO_ENGLISH = null;
+
+function hebrewToEnglish(term) {
+  if (!HEBREW_TO_ENGLISH) {
+    HEBREW_TO_ENGLISH = new Map();
+    for (const [english, hebrew] of Object.entries(HEBREW_GLOSSARY)) {
+      if (!HEBREW_TO_ENGLISH.has(hebrew)) HEBREW_TO_ENGLISH.set(hebrew, english);
+    }
+  }
+  return HEBREW_TO_ENGLISH.get(term) || "";
+}
+
+/** Expand each query word to the English/Hebrew forms a product title may use. */
+function queryTokens(query) {
+  const raw = String(query || "").toLowerCase().split(/[^a-z0-9א-ת-]+/).filter(Boolean);
+  const tokens = [];
+  const seen = new Set();
+  for (const token of raw) {
+    const clean = token.replace(/-/g, "");
+    if (clean.length < 2 || QUERY_STOPWORDS.has(clean) || seen.has(clean)) continue;
+    seen.add(clean);
+    const variants = new Set([token, clean]);
+    const hebrew = HEBREW_GLOSSARY[token] || HEBREW_GLOSSARY[clean];
+    if (hebrew) variants.add(hebrew);
+    else {
+      const english = hebrewToEnglish(token) || hebrewToEnglish(clean);
+      if (english) variants.add(english);
+    }
+    tokens.push([...variants].filter(Boolean));
+  }
+  return tokens;
+}
+
+function titleHasTerm(title, term) {
+  const text = String(title || "").toLowerCase();
+  const value = String(term || "").toLowerCase();
+  if (!value || !text) return false;
+  if (text.includes(value)) return true;
+  // Hebrew words inflect (שמלה → שמלת/שמלות) and English ones pluralise
+  // (dress → dresses); a one-letter stem covers both without matching short words.
+  return value.length >= 4 && text.includes(value.slice(0, -1));
+}
+
+function queryRelevance(title, tokens) {
+  let score = 0;
+  for (const variants of tokens) {
+    if (variants.some((variant) => titleHasTerm(title, variant))) score += 1;
+  }
+  return score;
+}
 
 function hebrewQuery(query) {
   const tokens = String(query || "")
@@ -1145,16 +1252,68 @@ function hebrewQuery(query) {
   };
 }
 
-async function shopifySearchHandles(entry, query, max = 20) {
+function parseShopifyCards(html, max = 20) {
+  const cards = [];
+  const seen = new Set();
+  const add = (rawHandle, alt = "") => {
+    if (!rawHandle || cards.length >= max) return;
+    let handle = rawHandle;
+    try {
+      handle = decodeURIComponent(handle);
+    } catch {
+      // keep the raw handle
+    }
+    handle = String(handle || "").trim();
+    if (!handle || seen.has(handle)) return;
+    seen.add(handle);
+    cards.push({ handle, alt: cleanText(alt) });
+  };
+
+  // Fox theme: <div class="product-grid-item" data-product-block> … </div> cards.
+  const foxBlocks = html.match(/data-product-block[\s\S]*?(?=data-product-block|$)/g);
+  if (foxBlocks && foxBlocks.length) {
+    for (const block of foxBlocks) {
+      if (cards.length >= max) break;
+      const link = block.match(/href="(?:\/(?:he|en|he-il|en-il))?\/products\/([^"?#]+)/i);
+      if (!link) continue;
+      const image = block.match(/<img[^>]*\balt="([^"]*)"/i);
+      add(link[1], image ? image[1] : "");
+    }
+    return cards;
+  }
+
+  // Renuar theme: <product-card handle="…"> custom element cards.
+  if (html.includes("<product-card")) {
+    for (const block of html.split("<product-card").slice(1)) {
+      if (cards.length >= max) break;
+      const link =
+        block.match(/\bhandle="([^"]+)"/i) ||
+        block.match(/href="(?:\/(?:he|en|he-il|en-il))?\/products\/([^"?#]+)/i);
+      if (!link) continue;
+      const image = block.match(/<img[^>]*\balt="([^"]*)"/i);
+      add(link[1], image ? image[1] : "");
+    }
+    return cards;
+  }
+
+  // Any other theme: follow the product links in order.
+  const pattern = /href="(?:\/(?:he|en|he-il|en-il))?\/products\/([^"?#]+)/gi;
+  let match;
+  while ((match = pattern.exec(html)) && cards.length < max) add(match[1]);
+  return cards;
+}
+
+async function shopifySearchCards(entry, query, max = 20, extraParams = {}) {
   const headers = {
     "User-Agent": UA,
     Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
     "Accept-Language": entry.lang === "he" ? "he-IL,he;q=0.9,en;q=0.8" : "en-US,en;q=0.9",
   };
+  const params = new URLSearchParams({ q: String(query || ""), type: "product", ...extraParams });
   let html = "";
   try {
     const response = await fetchWithTimeout(
-      `https://${entry.domain}/search?q=${encodeURIComponent(query)}&type=product`,
+      `https://${entry.domain}/search?${params.toString()}`,
       { headers },
       15000,
     );
@@ -1163,22 +1322,7 @@ async function shopifySearchHandles(entry, query, max = 20) {
   } catch {
     return [];
   }
-  const handles = [];
-  const seen = new Set();
-  const pattern = /href="(?:\/(?:he|en|he-il|en-il))?\/products\/([^"?#]+)/gi;
-  let match;
-  while ((match = pattern.exec(html)) && handles.length < max) {
-    let handle = match[1];
-    try {
-      handle = decodeURIComponent(handle);
-    } catch {
-      // keep the raw handle
-    }
-    if (!handle || seen.has(handle)) continue;
-    seen.add(handle);
-    handles.push(handle);
-  }
-  return handles;
+  return parseShopifyCards(html, max);
 }
 
 function shopifySearchItem(product, entry, domain) {
@@ -1210,8 +1354,9 @@ function shopifySearchItem(product, entry, domain) {
 
 // Some Shopify markets (Fox, Renuar in Israel) close /search/suggest.json with
 // HTTP 417. Their storefront search page still renders product links, so read
-// the handles there and hydrate each one from /products/<handle>.json.
-async function shopifyHtmlSearch(entry, query, limit) {
+// the cards there (department filter applied when the shop has one) and hydrate
+// each handle from /products/<handle>.json.
+async function shopifyHtmlSearch(entry, query, limit, options = {}) {
   const domain = entry.domain;
   const max = Math.max(1, Math.min(Number(limit) || 10, 12));
   const queries = [];
@@ -1226,36 +1371,39 @@ async function shopifyHtmlSearch(entry, query, limit) {
   if (original && !queries.includes(original)) queries.push(original);
   if (!queries.length) return [];
 
+  const extra = departmentParams(entry, options.gender);
+  const wanted = Math.min(max + 4, 16);
   const handles = [];
   const seen = new Set();
   for (const q of queries) {
-    if (handles.length >= max) break;
-    for (const handle of await shopifySearchHandles(entry, q, max * 2)) {
-      if (seen.has(handle)) continue;
-      seen.add(handle);
-      handles.push(handle);
-      if (handles.length >= max) break;
+    if (handles.length >= wanted) break;
+    for (const card of await shopifySearchCards(entry, q, wanted * 2, extra)) {
+      if (seen.has(card.handle) || isKidsCardAlt(card.alt)) continue;
+      seen.add(card.handle);
+      handles.push(card.handle);
+      if (handles.length >= wanted) break;
     }
   }
 
   const items = await Promise.all(
-    handles.slice(0, max).map(async (handle) => {
+    handles.map(async (handle) => {
       try {
         const { data } = await fetchShopifyJson(
           `https://${domain}/products/${encodeURIComponent(handle)}.json`,
         );
         const product = data?.product;
-        return product ? shopifySearchItem(product, entry, domain) : null;
+        if (!product || isKidsProduct(product)) return null;
+        return shopifySearchItem(product, entry, domain);
       } catch {
         return null;
       }
     }),
   );
-  return items.filter(Boolean);
+  return items.filter(Boolean).slice(0, max);
 }
 
-async function shopifySearch(entry, query, limit) {
-  if (entry.platform === "shopify_html") return shopifyHtmlSearch(entry, query, limit);
+async function shopifySearch(entry, query, limit, options = {}) {
+  if (entry.platform === "shopify_html") return shopifyHtmlSearch(entry, query, limit, options);
   const domain = entry.domain;
   const url =
     `https://${domain}/search/suggest.json?q=${encodeURIComponent(query)}` +
@@ -1264,7 +1412,7 @@ async function shopifySearch(entry, query, limit) {
   const products = payload?.resources?.results?.products || [];
   if (!products.length && status !== 200) {
     // Suggest is blocked for this market; use the storefront search page.
-    return shopifyHtmlSearch(entry, query, limit);
+    return shopifyHtmlSearch(entry, query, limit, options);
   }
   const items = [];
   for (const product of products) {
@@ -1516,7 +1664,8 @@ export async function search(env, query, vendor = "", maxPrice = 0, limit = 10) 
   const profile = await loadProfile(env);
   const country = normalizeCountry(profile.country);
   const target = String(profile.currency || "USD").toUpperCase();
-  const cacheKey = `${country}|${query.toLowerCase()}|${vendor}|${maxPrice}|${limit}|${target}`;
+  const gender = String(profile.gender || "neutral").toLowerCase();
+  const cacheKey = `${country}|${query.toLowerCase()}|${vendor}|${maxPrice}|${limit}|${target}|${gender}`;
   const hit = searchCache.get(cacheKey);
   if (hit && Date.now() - hit.at < SEARCH_TTL) return hit.results;
 
@@ -1532,10 +1681,11 @@ export async function search(env, query, vendor = "", maxPrice = 0, limit = 10) 
         ? sheinSearch(entry, query, perVendor)
         : entry.platform === "hm" || isHm(entry.domain)
           ? hmSearch(entry, query, perVendor)
-          : shopifySearch(entry, query, perVendor),
+          : shopifySearch(entry, query, perVendor, { gender }),
     ),
   );
 
+  const tokens = queryTokens(query);
   const seen = new Set();
   const candidates = [];
   for (const group of groups) {
@@ -1551,11 +1701,20 @@ export async function search(env, query, vendor = "", maxPrice = 0, limit = 10) 
       seen.add(item.id);
       const converted = await convert(env, item.price, item.currency || "USD", target);
       if (maxPrice && converted > Number(maxPrice)) continue;
-      candidates.push({ item, converted });
+      candidates.push({
+        item,
+        converted,
+        relevance: queryRelevance(item.title, tokens),
+      });
     }
   }
 
-  candidates.sort((a, b) => (a.converted || 1e9) - (b.converted || 1e9));
+  // Products whose title matches the query (in English or Hebrew) come first;
+  // otherwise cheap accessories/basics would crowd out the actual garment.
+  candidates.sort(
+    (a, b) =>
+      b.relevance - a.relevance || (a.converted || 1e9) - (b.converted || 1e9),
+  );
   const results = candidates.slice(0, limit).map(({ item, converted }) => {
     const copy = { ...item };
     if (String(item.currency || "USD").toUpperCase() !== target) {

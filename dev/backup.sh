@@ -26,8 +26,15 @@ say() { echo "[ensemble backup $(stamp)] $*"; }
 # A manual run and the scheduled run can overlap; only one may commit.
 LOCK="$ROOT/.git/ensemble-backup.lock"
 if ! mkdir "$LOCK" 2>/dev/null; then
-  say "another backup is already running — skipping"
-  exit 0
+  # A killed run (server timeout) can leave the lock behind. Anything older
+  # than ten minutes is stale; normal runs finish in under two.
+  if [ -n "$(find "$LOCK" -maxdepth 0 -mmin +10 2>/dev/null)" ]; then
+    rmdir "$LOCK" 2>/dev/null
+    mkdir "$LOCK" 2>/dev/null || { say "another backup is already running — skipping"; exit 0; }
+  else
+    say "another backup is already running — skipping"
+    exit 0
+  fi
 fi
 trap 'rmdir "$LOCK" 2>/dev/null' EXIT
 
@@ -138,7 +145,9 @@ if [ "${ahead:-0}" -eq 0 ]; then
   exit 0
 fi
 
-if git push origin HEAD >/dev/null 2>&1; then
+# Cap the push so a stalled network call cannot hang the server backup loop
+# (which would leave the lock behind when its timeout kills this script).
+if timeout 90 git push origin HEAD >/dev/null 2>&1; then
   say "pushed $ahead commit(s) to origin"
 else
   # Offline is normal (laptop asleep, no wifi). The next run retries.

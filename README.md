@@ -310,6 +310,16 @@ falls back to the same HTML search path. Some single-product JSON responses omit
 `available` flag on variants; missing means available, only an explicit `false` is treated
 as sold out.
 
+Fox's storefront is shared by women, men, kids and baby lines. Its search page accepts a
+department filter (`filter.p.m.custom.prep1=נשים` or `גברים`), so Ensemble asks for the
+women's department for a female or neutral brief and the men's department for a male brief,
+then skips any children's/baby card or product that still slips through. H&M results are
+filtered the same way using the `mainCatCode` prefix (`kids_`, `baby_`). Across all shops,
+results are ranked by how many query words the title matches (English/Hebrew glossary
+forms and simple stems such as dress/dresses or שמלה/שמלת), then by price, so a cheap
+accessory from one shop no longer pushes the requested garment off the list. When no title
+matches, the order falls back to price alone.
+
 **SHEIN** uses its own connector. Product pages are challenge-protected, but its search page
 and product-detail API answer a Chrome-impersonating request that carries
 `x-requested-with: XMLHttpRequest`:

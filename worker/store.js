@@ -105,6 +105,15 @@ export const COUNTRIES = {
         currency: "ILS",
         platform: "shopify_html",
         lang: "he",
+        // Fox's storefront is shared by women/men/kids/baby lines. Its search
+        // taxonomy exposes a department filter; without it a query like "dress"
+        // returns mostly baby clothes.
+        department: {
+          filter: "filter.p.m.custom.prep1",
+          female: "נשים",
+          neutral: "נשים",
+          male: "גברים",
+        },
       },
       {
         name: "Renuar",
@@ -215,6 +224,10 @@ export function normalizeVendor(vendor, fallbackCountry = "IL") {
   else if (reg && reg.locale !== undefined) entry.locale = String(reg.locale || "");
   const lang = vendor.lang || reg?.lang;
   if (lang) entry.lang = String(lang);
+  const department = vendor.department || reg?.department;
+  if (department && typeof department === "object" && department.filter) {
+    entry.department = clone(department);
+  }
   return entry;
 }
 
