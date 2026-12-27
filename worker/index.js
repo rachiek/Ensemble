@@ -4,11 +4,15 @@ import { convert } from "./money.js";
 import { generate, RenderError, serveRender } from "./render.js";
 import { looksPayload, outfitPayload, savedPayload, wardrobePayload } from "./state.js";
 import {
+  CLICK_KINDS,
   COUNTRIES,
   COUNTRY_OPTIONS,
   DEFAULT_PROFILE,
   IMAGE_MODELS,
+  clickStoreName,
+  clicksSummary,
   loadChat,
+  loadClicks,
   loadLooks,
   loadOutfit,
   loadProfile,
@@ -18,6 +22,7 @@ import {
   normalizeCountry,
   normalizeVendor,
   publicSettings,
+  recordClick,
   registryStore,
   saveChat,
   saveLooks,
@@ -42,6 +47,8 @@ const DEFAULT_MODELS = {
 };
 
 const IMAGE_CACHE_SECONDS = 604800;
+
+const noContent = () => new Response(null, { status: 204, headers: { "Cache-Control": "no-store" } });
 
 function originOf(request) {
   try {
@@ -258,6 +265,20 @@ async function handlePost(env, request, path, origin) {
   }
 
   try {
+    if (path === "/api/clicks") {
+      const itemId = String(body.item_id || "").trim();
+      const kind = String(body.kind || "").trim().toLowerCase();
+      if (!itemId || !CLICK_KINDS.includes(kind)) return fail("Unknown store click.", 400);
+      const wardrobe = await loadWardrobe(env);
+      const item = Object.prototype.hasOwnProperty.call(wardrobe.items, itemId)
+        ? wardrobe.items[itemId]
+        : null;
+      // Stale links (item removed from the wardrobe) are ignored.
+      if (!item || typeof item !== "object") return noContent();
+      await recordClick(env, itemId, kind, clickStoreName(item, body.store));
+      return noContent();
+    }
+
     if (path === "/api/profile") {
       const patch = { ...body };
       if ("country" in patch) {
@@ -656,6 +677,10 @@ async function handleGet(env, request, url, origin) {
 
   if (path === "/api/health") {
     return json({ ok: true, runtime: "cloudflare-workers" });
+  }
+
+  if (path === "/api/metrics") {
+    return json(clicksSummary(await loadClicks(env)));
   }
 
   if (path === "/api/state") {

@@ -643,6 +643,75 @@ export async function saveChat(env, messages) {
   return data;
 }
 
+/* ---------------- outbound store-link clicks ----------------
+ * Only aggregate counters plus product ids are kept (no IPs, user agents).
+ */
+export const CLICK_KINDS = ["shop", "cart"];
+
+const count = (value) => {
+  const n = Math.trunc(Number(value) || 0);
+  return n > 0 ? n : 0;
+};
+
+const emptyClicks = () => ({
+  total_clicks: 0,
+  clicks_by_kind: Object.create(null),
+  clicks_by_store: Object.create(null),
+  clicks_by_day: Object.create(null),
+  unique_items_clicked: 0,
+  last_click_at: 0,
+  items: Object.create(null),
+});
+
+export function clickStoreName(item, fallback = "") {
+  const name = String(item?.vendor || item?.domain || "").trim() || String(fallback || "").trim();
+  return name.slice(0, 80) || "unknown";
+}
+
+export async function loadClicks(env) {
+  const data = await doc(env, "clicks", {});
+  const clicks = emptyClicks();
+  if (!data || typeof data !== "object" || Array.isArray(data)) return clicks;
+  clicks.total_clicks = count(data.total_clicks);
+  clicks.unique_items_clicked = count(data.unique_items_clicked);
+  clicks.last_click_at = count(data.last_click_at);
+  for (const key of ["clicks_by_kind", "clicks_by_store", "clicks_by_day", "items"]) {
+    const value = data[key];
+    if (!value || typeof value !== "object" || Array.isArray(value)) continue;
+    for (const [name, n] of Object.entries(value)) clicks[key][String(name)] = count(n);
+  }
+  if (Object.keys(clicks.items).length) {
+    clicks.unique_items_clicked = Object.keys(clicks.items).length;
+  }
+  return clicks;
+}
+
+export function clicksSummary(clicks) {
+  return {
+    total_clicks: clicks.total_clicks,
+    clicks_by_kind: clicks.clicks_by_kind,
+    clicks_by_store: clicks.clicks_by_store,
+    clicks_by_day: clicks.clicks_by_day,
+    unique_items_clicked: clicks.unique_items_clicked,
+    last_click_at: clicks.last_click_at,
+  };
+}
+
+export async function recordClick(env, itemId, kind, storeName) {
+  const clicks = await loadClicks(env);
+  const now = Math.floor(Date.now() / 1000);
+  const day = new Date(now * 1000).toISOString().slice(0, 10);
+  clicks.total_clicks += 1;
+  clicks.clicks_by_kind[kind] = (clicks.clicks_by_kind[kind] || 0) + 1;
+  clicks.clicks_by_store[storeName] = (clicks.clicks_by_store[storeName] || 0) + 1;
+  clicks.clicks_by_day[day] = (clicks.clicks_by_day[day] || 0) + 1;
+  clicks.items[itemId] = (clicks.items[itemId] || 0) + 1;
+  clicks.unique_items_clicked = Object.keys(clicks.items).length;
+  clicks.last_click_at = now;
+  await putDoc(env, "clicks", clicks);
+  return clicks;
+}
+
 function cleanVendorList(data) {
   const clean = [];
   const seen = new Set();
