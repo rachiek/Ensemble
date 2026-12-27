@@ -146,6 +146,10 @@ class Handler(BaseHTTPRequestHandler):
                 self._json({"ok": True, "port": PORT})
                 return
 
+            if path == "/api/metrics":
+                self._json(store.clicks_summary())
+                return
+
             if path == "/api/state":
                 profile = store.load_profile()
                 self._json({
@@ -256,6 +260,21 @@ class Handler(BaseHTTPRequestHandler):
                 self._error("Not found.", 404)
                 return
             body = self._read_json()
+
+            if path == "/api/clicks":
+                item_id = str(body.get("item_id") or "").strip()
+                kind = str(body.get("kind") or "").strip().lower()
+                if not item_id or kind not in store.CLICK_KINDS:
+                    self._error("Unknown store click.", 400)
+                    return
+                item = store.load_wardrobe()["items"].get(item_id)
+                if not isinstance(item, dict):
+                    # Stale links (item removed from the wardrobe) are ignored.
+                    self._send(204, {}, b"")
+                    return
+                store.record_click(item_id, kind, store.click_store_name(item, body.get("store")))
+                self._send(204, {}, b"")
+                return
 
             if path == "/api/profile":
                 patch = dict(body)

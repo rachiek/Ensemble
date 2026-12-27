@@ -21,8 +21,55 @@ export function buyMarkup(item, size = "", { compact = false } = {}) {
   if (!url) return "";
   const cart = cartHref(item, size);
   const cartTitle = size ? `Add size ${escapeHtml(size)} to the shop's cart` : "Add to the shop's cart";
+  // data-buy-* lets the delegated listener below count outbound clicks.
+  const track = item.id ? ` data-buy-item="${escapeHtml(item.id)}"` : "";
   return `<div class="buy-row${compact ? " buy-row--compact" : ""}">
-    <a class="buy-link" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">Shop <span aria-hidden="true">↗</span></a>
-    ${cart ? `<a class="buy-link buy-link--cart" href="${escapeHtml(cart)}" target="_blank" rel="noopener noreferrer" title="${cartTitle}">Add to cart</a>` : ""}
+    <a class="buy-link"${track} data-buy-kind="shop" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">Shop <span aria-hidden="true">↗</span></a>
+    ${cart ? `<a class="buy-link buy-link--cart"${track} data-buy-kind="cart" href="${escapeHtml(cart)}" target="_blank" rel="noopener noreferrer" title="${cartTitle}">Add to cart</a>` : ""}
   </div>`;
+}
+
+/**
+ * Fire-and-forget click counting. Never blocks or changes navigation: the
+ * beacon/fetch runs alongside the browser's own link handling.
+ */
+function reportBuyClick(link) {
+  try {
+    const itemId = link.dataset.buyItem;
+    const kind = link.dataset.buyKind;
+    if (!itemId || !kind) return;
+    const payload = JSON.stringify({ item_id: itemId, kind });
+    try {
+      if (typeof navigator.sendBeacon === "function") {
+        const blob = new Blob([payload], { type: "application/json" });
+        if (navigator.sendBeacon("/api/clicks", blob)) return;
+      }
+    } catch {
+      // fall through to fetch keepalive
+    }
+    fetch("/api/clicks", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: payload,
+      keepalive: true,
+      credentials: "same-origin",
+    }).catch(() => {});
+  } catch {
+    // counting must never interfere with the shop link
+  }
+}
+
+if (typeof document !== "undefined") {
+  // Passive listeners: links still open normally, with Ctrl/Cmd/Shift or not.
+  // Left-clicks arrive as "click"; middle-clicks arrive as "auxclick".
+  document.addEventListener("click", (event) => {
+    if (event.button !== 0) return;
+    const link = event.target?.closest?.("a[data-buy-item]");
+    if (link) reportBuyClick(link);
+  }, { capture: true, passive: true });
+  document.addEventListener("auxclick", (event) => {
+    if (event.button !== 1) return;
+    const link = event.target?.closest?.("a[data-buy-item]");
+    if (link) reportBuyClick(link);
+  }, { capture: true, passive: true });
 }

@@ -569,6 +569,80 @@ def save_chat(messages: list) -> dict:
     return data
 
 
+# ---------- outbound store-link clicks ----------
+# Only aggregate counters plus product ids are kept (no IPs, user agents, etc.).
+
+CLICK_KINDS = ("shop", "cart")
+
+
+def _count(value) -> int:
+    try:
+        return max(0, int(value or 0))
+    except (TypeError, ValueError):
+        return 0
+
+
+def _empty_clicks() -> dict:
+    return {
+        "total_clicks": 0,
+        "clicks_by_kind": {},
+        "clicks_by_store": {},
+        "clicks_by_day": {},
+        "unique_items_clicked": 0,
+        "last_click_at": 0,
+        "items": {},
+    }
+
+
+def click_store_name(item: dict, fallback: str = "") -> str:
+    """Shop name for a click, preferring the wardrobe item over the request."""
+    name = str((item or {}).get("vendor") or (item or {}).get("domain") or "").strip()
+    if not name:
+        name = str(fallback or "").strip()
+    return name[:80] or "unknown"
+
+
+def load_clicks() -> dict:
+    data = read("clicks", {})
+    clicks = _empty_clicks()
+    if not isinstance(data, dict):
+        return clicks
+    for key in ("total_clicks", "unique_items_clicked", "last_click_at"):
+        clicks[key] = _count(data.get(key))
+    for key in ("clicks_by_kind", "clicks_by_store", "clicks_by_day", "items"):
+        bucket = data.get(key)
+        if isinstance(bucket, dict):
+            clicks[key] = {str(k): _count(v) for k, v in bucket.items()}
+    if clicks["items"]:
+        clicks["unique_items_clicked"] = len(clicks["items"])
+    return clicks
+
+
+def clicks_summary(clicks: dict | None = None) -> dict:
+    clicks = load_clicks() if clicks is None else clicks
+    return {
+        key: clicks[key]
+        for key in ("total_clicks", "clicks_by_kind", "clicks_by_store",
+                    "clicks_by_day", "unique_items_clicked", "last_click_at")
+    }
+
+
+def record_click(item_id: str, kind: str, store_name: str) -> dict:
+    now = int(time.time())
+    day = time.strftime("%Y-%m-%d", time.gmtime(now))
+    with _lock:
+        clicks = load_clicks()
+        clicks["total_clicks"] += 1
+        clicks["clicks_by_kind"][kind] = clicks["clicks_by_kind"].get(kind, 0) + 1
+        clicks["clicks_by_store"][store_name] = clicks["clicks_by_store"].get(store_name, 0) + 1
+        clicks["clicks_by_day"][day] = clicks["clicks_by_day"].get(day, 0) + 1
+        clicks["items"][item_id] = clicks["items"].get(item_id, 0) + 1
+        clicks["unique_items_clicked"] = len(clicks["items"])
+        clicks["last_click_at"] = now
+        write("clicks", clicks)
+        return clicks
+
+
 def _clean_vendor_list(data) -> list:
     clean, seen = [], set()
     for vendor in data or []:
