@@ -161,7 +161,7 @@ function limitNoticeMarkup(text) {
       <span class="msg__label">${escapeHtml(t("chat.daily_limit_label"))}</span>
       <div class="msg__text" dir="auto">${escapeHtml(text)}</div>
       <div class="msg__actions">
-        <button type="button" class="action-pill action-pill--accent" data-open-plans>${escapeHtml(t("chat.see_plus"))}</button>
+        <button type="button" class="action-pill action-pill--accent" data-open-plans>${escapeHtml(t("chat.see_pro"))}</button>
       </div>
     </div>
   </div>`;
@@ -425,8 +425,8 @@ function openSettings(tab = "engine") {
   document.dispatchEvent(new CustomEvent("ensemble:open-settings", { detail: { tab } }));
 }
 
-function openPlans() {
-  document.dispatchEvent(new CustomEvent("ensemble:open-plans"));
+function openPlans(source = "chat_limit") {
+  document.dispatchEvent(new CustomEvent("ensemble:open-plans", { detail: { source } }));
 }
 
 async function sendWithP2b(content, input) {
@@ -617,6 +617,13 @@ export function initChat() {
     p2bReset();
     renderChat();
     toast(t("chat.p2b_reset_toast"));
+  });
+
+  document.addEventListener("ensemble:pro-activated", () => {
+    if ((state.quota?.messages?.remaining ?? 0) > 0) {
+      chatLimitNotice = "";
+      renderChat();
+    }
   });
 
   onChange(() => {

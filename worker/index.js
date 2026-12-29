@@ -27,6 +27,7 @@ import {
   loadLooks,
   loadMetricsMeta,
   loadOutfit,
+  loadProIntent,
   loadProfile,
   loadSaved,
   loadVendors,
@@ -34,9 +35,12 @@ import {
   loadWardrobe,
   normalizeCountry,
   normalizeVendor,
+  proIntentSummary,
   publicSettings,
   quotaSnapshot,
   recordClick,
+  recordProActivation,
+  recordProIntent,
   registryStore,
   renderFor,
   saveChat,
@@ -46,6 +50,7 @@ import {
   saveSaved,
   saveSettings,
   saveVendors,
+  setShopperTier,
   vendorsForCountry,
 } from "./store.js";
 import * as cart from "./cart.js";
@@ -749,6 +754,41 @@ async function handlePost(env, rawEnv, request, url, path, origin) {
       return json(result);
     }
 
+    if (path === "/api/pro-intent") {
+      const profile = await loadProfile(env);
+      const country = body.country ? normalizeCountry(body.country) : profile.country;
+      const source = String(body.source || "plans_modal").trim().slice(0, 40) || "plans_modal";
+      await recordProIntent(env, { source, country });
+      return json({ ok: true });
+    }
+
+    if (path === "/api/pro-activate") {
+      const rawEmail = String(body.email || "").trim().toLowerCase();
+      const profileBefore = await loadProfile(env);
+      const country = body.country ? normalizeCountry(body.country) : profileBefore.country;
+      const source = String(body.source || "pro_early_access").trim().slice(0, 40) || "pro_early_access";
+      let waitlist = null;
+      if (rawEmail) {
+        if (!isValidEmail(rawEmail)) {
+          return fail("Enter a valid email address.", 400);
+        }
+        const wl = await addWaitlistEntry(env, { email: rawEmail, country, source });
+        waitlist = { joined: true, already_joined: Boolean(wl.already_joined) };
+      }
+      const profile = await setShopperTier(env, "pro");
+      await recordProActivation(env);
+      const limits = await loadLimits(env);
+      return json({
+        ok: true,
+        tier: profile.tier,
+        early_access: true,
+        profile,
+        limits,
+        quota: await quotaSnapshot(env, { profile, limits }),
+        waitlist,
+      });
+    }
+
     if (path === "/api/chat") {
       const profile = await loadProfile(env);
       const rl = await checkDailyQuota(env, "chat", { profile });
@@ -1003,22 +1043,48 @@ async function handleGet(env, request, url, origin) {
   }
 
   if (path === "/api/metrics") {
-    const [clicks, meta] = await Promise.all([loadClicks(env), loadMetricsMeta(env)]);
+    const [clicks, meta, proIntent, waitlist] = await Promise.all([
+      loadClicks(env),
+      loadMetricsMeta(env),
+      loadProIntent(env),
+      loadWaitlist(env),
+    ]);
+    const proSummary = proIntentSummary(proIntent);
     return json({
       ...clicksSummary(clicks),
       looks_saved_total: meta.looks_saved_total,
       renders_total: meta.renders_total,
       visitor_sessions_total: meta.visitor_sessions_total,
       stores_count: COUNTRIES.IL.stores.length,
+      pro_clicks_total: proSummary.pro_clicks_total,
+      pro_clicks_unique: proSummary.pro_clicks_unique,
+      pro_clicks_by_day: proSummary.pro_clicks_by_day,
+      pro_activations_total: proSummary.pro_activations_total,
+      pro_waitlist_count: waitlist.entries.length,
     });
+  }
+
+  if (path === "/api/limits") {
+    const profile = await loadProfile(env);
+    const limits = await loadLimits(env);
+    const quota = await quotaSnapshot(env, { profile, limits });
+    return json({ limits, quota });
   }
 
   if (path === "/api/waitlist") {
     if (!env._isOwner) return fail("Owner sign-in required.", 403);
-    const waitlist = await loadWaitlist(env);
+    const [waitlist, proIntent] = await Promise.all([
+      loadWaitlist(env),
+      loadProIntent(env),
+    ]);
+    const proSummary = proIntentSummary(proIntent);
     return json({
       count: waitlist.entries.length,
       entries: waitlist.entries,
+      pro_demand: {
+        ...proSummary,
+        waitlist_count: waitlist.entries.length,
+      },
     });
   }
 

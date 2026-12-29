@@ -64,4 +64,22 @@ export const api = {
       body: JSON.stringify({ email, ...(country ? { country } : {}), source }),
     }),
   getWaitlist: () => request("/api/waitlist"),
+  proIntent: (source = "plans_modal", country = "", lang = "") =>
+    request("/api/pro-intent", {
+      method: "POST",
+      body: JSON.stringify({
+        source,
+        ...(country ? { country } : {}),
+        ...(lang ? { lang } : {}),
+      }),
+    }),
+  activatePro: ({ email = "", country = "", source = "pro_early_access" } = {}) =>
+    request("/api/pro-activate", {
+      method: "POST",
+      body: JSON.stringify({
+        ...(email ? { email } : {}),
+        ...(country ? { country } : {}),
+        source,
+      }),
+    }),
 };

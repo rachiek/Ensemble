@@ -30,13 +30,17 @@ export const DEFAULT_PROFILE = {
 export const DEFAULT_LIMITS = {
   free_mannequins_per_day: 3,
   free_messages_per_day: 25,
-  plus_mannequins_per_day: 20,
-  plus_messages_per_day: 150,
+  plus_mannequins_per_day: 10,
+  plus_messages_per_day: 100,
   global_mannequins_per_day: 20,
   global_messages_per_day: 500,
-  plus_price_ils: 29,
-  plus_price_usd: 9,
+  plus_price_ils: 19,
+  plus_price_usd: 5,
 };
+
+export function isProTier(tier) {
+  return tier === "pro" || tier === "plus";
+}
 
 export const DEFAULT_SETTINGS = {
   provider: "openai",
@@ -653,7 +657,7 @@ export async function loadProfile(env) {
     extraStores,
   );
   // Tier is server-controlled and never user-writable via /api/profile.
-  const storedTier = hasStored && stored.tier === "plus" ? "plus" : "free";
+  const storedTier = hasStored && isProTier(stored.tier) ? "pro" : "free";
   profile.tier = env?._isOwner ? "owner" : storedTier;
   return profile;
 }
@@ -661,8 +665,8 @@ export async function loadProfile(env) {
 export async function saveProfile(env, patch) {
   const storedBefore = await doc(env, "profile", null);
   const preservedTier =
-    storedBefore && typeof storedBefore === "object" && storedBefore.tier === "plus"
-      ? "plus"
+    storedBefore && typeof storedBefore === "object" && isProTier(storedBefore.tier)
+      ? "pro"
       : "free";
   const profile = await loadProfile(env);
   const previousCountry = normalizeCountry(profile.country);
@@ -739,9 +743,9 @@ export async function saveProfile(env, patch) {
   return profile;
 }
 
-/** Server-only helper for upgrading/downgrading a shopper tier (e.g. payment webhook). */
+/** Server-only helper for upgrading/downgrading a shopper tier (e.g. early access or payment webhook). */
 export async function setShopperTier(env, tier) {
-  const normalized = tier === "plus" ? "plus" : "free";
+  const normalized = isProTier(tier) ? "pro" : "free";
   const profile = await loadProfile(env);
   profile.tier = env?._isOwner ? "owner" : normalized;
   profile.updated_at = Math.floor(Date.now() / 1000);
@@ -749,12 +753,28 @@ export async function setShopperTier(env, tier) {
   return profile;
 }
 
+const LIMIT_ALIASES = {
+  pro_mannequins_per_day: "plus_mannequins_per_day",
+  pro_messages_per_day: "plus_messages_per_day",
+  pro_price_ils: "plus_price_ils",
+  pro_price_usd: "plus_price_usd",
+};
+
 export function normalizeLimits(raw) {
   const out = { ...DEFAULT_LIMITS };
   if (!raw || typeof raw !== "object") return out;
+  const merged = { ...raw };
+  for (const [alias, canonical] of Object.entries(LIMIT_ALIASES)) {
+    if (
+      Object.prototype.hasOwnProperty.call(raw, alias) &&
+      !Object.prototype.hasOwnProperty.call(raw, canonical)
+    ) {
+      merged[canonical] = raw[alias];
+    }
+  }
   for (const [key, fallback] of Object.entries(DEFAULT_LIMITS)) {
-    if (!Object.prototype.hasOwnProperty.call(raw, key)) continue;
-    const n = Number(raw[key]);
+    if (!Object.prototype.hasOwnProperty.call(merged, key)) continue;
+    const n = Number(merged[key]);
     if (Number.isFinite(n) && n >= 0) {
       out[key] = Math.min(100000, Math.trunc(n));
     } else {
@@ -976,7 +996,11 @@ export async function publicSettings(env, origin = "") {
   const envKey = (CHAT_ENV_KEYS[settings.provider] || ["ENSEMBLE_API_KEY"]).some(
     (name) => Boolean(env[name]),
   );
-  const waitlist = await loadWaitlist(env);
+  const [waitlist, proIntent] = await Promise.all([
+    loadWaitlist(env),
+    loadProIntent(env),
+  ]);
+  const proSummary = proIntentSummary(proIntent);
   return {
     provider: settings.provider || "openai",
     model: settings.model || "",
@@ -985,6 +1009,10 @@ export async function publicSettings(env, origin = "") {
     key_source: settings.api_key ? "settings" : envKey ? "environment" : "",
     limits,
     waitlist_count: waitlist.entries.length,
+    pro_demand: {
+      ...proSummary,
+      waitlist_count: waitlist.entries.length,
+    },
     image: {
       choice: image.choice,
       provider: image.provider,
@@ -1487,12 +1515,12 @@ export async function checkDailyQuota(env, bucket, { limits = null, profile = nu
   }
 
   const resolvedProfile = profile || (await loadProfile(env));
-  const tier = resolvedProfile?.tier === "plus" ? "plus" : "free";
+  const tier = isProTier(resolvedProfile?.tier) ? "pro" : "free";
   const userLimit = isRender
-    ? tier === "plus"
+    ? tier === "pro"
       ? resolvedLimits.plus_mannequins_per_day
       : resolvedLimits.free_mannequins_per_day
-    : tier === "plus"
+    : tier === "pro"
       ? resolvedLimits.plus_messages_per_day
       : resolvedLimits.free_messages_per_day;
 
@@ -1579,6 +1607,12 @@ export async function quotaSnapshot(env, { profile = null, limits = null } = {})
         mannequins_per_day: resolvedLimits.free_mannequins_per_day,
         messages_per_day: resolvedLimits.free_messages_per_day,
       },
+      pro: {
+        mannequins_per_day: resolvedLimits.plus_mannequins_per_day,
+        messages_per_day: resolvedLimits.plus_messages_per_day,
+        price_ils: resolvedLimits.plus_price_ils,
+        price_usd: resolvedLimits.plus_price_usd,
+      },
       plus: {
         mannequins_per_day: resolvedLimits.plus_mannequins_per_day,
         messages_per_day: resolvedLimits.plus_messages_per_day,
@@ -1600,25 +1634,124 @@ export function limitExceededMessage(check, lang = "en") {
   if (check.reason === "global_limit") {
     if (isRender) {
       return isHe
-        ? `המכסה היומית של תצוגות הבובה באתר (${check.globalLimit} ביום) הגיעה למקסימום. נסה שוב מחר או הצטרף לרשימת ההמתנה ל-Plus.`
-        : `Today's site-wide mannequin preview limit (${check.globalLimit} per day) has been reached. Try again tomorrow or join the Plus waitlist.`;
+        ? `המכסה היומית של תצוגות הבובה באתר (${check.globalLimit} ביום) הגיעה למקסימום. נסה שוב מחר.`
+        : `Today's site-wide mannequin preview limit (${check.globalLimit} per day) has been reached. Try again tomorrow.`;
     }
     return isHe
       ? `המכסה היומית של הודעות הסטייליסט באתר (${check.globalLimit} ביום) הגיעה למקסימום. נסה שוב מחר.`
       : `Today's site-wide stylist message limit (${check.globalLimit} per day) has been reached. Try again tomorrow.`;
   }
-  const planName = check.tier === "plus" ? "Plus" : isHe ? "Free" : "Free";
+  const isPro = isProTier(check.tier);
+  const planName = isPro ? "Pro" : "Free";
   if (isRender) {
+    if (isPro) {
+      return isHe
+        ? `הגעת למכסה היומית של תצוגות הבובה (${check.userLimit} ביום בתוכנית ${planName}). נסה שוב מחר.`
+        : `Daily mannequin preview limit reached (${check.userLimit} per day on ${planName}). Try again tomorrow.`;
+    }
     return isHe
-      ? `הגעת למכסה היומית של תצוגות הבובה (${check.userLimit} ביום בתוכנית ${planName}). נסה שוב מחר או הצטרף לרשימת ההמתנה ל-Plus.`
-      : `Daily mannequin preview limit reached (${check.userLimit} per day on ${planName}). Try again tomorrow or join the Plus waitlist.`;
+      ? `הגעת למכסה היומית של תצוגות הבובה (${check.userLimit} ביום בתוכנית ${planName}). שדרג ל-Ensemble Pro לעוד תצוגות ביום, או נסה שוב מחר.`
+      : `Daily mannequin preview limit reached (${check.userLimit} per day on ${planName}). Upgrade to Ensemble Pro for more daily previews, or try again tomorrow.`;
+  }
+  if (isPro) {
+    return isHe
+      ? `הגעת למכסה היומית של הודעות הסטייליסט (${check.userLimit} הודעות ביום בתוכנית ${planName}). נסה שוב מחר.`
+      : `Daily stylist chat limit reached (${check.userLimit} messages per day on ${planName}). Try again tomorrow.`;
   }
   return isHe
-    ? `הגעת למכסה היומית של הודעות הסטייליסט (${check.userLimit} הודעות ביום בתוכנית ${planName}). נסה שוב מחר או הצטרף לרשימת ההמתנה ל-Plus.`
-    : `Daily stylist chat limit reached (${check.userLimit} messages per day on ${planName}). Try again tomorrow or join the Plus waitlist.`;
+    ? `הגעת למכסה היומית של הודעות הסטייליסט (${check.userLimit} הודעות ביום בתוכנית ${planName}). שדרג ל-Ensemble Pro לעוד הודעות ביום, או נסה שוב מחר.`
+    : `Daily stylist chat limit reached (${check.userLimit} messages per day on ${planName}). Upgrade to Ensemble Pro for more daily messages, or try again tomorrow.`;
 }
 
-/* ---------------- Plus waitlist (unscoped D1 kv) ---------------- */
+/* ---------------- Pro demand metrics (unscoped D1 kv) ---------------- */
+const PRO_INTENT_KEY = "metrics:pro_intent";
+
+const emptyProIntent = () => ({
+  total_clicks: 0,
+  unique_sessions: Object.create(null),
+  clicks_by_day: Object.create(null),
+  clicks_by_source: Object.create(null),
+  clicks_by_country: Object.create(null),
+  activations_total: 0,
+  activated_sessions: Object.create(null),
+  last_click_at: 0,
+  last_activation_at: 0,
+});
+
+export async function loadProIntent(env) {
+  const data = await doc(env, PRO_INTENT_KEY, {});
+  const out = emptyProIntent();
+  if (!data || typeof data !== "object" || Array.isArray(data)) return out;
+  out.total_clicks = count(data.total_clicks);
+  out.activations_total = count(data.activations_total);
+  out.last_click_at = count(data.last_click_at);
+  out.last_activation_at = count(data.last_activation_at);
+  for (const key of [
+    "unique_sessions",
+    "clicks_by_day",
+    "clicks_by_source",
+    "clicks_by_country",
+    "activated_sessions",
+  ]) {
+    const map = data[key];
+    if (!map || typeof map !== "object" || Array.isArray(map)) continue;
+    for (const [k, v] of Object.entries(map)) {
+      const n = count(v);
+      if (n > 0) out[key][String(k)] = n;
+    }
+  }
+  const activatedUnique = Object.keys(out.activated_sessions).length;
+  if (activatedUnique > out.activations_total) {
+    out.activations_total = activatedUnique;
+  }
+  return out;
+}
+
+export function proIntentSummary(data) {
+  const safe = data || emptyProIntent();
+  const clicksByDay = {};
+  for (const [day, n] of Object.entries(safe.clicks_by_day || {})) {
+    clicksByDay[day] = count(n);
+  }
+  return {
+    pro_clicks_total: count(safe.total_clicks),
+    pro_clicks_unique: Object.keys(safe.unique_sessions || {}).length,
+    pro_clicks_by_day: clicksByDay,
+    pro_activations_total: count(safe.activations_total),
+  };
+}
+
+export async function recordProIntent(env, { source = "plans_modal", country = "IL", now = Date.now() } = {}) {
+  const data = await loadProIntent(env);
+  const ts = Math.floor(now / 1000);
+  const day = utcDay(now);
+  const sid = String(env?._sid || (env?._isOwner ? "owner" : "anon")).trim() || "anon";
+  const cleanSource = String(source || "plans_modal").trim().slice(0, 40) || "plans_modal";
+  const cleanCountry = normalizeCountry(country || "IL");
+  data.total_clicks += 1;
+  data.unique_sessions[sid] = (data.unique_sessions[sid] || 0) + 1;
+  data.clicks_by_day[day] = (data.clicks_by_day[day] || 0) + 1;
+  data.clicks_by_source[cleanSource] = (data.clicks_by_source[cleanSource] || 0) + 1;
+  data.clicks_by_country[cleanCountry] = (data.clicks_by_country[cleanCountry] || 0) + 1;
+  data.last_click_at = ts;
+  await putDoc(env, PRO_INTENT_KEY, data);
+  return data;
+}
+
+export async function recordProActivation(env, { now = Date.now() } = {}) {
+  const data = await loadProIntent(env);
+  const ts = Math.floor(now / 1000);
+  const sid = String(env?._sid || (env?._isOwner ? "owner" : "anon")).trim() || "anon";
+  if (!data.activated_sessions[sid]) {
+    data.activated_sessions[sid] = ts || 1;
+    data.activations_total += 1;
+  }
+  data.last_activation_at = ts;
+  await putDoc(env, PRO_INTENT_KEY, data);
+  return data;
+}
+
+/* ---------------- Pro waitlist (unscoped D1 kv; keeps legacy waitlist:plus key) ---------------- */
 const WAITLIST_KEY = "waitlist:plus";
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 

@@ -335,13 +335,22 @@ test("4. colors.js, sizing.js, and limitExceededMessage localize cleanly into He
   assert.equal(bagHe.size, "מידה אחת");
   assert.match(bagHe.note, /[\u0590-\u05ff]/);
 
-  // Localized 429 rate-limit message
+  // Localized 429 rate-limit messages (Free + Pro)
   const heLimitMsg = store.limitExceededMessage(
     { bucket: "render", reason: "user_limit", tier: "free", userLimit: 3 },
     "he",
   );
   assert.match(heLimitMsg, /[\u0590-\u05ff]/);
   assert.match(heLimitMsg, /3/);
+  assert.match(heLimitMsg, /Ensemble Pro/);
+
+  const heProLimitMsg = store.limitExceededMessage(
+    { bucket: "render", reason: "user_limit", tier: "pro", userLimit: 10 },
+    "he",
+  );
+  assert.match(heProLimitMsg, /[\u0590-\u05ff]/);
+  assert.match(heProLimitMsg, /10/);
+  assert.match(heProLimitMsg, /Pro/);
 });
 
 test("5. Frontend i18n completeness, RTL/LTR HTML wiring, Hebrew fonts, and CSS RTL/bidi rules", () => {
@@ -383,9 +392,18 @@ test("5. Frontend i18n completeness, RTL/LTR HTML wiring, Hebrew fonts, and CSS 
   }
   assert.ok(attrCount >= 80, `Expected extensive data-i18n markup in index.html, found ${attrCount}`);
 
-  // Interpolation works in both languages
+  // Interpolation works in both languages (including Ensemble Pro demand-test copy)
   assert.equal(i18n.t("board.of_budget", { budget: "₪500" }, "he"), "מתוך ₪500");
   assert.equal(i18n.t("board.of_budget", { budget: "₪500" }, "en"), "of ₪500");
+  assert.equal(i18n.t("header.upgrade_pro", {}, "en"), "Upgrade to Pro");
+  assert.equal(i18n.t("header.upgrade_pro", {}, "he"), "שדרוג ל-Pro");
+  assert.equal(i18n.t("header.pro_early_access", {}, "en"), "Pro · Early Access");
+  assert.equal(i18n.t("header.pro_early_access", {}, "he"), "Pro · גישה מוקדמת");
+  assert.equal(i18n.t("plans.upgrade_cta", { price: "₪19" }, "en"), "Upgrade to Pro — ₪19/mo");
+  assert.equal(i18n.t("plans.upgrade_cta", { price: "₪19" }, "he"), "שדרוג ל-Pro — ₪19 לחודש");
+  assert.match(i18n.t("plans.early_title", {}, "he"), /Pro בחינם/);
+  assert.match(i18n.t("plans.active_title", { mannequins: 10, messages: 100 }, "he"), /10.*100/);
+  assert.match(i18n.t("plans.active_title", { mannequins: 10, messages: 100 }, "en"), /10.*100/);
   assert.equal(i18n.tCountry("IL", "he"), "ישראל");
   assert.equal(i18n.tCountry("US", "he"), "ארצות הברית");
 

@@ -220,12 +220,12 @@ test("1. Default limits, quota payload shape, and tier self-escalation protectio
   assert.deepEqual(data.limits, DEFAULT_LIMITS);
   assert.equal(data.limits.free_mannequins_per_day, 3);
   assert.equal(data.limits.free_messages_per_day, 25);
-  assert.equal(data.limits.plus_mannequins_per_day, 20);
-  assert.equal(data.limits.plus_messages_per_day, 150);
+  assert.equal(data.limits.plus_mannequins_per_day, 10);
+  assert.equal(data.limits.plus_messages_per_day, 100);
   assert.equal(data.limits.global_mannequins_per_day, 20);
   assert.equal(data.limits.global_messages_per_day, 500);
-  assert.equal(data.limits.plus_price_ils, 29);
-  assert.equal(data.limits.plus_price_usd, 9);
+  assert.equal(data.limits.plus_price_ils, 19);
+  assert.equal(data.limits.plus_price_usd, 5);
 
   assert.equal(data.profile.tier, "free");
   assert.equal(data.quota.tier, "free");
@@ -243,7 +243,8 @@ test("1. Default limits, quota payload shape, and tier self-escalation protectio
   assert.equal(data.quota.messages.remaining, 25);
   assert.deepEqual(data.quota.plans, {
     free: { mannequins_per_day: 3, messages_per_day: 25 },
-    plus: { mannequins_per_day: 20, messages_per_day: 150, price_ils: 29, price_usd: 9 },
+    pro: { mannequins_per_day: 10, messages_per_day: 100, price_ils: 19, price_usd: 5 },
+    plus: { mannequins_per_day: 10, messages_per_day: 100, price_ils: 19, price_usd: 5 },
   });
 
   // Shopper tries to self-upgrade via POST /api/profile -> tier MUST be ignored!
@@ -251,7 +252,7 @@ test("1. Default limits, quota payload shape, and tier self-escalation protectio
     new Request("https://ensemble.example.com/api/profile", {
       method: "POST",
       headers: { "Content-Type": "application/json", Cookie: `ens_sid=${sid}` },
-      body: JSON.stringify({ tier: "plus", fit: "relaxed" }),
+      body: JSON.stringify({ tier: "pro", fit: "relaxed" }),
     }),
     env,
   );
@@ -263,7 +264,7 @@ test("1. Default limits, quota payload shape, and tier self-escalation protectio
   const storedProfile = JSON.parse(db.rows.get(`u:${sid}:profile`).value);
   assert.equal(storedProfile.tier, "free");
 
-  // Server-side helper CAN upgrade shopper to plus and raises their quota to 20/150
+  // Backward compatibility: legacy stored tier "plus" and setShopperTier("plus") map seamlessly to Pro (10/100)
   const scopedEnv = Object.assign(Object.create(env), { _scope: `u:${sid}:`, _isOwner: false, _sid: sid });
   await setShopperTier(scopedEnv, "plus");
   const stateRes = await worker.fetch(
@@ -273,12 +274,28 @@ test("1. Default limits, quota payload shape, and tier self-escalation protectio
     env,
   );
   const stateData = await stateRes.json();
-  assert.equal(stateData.profile.tier, "plus");
-  assert.equal(stateData.quota.tier, "plus");
-  assert.equal(stateData.quota.mannequins.limit, 20);
-  assert.equal(stateData.quota.messages.limit, 150);
+  assert.equal(stateData.profile.tier, "pro");
+  assert.equal(stateData.quota.tier, "pro");
+  assert.equal(stateData.quota.mannequins.limit, 10);
+  assert.equal(stateData.quota.messages.limit, 100);
 
-  // Subsequent normal profile save preserves server-set "plus" tier
+  // Legacy raw DB row with tier: "plus" is also recognized as Pro
+  const rawStored = JSON.parse(db.rows.get(`u:${sid}:profile`).value);
+  rawStored.tier = "plus";
+  db.rows.set(`u:${sid}:profile`, { value: JSON.stringify(rawStored), updated_at: 1700000000 });
+  const legacyRes = await worker.fetch(
+    new Request("https://ensemble.example.com/api/limits", {
+      headers: { Cookie: `ens_sid=${sid}` },
+    }),
+    env,
+  );
+  assert.equal(legacyRes.status, 200);
+  const legacyData = await legacyRes.json();
+  assert.equal(legacyData.quota.tier, "pro");
+  assert.equal(legacyData.quota.mannequins.limit, 10);
+  assert.equal(legacyData.quota.messages.limit, 100);
+
+  // Subsequent normal profile save preserves server-set Pro tier
   const editAgain = await worker.fetch(
     new Request("https://ensemble.example.com/api/profile", {
       method: "POST",
@@ -287,7 +304,7 @@ test("1. Default limits, quota payload shape, and tier self-escalation protectio
     }),
     env,
   );
-  assert.equal((await editAgain.json()).profile.tier, "plus");
+  assert.equal((await editAgain.json()).profile.tier, "pro");
 });
 
 test("2. Session + IP enforcement blocks incognito/cookie-clear bypass and never stores raw IP", async () => {
@@ -827,7 +844,7 @@ test("7. Plus waitlist: POST /api/waitlist validates & deduplicates; GET /api/wa
   assert.equal(ownerBootData.settings.waitlist_count, 2);
 });
 
-test("8. Frontend #modal-plans, sendWithP2b quota gate, board limit CTA, and Owner Settings controls are cleanly wired", () => {
+test("8. Frontend Pro demand-test modal, header button, sendWithP2b quota gate, board limit CTA, and Owner Settings controls are cleanly wired", () => {
   const __dirname = path.dirname(fileURLToPath(import.meta.url));
   const repoRoot = path.resolve(__dirname, "..");
   const html = fs.readFileSync(path.join(repoRoot, "app/index.html"), "utf8");
@@ -836,16 +853,30 @@ test("8. Frontend #modal-plans, sendWithP2b quota gate, board limit CTA, and Own
   const boardJs = fs.readFileSync(path.join(repoRoot, "app/js/board.js"), "utf8");
   const settingsJs = fs.readFileSync(path.join(repoRoot, "app/js/settings.js"), "utf8");
 
-  // #modal-plans with Free vs Plus comparison + waitlist form (no checkout button)
+  // Header Upgrade to Pro button + 2-step Pro demand-test modal + active state
+  assert.match(html, /id="btn-header-pro"/);
   assert.match(html, /id="modal-plans"/);
+  assert.match(html, /id="plans-step-pricing"/);
+  assert.match(html, /id="btn-pro-upgrade"/);
+  assert.match(html, /id="plans-step-early-access"/);
   assert.match(html, /id="waitlist-form"/);
   assert.match(html, /id="waitlist-email"/);
   assert.match(html, /id="btn-waitlist-submit"/);
-  assert.match(html, /Join Plus waitlist/);
-  assert.match(html, /Coming soon/);
-  assert.doesNotMatch(html, /Checkout|Upgrade now|Subscribe now/i);
+  assert.match(html, /id="btn-pro-skip-email"/);
+  assert.match(html, /id="plans-step-active"/);
+  assert.match(html, /Ensemble Pro/);
+  assert.match(html, /Unlock Pro free/);
+  assert.match(html, /Continue without email/);
 
-  // Owner Settings limits inputs & waitlist viewer
+  // Step 1 pricing block must NOT reveal free early access before the click
+  const step1Start = html.indexOf('id="plans-step-pricing"');
+  const step2Start = html.indexOf('id="plans-step-early-access"');
+  assert.ok(step1Start > -1 && step2Start > step1Start);
+  const step1Html = html.slice(step1Start, step2Start);
+  assert.match(step1Html, /Upgrade to Pro/);
+  assert.doesNotMatch(step1Html, /free during early access/i);
+
+  // Owner Settings limits, price inputs, Pro demand counters, & waitlist viewer
   for (const id of [
     "owner-limits-section",
     "limit-free-mannequins",
@@ -853,9 +884,13 @@ test("8. Frontend #modal-plans, sendWithP2b quota gate, board limit CTA, and Own
     "limit-global-mannequins",
     "limit-plus-mannequins",
     "limit-plus-messages",
+    "limit-pro-price-ils",
+    "limit-pro-price-usd",
     "owner-waitlist-details",
     "owner-waitlist-count",
     "owner-waitlist-list",
+    "owner-pro-clicks",
+    "owner-pro-activations",
     "btn-settings-open-plans",
   ]) {
     assert.ok(html.includes(`id="${id}"`), `app/index.html missing id="${id}"`);
@@ -865,6 +900,10 @@ test("8. Frontend #modal-plans, sendWithP2b quota gate, board limit CTA, and Own
   assert.match(apiJs, /checkChatQuota:\s*\(\)\s*=>\s*request\("\/api\/limits\/chat"/);
   assert.match(apiJs, /joinWaitlist:/);
   assert.match(apiJs, /getWaitlist:\s*\(\)\s*=>\s*request\("\/api\/waitlist"\)/);
+  assert.match(apiJs, /proIntent:/);
+  assert.match(apiJs, /\/api\/pro-intent/);
+  assert.match(apiJs, /activatePro:/);
+  assert.match(apiJs, /\/api\/pro-activate/);
 
   // sendWithP2b enforces api.checkChatQuota() BEFORE p2bSend(content)
   const fnStart = chatJs.indexOf("async function sendWithP2b");
@@ -876,16 +915,335 @@ test("8. Frontend #modal-plans, sendWithP2b quota gate, board limit CTA, and Own
   assert.ok(checkIdx > -1 && sendIdx > checkIdx, "sendWithP2b must call api.checkChatQuota() before p2bSend(content)");
   assert.match(sendWithP2bBody, /error\.status === 429/);
   assert.match(chatJs, /data-open-plans/);
+  assert.match(chatJs, /ensemble:pro-activated/);
 
-  // board.js opens #modal-plans from limit state
+  // board.js opens #modal-plans from limit state and listens for Pro activation
   assert.match(boardJs, /data-open-plans/);
-  assert.match(boardJs, /Join Plus waitlist/);
+  assert.match(boardJs, /Upgrade to Pro/);
   assert.match(boardJs, /ensemble:open-plans/);
+  assert.match(boardJs, /ensemble:pro-activated/);
 
-  // settings.js wires plans modal, waitlist submission, owner limits save, and waitlist fetch
+  // settings.js wires header Pro pill, Pro intent, Pro activation, owner limits/prices, and demand stats
   assert.match(settingsJs, /ensemble:open-plans/);
-  assert.match(settingsJs, /api\.joinWaitlist/);
+  assert.match(settingsJs, /api\.proIntent/);
+  assert.match(settingsJs, /api\.activatePro/);
   assert.match(settingsJs, /api\.getWaitlist/);
   assert.match(settingsJs, /limit-free-mannequins/);
   assert.match(settingsJs, /limit-global-mannequins/);
+  assert.match(settingsJs, /limit-pro-price-ils/);
+  assert.match(settingsJs, /owner-pro-clicks/);
+});
+
+test("9. POST /api/pro-intent logs total, deduplicated unique sessions, and daily clicks cleanly without PII", async () => {
+  const { env } = createFixtureEnv();
+  const basicAuth = "Basic " + btoa("owner:owner-test-password-77");
+
+  // Shopper 1 boots and clicks Upgrade to Pro twice
+  const boot1 = await worker.fetch(new Request("https://ensemble.example.com/api/bootstrap"), env);
+  const sid1 = extractCookieValue(getSetCookies(boot1), "ens_sid");
+
+  for (let i = 0; i < 2; i += 1) {
+    const res = await worker.fetch(
+      new Request("https://ensemble.example.com/api/pro-intent", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: `ens_sid=${sid1}` },
+        body: JSON.stringify({ source: "header", country: "IL", lang: "he" }),
+      }),
+      env,
+    );
+    assert.equal(res.status, 200);
+    assert.deepEqual(await res.json(), { ok: true });
+  }
+
+  // Shopper 2 clicks Upgrade to Pro once
+  const boot2 = await worker.fetch(new Request("https://ensemble.example.com/api/bootstrap"), env);
+  const sid2 = extractCookieValue(getSetCookies(boot2), "ens_sid");
+  const res2 = await worker.fetch(
+    new Request("https://ensemble.example.com/api/pro-intent", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: `ens_sid=${sid2}` },
+      body: JSON.stringify({ source: "mannequin_limit", country: "US", lang: "en" }),
+    }),
+    env,
+  );
+  assert.equal(res2.status, 200);
+
+  // GET /api/metrics returns aggregate Pro intent counts and ZERO session IDs or PII
+  const metricsRes = await worker.fetch(new Request("https://ensemble.example.com/api/metrics"), env);
+  assert.equal(metricsRes.status, 200);
+  const metricsText = await metricsRes.text();
+  assert.ok(!metricsText.includes(sid1), "GET /api/metrics must never leak session IDs");
+  assert.ok(!metricsText.includes(sid2), "GET /api/metrics must never leak session IDs");
+  const metrics = JSON.parse(metricsText);
+  const today = new Date().toISOString().slice(0, 10);
+  assert.equal(metrics.pro_clicks_total, 3);
+  assert.equal(metrics.pro_clicks_unique, 2);
+  assert.equal(metrics.pro_clicks_by_day[today], 3);
+  assert.equal(metrics.pro_activations_total, 0);
+  assert.equal(metrics.pro_waitlist_count, 0);
+
+  // Visitor bootstrap does NOT expose pro_demand
+  const visitorBoot = await worker.fetch(
+    new Request("https://ensemble.example.com/api/bootstrap", {
+      headers: { Cookie: `ens_sid=${sid1}` },
+    }),
+    env,
+  );
+  assert.ok(!(await visitorBoot.text()).includes("pro_demand"));
+
+  // Owner bootstrap & GET /api/waitlist expose pro_demand
+  const ownerBoot = await worker.fetch(
+    new Request("https://ensemble.example.com/api/bootstrap", {
+      headers: { Authorization: basicAuth },
+    }),
+    env,
+  );
+  const ownerData = await ownerBoot.json();
+  assert.equal(ownerData.settings.pro_demand.pro_clicks_total, 3);
+  assert.equal(ownerData.settings.pro_demand.pro_clicks_unique, 2);
+  assert.equal(ownerData.settings.pro_demand.pro_activations_total, 0);
+});
+
+test("10. POST /api/pro-activate unlocks Pro with or without email, updates /api/limits & /api/metrics, and leaks zero PII", async () => {
+  const { env } = createFixtureEnv();
+  const basicAuth = "Basic " + btoa("owner:owner-test-password-77");
+
+  // Shopper A: invalid email returns 400 and does NOT upgrade
+  const bootA = await worker.fetch(new Request("https://ensemble.example.com/api/bootstrap"), env);
+  const sidA = extractCookieValue(getSetCookies(bootA), "ens_sid");
+  const badActivate = await worker.fetch(
+    new Request("https://ensemble.example.com/api/pro-activate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: `ens_sid=${sidA}` },
+      body: JSON.stringify({ email: "not-valid" }),
+    }),
+    env,
+  );
+  assert.equal(badActivate.status, 400);
+  const limitsBefore = await (
+    await worker.fetch(
+      new Request("https://ensemble.example.com/api/limits", { headers: { Cookie: `ens_sid=${sidA}` } }),
+      env,
+    )
+  ).json();
+  assert.equal(limitsBefore.quota.tier, "free");
+
+  // Shopper A: activate WITH email -> unlocks Pro (10/100) AND saves to waitlist
+  const actA = await worker.fetch(
+    new Request("https://ensemble.example.com/api/pro-activate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: `ens_sid=${sidA}` },
+      body: JSON.stringify({ email: "pro.shopper@example.com", country: "IL", source: "header" }),
+    }),
+    env,
+  );
+  assert.equal(actA.status, 200);
+  const actAData = await actA.json();
+  assert.equal(actAData.ok, true);
+  assert.equal(actAData.tier, "pro");
+  assert.equal(actAData.early_access, true);
+  assert.equal(actAData.profile.tier, "pro");
+  assert.equal(actAData.quota.tier, "pro");
+  assert.equal(actAData.quota.mannequins.limit, 10);
+  assert.equal(actAData.quota.messages.limit, 100);
+  assert.deepEqual(actAData.waitlist, { joined: true, already_joined: false });
+
+  // Repeat activation on same session does NOT double-count activations
+  const actARepeat = await worker.fetch(
+    new Request("https://ensemble.example.com/api/pro-activate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: `ens_sid=${sidA}` },
+      body: JSON.stringify({}),
+    }),
+    env,
+  );
+  assert.equal(actARepeat.status, 200);
+
+  // GET /api/limits reflects Pro limits for Shopper A
+  const limitsAfter = await (
+    await worker.fetch(
+      new Request("https://ensemble.example.com/api/limits", { headers: { Cookie: `ens_sid=${sidA}` } }),
+      env,
+    )
+  ).json();
+  assert.equal(limitsAfter.quota.tier, "pro");
+  assert.equal(limitsAfter.quota.mannequins.limit, 10);
+  assert.equal(limitsAfter.quota.messages.limit, 100);
+
+  // Shopper B: activate WITHOUT email -> unlocks Pro without touching waitlist
+  const bootB = await worker.fetch(new Request("https://ensemble.example.com/api/bootstrap"), env);
+  const sidB = extractCookieValue(getSetCookies(bootB), "ens_sid");
+  const actB = await worker.fetch(
+    new Request("https://ensemble.example.com/api/pro-activate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: `ens_sid=${sidB}` },
+      body: JSON.stringify({ country: "US", source: "plans_modal" }),
+    }),
+    env,
+  );
+  assert.equal(actB.status, 200);
+  const actBData = await actB.json();
+  assert.equal(actBData.tier, "pro");
+  assert.equal(actBData.waitlist, null);
+  assert.equal(actBData.quota.mannequins.limit, 10);
+
+  // GET /api/metrics exposes aggregate counts and NEVER leaks the email
+  const metricsRes = await worker.fetch(new Request("https://ensemble.example.com/api/metrics"), env);
+  const metricsText = await metricsRes.text();
+  assert.ok(!metricsText.includes("pro.shopper@example.com"), "GET /api/metrics must NEVER leak emails");
+  const metrics = JSON.parse(metricsText);
+  assert.equal(metrics.pro_activations_total, 2);
+  assert.equal(metrics.pro_waitlist_count, 1);
+
+  // Owner GET /api/waitlist shows the saved email and pro_demand summary
+  const ownerWl = await (
+    await worker.fetch(
+      new Request("https://ensemble.example.com/api/waitlist", { headers: { Authorization: basicAuth } }),
+      env,
+    )
+  ).json();
+  assert.equal(ownerWl.count, 1);
+  assert.equal(ownerWl.entries[0].email, "pro.shopper@example.com");
+  assert.equal(ownerWl.pro_demand.pro_activations_total, 2);
+  assert.equal(ownerWl.pro_demand.waitlist_count, 1);
+});
+
+test("11. Pro shoppers get 10 mannequins/day & 100 messages/day, and STILL obey global 20/day site-wide cap", async () => {
+  const { env, db } = createFixtureEnv();
+  const mock = mockImageFetch();
+
+  try {
+    const item = makeSampleItem("procap");
+
+    // Helper to create & activate a Pro shopper on a distinct IP
+    async function createProShopper(ip) {
+      const boot = await worker.fetch(
+        new Request("https://ensemble.example.com/api/bootstrap", {
+          headers: { "CF-Connecting-IP": ip },
+        }),
+        env,
+      );
+      const sid = extractCookieValue(getSetCookies(boot), "ens_sid");
+      const act = await worker.fetch(
+        new Request("https://ensemble.example.com/api/pro-activate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Cookie: `ens_sid=${sid}`, "CF-Connecting-IP": ip },
+          body: JSON.stringify({}),
+        }),
+        env,
+      );
+      assert.equal(act.status, 200);
+      seedVisitorOutfit(db, sid, item);
+      return sid;
+    }
+
+    // Pro Shopper 1 renders 10 mannequins -> 10 succeed, 11th blocked by user_limit (10/day)
+    const sid1 = await createProShopper("198.51.100.101");
+    for (let i = 0; i < 10; i += 1) {
+      const r = await worker.fetch(
+        new Request("https://ensemble.example.com/api/render", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Cookie: `ens_sid=${sid1}`,
+            "CF-Connecting-IP": "198.51.100.101",
+          },
+          body: JSON.stringify({ force: true }),
+        }),
+        env,
+      );
+      assert.equal(r.status, 200, `Pro shopper 1 render #${i + 1} should succeed`);
+    }
+    const r11 = await worker.fetch(
+      new Request("https://ensemble.example.com/api/render", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Cookie: `ens_sid=${sid1}`,
+          "CF-Connecting-IP": "198.51.100.101",
+        },
+        body: JSON.stringify({ force: true }),
+      }),
+      env,
+    );
+    assert.equal(r11.status, 429);
+    const r11Data = await r11.json();
+    assert.equal(r11Data.reason, "user_limit");
+    assert.equal(r11Data.quota.tier, "pro");
+    assert.equal(r11Data.quota.mannequins.limit, 10);
+
+    // Pro Shopper 2 renders 10 more mannequins -> global reaches 20/20
+    const sid2 = await createProShopper("198.51.100.102");
+    for (let i = 0; i < 10; i += 1) {
+      const r = await worker.fetch(
+        new Request("https://ensemble.example.com/api/render", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Cookie: `ens_sid=${sid2}`,
+            "CF-Connecting-IP": "198.51.100.102",
+          },
+          body: JSON.stringify({ force: true }),
+        }),
+        env,
+      );
+      assert.equal(r.status, 200, `Pro shopper 2 render #${i + 1} should succeed`);
+    }
+    assert.equal(mock.calls, 20);
+
+    // Pro Shopper 3 (0/10 personal used!) attempts 21st site-wide render -> BLOCKED by global_limit!
+    const sid3 = await createProShopper("198.51.100.103");
+    const blockedGlobal = await worker.fetch(
+      new Request("https://ensemble.example.com/api/render", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Cookie: `ens_sid=${sid3}`,
+          "CF-Connecting-IP": "198.51.100.103",
+        },
+        body: JSON.stringify({ force: true }),
+      }),
+      env,
+    );
+    assert.equal(blockedGlobal.status, 429);
+    const blockedGlobalData = await blockedGlobal.json();
+    assert.equal(blockedGlobalData.reason, "global_limit");
+    assert.equal(blockedGlobalData.quota.tier, "pro");
+    assert.equal(blockedGlobalData.quota.mannequins.used, 0);
+    assert.equal(blockedGlobalData.quota.mannequins.global_used, 20);
+    assert.equal(mock.calls, 20, "Blocked global_limit render must never call image generator");
+
+    // Pro Shopper 3 gets 100 chat messages on /api/limits/chat, blocked on 101st
+    for (let i = 0; i < 100; i += 1) {
+      const c = await worker.fetch(
+        new Request("https://ensemble.example.com/api/limits/chat", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Cookie: `ens_sid=${sid3}`,
+            "CF-Connecting-IP": "198.51.100.103",
+          },
+          body: "{}",
+        }),
+        env,
+      );
+      assert.equal(c.status, 200, `Pro chat #${i + 1} should succeed`);
+    }
+    const c101 = await worker.fetch(
+      new Request("https://ensemble.example.com/api/limits/chat", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Cookie: `ens_sid=${sid3}`,
+          "CF-Connecting-IP": "198.51.100.103",
+        },
+        body: "{}",
+      }),
+      env,
+    );
+    assert.equal(c101.status, 429);
+    assert.equal((await c101.json()).reason, "user_limit");
+  } finally {
+    mock.restore();
+  }
 });

@@ -41,6 +41,10 @@
     <button id="btn-lang-toggle" type="button" class="lang-toggle" aria-label="Switch language" aria-pressed="false" title="Switch language (עברית / English)">
       <span data-lang-opt="he">עב</span><span class="lang-toggle__sep" aria-hidden="true">/</span><span data-lang-opt="en" class="is-active">EN</span>
     </button>
+    <button id="btn-header-pro" type="button" class="pro-chip" title="Upgrade to Ensemble Pro">
+      <span class="pro-chip__mark" aria-hidden="true">✦</span>
+      <span id="btn-header-pro-label">Upgrade to Pro</span>
+    </button>
     <button id="budget-chip" class="budget-chip" title="Set your per-outfit budget" data-i18n-title="header.budget_title">
       <span class="budget-chip__label" data-i18n="header.budget_label">Budget</span>
       <span class="budget-chip__value" id="budget-chip-value">—</span>
@@ -104,7 +108,7 @@
       <div class="composer__foot">
         <p class="composer__hint"><span id="chat-engine">Ensemble</span> <span data-i18n="chat.hint_suffix">· Enter to send · Shift + Enter for a new line</span></p>
         <div class="composer__foot-actions">
-          <button type="button" class="text-link composer__plans" id="btn-open-plans" data-i18n="chat.plans_link">Plans</button>
+          <button type="button" class="text-link composer__plans" id="btn-open-plans" data-i18n="chat.plans_link">Ensemble Pro</button>
           <button type="button" class="text-link composer__clear" id="btn-clear-chat" data-i18n="chat.clear_link">Clear chat</button>
         </div>
       </div>
@@ -425,7 +429,7 @@
               <strong id="settings-plan-tier">Free plan</strong>
               <span id="settings-plan-quota">3 mannequin previews · 25 messages left today</span>
             </div>
-            <button type="button" class="btn btn--line btn--sm" id="btn-settings-open-plans" data-i18n="settings.plans_btn">Plans</button>
+            <button type="button" class="btn btn--line btn--sm" id="btn-settings-open-plans" data-i18n="settings.plans_btn">Ensemble Pro</button>
           </div>
         </div>
       </div>
@@ -550,8 +554,8 @@
           <div class="settings-divider"></div>
 
           <div class="settings-section" id="owner-limits-section">
-            <span class="meta-label">Daily shopper limits &amp; plans</span>
-            <p class="settings-note">Applies to all shoppers immediately. Owner sessions always stay unlimited, and cached mannequin renders are free.</p>
+            <span class="meta-label">Daily shopper limits &amp; Ensemble Pro</span>
+            <p class="settings-note">Applies to all shoppers immediately. Owner sessions always stay unlimited, and cached mannequin renders are free. Pro shoppers still obey the site-wide daily cap.</p>
             <div class="field-grid field-grid--two">
               <label class="field"><span>Free mannequins / shopper / day</span>
                 <input id="limit-free-mannequins" type="number" min="0" max="10000" step="1" inputmode="numeric" value="3" />
@@ -562,20 +566,36 @@
               <label class="field"><span>Site-wide mannequins / day cap</span>
                 <input id="limit-global-mannequins" type="number" min="0" max="100000" step="1" inputmode="numeric" value="20" />
               </label>
-              <label class="field"><span>Plus mannequins / shopper / day</span>
-                <input id="limit-plus-mannequins" type="number" min="0" max="10000" step="1" inputmode="numeric" value="20" />
+              <label class="field"><span>Pro mannequins / shopper / day</span>
+                <input id="limit-plus-mannequins" type="number" min="0" max="10000" step="1" inputmode="numeric" value="10" />
               </label>
-              <label class="field"><span>Plus messages / shopper / day</span>
-                <input id="limit-plus-messages" type="number" min="0" max="10000" step="1" inputmode="numeric" value="150" />
+              <label class="field"><span>Pro messages / shopper / day</span>
+                <input id="limit-plus-messages" type="number" min="0" max="10000" step="1" inputmode="numeric" value="100" />
+              </label>
+              <label class="field"><span>Pro price (₪ / mo)</span>
+                <input id="limit-pro-price-ils" type="number" min="1" max="10000" step="1" inputmode="numeric" value="19" />
+              </label>
+              <label class="field"><span>Pro price ($ / mo)</span>
+                <input id="limit-pro-price-usd" type="number" min="1" max="10000" step="1" inputmode="numeric" value="5" />
               </label>
             </div>
             <p class="settings-note" id="owner-global-usage"></p>
 
             <details class="owner-waitlist" id="owner-waitlist-details">
               <summary class="owner-waitlist__summary">
-                <span>Plus waitlist</span>
+                <span>Pro demand &amp; waitlist</span>
                 <strong id="owner-waitlist-count">0</strong>
               </summary>
+              <div class="owner-demand-grid" id="owner-pro-demand">
+                <div class="owner-demand-stat">
+                  <span>Pro upgrade clicks</span>
+                  <strong id="owner-pro-clicks">0 unique · 0 total</strong>
+                </div>
+                <div class="owner-demand-stat">
+                  <span>Early-access Pro activations</span>
+                  <strong id="owner-pro-activations">0</strong>
+                </div>
+              </div>
               <div class="owner-waitlist__list" id="owner-waitlist-list">
                 <p class="settings-note">No waitlist signups yet.</p>
               </div>
@@ -615,13 +635,13 @@
   </div>
 </div>
 
-<!-- PLANS & WAITLIST MODAL -->
+<!-- PLANS & ENSEMBLE PRO MODAL -->
 <div class="modal" id="modal-plans" aria-hidden="true">
   <div class="modal__backdrop" data-close-modal></div>
   <div class="modal__card modal__card--wide plans-card" role="dialog" aria-modal="true" aria-labelledby="plans-title">
     <div class="modal__head">
       <div>
-        <p class="eyebrow" data-i18n="plans.eyebrow">Plans &amp; daily limits</p>
+        <p class="eyebrow" data-i18n="plans.eyebrow">Ensemble Pro</p>
         <h2 id="plans-title" data-i18n-html="plans.title_html">Style at your <em>pace.</em></h2>
       </div>
       <button class="icon-btn" data-close-modal aria-label="Close" data-i18n-aria="profile.close_aria">×</button>
@@ -630,46 +650,66 @@
     <div class="modal__body">
       <div class="plan-usage" id="plans-usage-summary"></div>
 
-      <div class="plans-grid">
-        <article class="plan-card plan-card--free">
-          <div class="plan-card__head">
-            <span class="plan-badge plan-badge--current" id="plan-badge-free">Current plan</span>
-            <h3 data-i18n="plans.free_name">Free</h3>
-            <p class="plan-price"><strong id="plan-free-price">₪0</strong> <span data-i18n="plans.forever">forever</span></p>
-          </div>
-          <ul class="plan-features">
-            <li><strong id="plan-free-mannequins">3</strong> <span data-i18n="plans.mannequins_per_day">mannequin previews / day</span></li>
-            <li><strong id="plan-free-messages">25</strong> <span data-i18n="plans.messages_per_day">stylist messages / day</span></li>
-            <li data-i18n="plans.free_feat_3">Live local &amp; US store search with personal sizing</li>
-            <li data-i18n="plans.free_feat_4">Cached mannequin looks are always free</li>
-          </ul>
-        </article>
+      <!-- STEP 1: PRICING COMPARISON -->
+      <div id="plans-step-pricing">
+        <div class="plans-grid">
+          <article class="plan-card plan-card--free">
+            <div class="plan-card__head">
+              <span class="plan-badge plan-badge--current" id="plan-badge-free">Current plan</span>
+              <h3 data-i18n="plans.free_name">Free</h3>
+              <p class="plan-price"><strong id="plan-free-price">₪0</strong> <span data-i18n="plans.forever">forever</span></p>
+            </div>
+            <ul class="plan-features">
+              <li><strong id="plan-free-mannequins">3</strong> <span data-i18n="plans.mannequins_per_day">mannequin previews / day</span></li>
+              <li><strong id="plan-free-messages">25</strong> <span data-i18n="plans.messages_per_day">stylist messages / day</span></li>
+              <li data-i18n="plans.free_feat_3">Live local &amp; US store search with personal sizing</li>
+              <li data-i18n="plans.free_feat_4">Cached mannequin looks are always free</li>
+            </ul>
+          </article>
 
-        <article class="plan-card plan-card--plus">
-          <div class="plan-card__head">
-            <span class="plan-badge plan-badge--plus" id="plan-badge-plus">Coming soon</span>
-            <h3 data-i18n="plans.plus_name">Plus</h3>
-            <p class="plan-price"><strong id="plan-plus-price">₪29</strong> <span data-i18n="plans.per_month">/ month</span></p>
-          </div>
-          <ul class="plan-features">
-            <li><strong id="plan-plus-mannequins">20</strong> <span data-i18n="plans.mannequins_per_day">mannequin previews / day</span></li>
-            <li><strong id="plan-plus-messages">150</strong> <span data-i18n="plans.messages_per_day">stylist messages / day</span></li>
-            <li data-i18n="plans.plus_feat_3">Unlimited saved looks</li>
-            <li data-i18n="plans.plus_feat_4">Early access when Ensemble Plus opens</li>
-          </ul>
-        </article>
+          <article class="plan-card plan-card--pro plan-card--plus">
+            <div class="plan-card__head">
+              <span class="plan-badge plan-badge--plus" id="plan-badge-plus">Recommended</span>
+              <h3 data-i18n="plans.pro_name">Ensemble Pro</h3>
+              <p class="plan-price"><strong id="plan-plus-price">₪19</strong> <span data-i18n="plans.per_month">/ month</span></p>
+            </div>
+            <ul class="plan-features">
+              <li><strong id="plan-plus-mannequins">10</strong> <span data-i18n="plans.mannequins_per_day">mannequin previews / day</span></li>
+              <li><strong id="plan-plus-messages">100</strong> <span data-i18n="plans.messages_per_day">stylist messages / day</span></li>
+              <li data-i18n="plans.pro_feat_3">Unlimited saved looks</li>
+              <li data-i18n="plans.pro_feat_4">All local &amp; US stores with personal sizing</li>
+            </ul>
+            <div class="plan-card__cta">
+              <button type="button" class="btn btn--oxblood btn--pro-cta" id="btn-pro-upgrade">Upgrade to Pro — ₪19/mo</button>
+            </div>
+          </article>
+        </div>
       </div>
 
-      <div class="waitlist-box">
-        <div class="waitlist-box__copy">
-          <span class="meta-label" data-i18n="plans.waitlist_label">Plus waitlist</span>
-          <p data-i18n="plans.waitlist_body">Want more daily mannequin previews and styling chats? Leave your email and we'll invite you first when Plus opens.</p>
-        </div>
+      <!-- STEP 2: EARLY-ACCESS SURPRISE (REVEALED ONLY AFTER CLICKING PRO) -->
+      <div id="plans-step-early-access" class="pro-surprise is-hidden">
+        <span class="plan-badge plan-badge--plus" data-i18n="plans.early_badge">Early access</span>
+        <h3 class="pro-surprise__title" data-i18n="plans.early_title">Good news — Pro is free during early access!</h3>
+        <p class="pro-surprise__body" id="pro-early-body"></p>
         <form id="waitlist-form" class="waitlist-form">
-          <input id="waitlist-email" type="email" dir="ltr" required autocomplete="email" placeholder="you@example.com" data-i18n-placeholder="plans.waitlist_placeholder" aria-label="Email address for Plus waitlist" />
-          <button type="submit" class="btn btn--oxblood btn--sm" id="btn-waitlist-submit" data-i18n="plans.waitlist_btn">Join Plus waitlist</button>
+          <input id="waitlist-email" type="email" dir="ltr" autocomplete="email" placeholder="you@example.com" data-i18n-placeholder="plans.waitlist_placeholder" data-i18n-aria="plans.early_email_aria" aria-label="Email address to be notified before paid plans begin" />
+          <button type="submit" class="btn btn--oxblood btn--sm" id="btn-waitlist-submit" data-i18n="plans.unlock_free_btn">Unlock Pro free</button>
         </form>
+        <div class="pro-surprise__actions">
+          <button type="button" class="text-link" id="btn-pro-skip-email" data-i18n="plans.continue_without_email">Continue without email</button>
+          <button type="button" class="text-link" id="btn-pro-back" data-i18n="plans.back_to_plans">← Back to plans</button>
+        </div>
         <p class="waitlist-status is-hidden" id="waitlist-status" role="status" aria-live="polite"></p>
+      </div>
+
+      <!-- STEP 3: ACTIVE PRO CONFIRMATION -->
+      <div id="plans-step-active" class="pro-active-box is-hidden">
+        <span class="plan-badge plan-badge--plus" data-i18n="header.pro_early_access">Pro · Early Access</span>
+        <h3 class="pro-surprise__title" id="pro-active-title"></h3>
+        <p class="pro-surprise__body" id="pro-active-sub"></p>
+        <div class="pro-active-box__foot">
+          <button type="button" class="btn btn--primary btn--sm" id="btn-pro-done" data-close-modal data-i18n="plans.start_styling">Start styling</button>
+        </div>
       </div>
     </div>
   </div>

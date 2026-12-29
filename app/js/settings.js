@@ -19,23 +19,45 @@ let imageModels = {};
 let savingSettings = false;
 let savingPreferredStores = false;
 let activeTab = "shops";
-let waitlistSubmitting = false;
+let proActivating = false;
 let ownerWaitlistLoaded = false;
+let plansStep = "pricing"; // "pricing" | "early_access" | "active"
+let plansOpenSource = "plans_modal";
+let lastActivationJoinedWaitlist = false;
+
+function isProTier(tier) {
+  return tier === "pro" || tier === "plus";
+}
+
+function shopperHasPro() {
+  if (state.owner || state.quota?.unlimited) return false;
+  return isProTier(state.quota?.tier) || isProTier(state.profile?.tier);
+}
 
 function currentLimits() {
   const fromQuotaFree = state.quota?.plans?.free;
-  const fromQuotaPlus = state.quota?.plans?.plus;
+  const fromQuotaPro = state.quota?.plans?.pro || state.quota?.plans?.plus;
   const raw = state.limits || state.settings?.limits || {};
   return {
     free_mannequins_per_day: Number(raw.free_mannequins_per_day ?? fromQuotaFree?.mannequins_per_day ?? 3),
     free_messages_per_day: Number(raw.free_messages_per_day ?? fromQuotaFree?.messages_per_day ?? 25),
-    plus_mannequins_per_day: Number(raw.plus_mannequins_per_day ?? fromQuotaPlus?.mannequins_per_day ?? 20),
-    plus_messages_per_day: Number(raw.plus_messages_per_day ?? fromQuotaPlus?.messages_per_day ?? 150),
+    plus_mannequins_per_day: Number(raw.plus_mannequins_per_day ?? fromQuotaPro?.mannequins_per_day ?? 10),
+    plus_messages_per_day: Number(raw.plus_messages_per_day ?? fromQuotaPro?.messages_per_day ?? 100),
     global_mannequins_per_day: Number(raw.global_mannequins_per_day ?? state.quota?.mannequins?.global_limit ?? 20),
     global_messages_per_day: Number(raw.global_messages_per_day ?? state.quota?.messages?.global_limit ?? 500),
-    plus_price_ils: Number(raw.plus_price_ils ?? fromQuotaPlus?.price_ils ?? 29),
-    plus_price_usd: Number(raw.plus_price_usd ?? fromQuotaPlus?.price_usd ?? 9),
+    plus_price_ils: Number(raw.plus_price_ils ?? fromQuotaPro?.price_ils ?? 19),
+    plus_price_usd: Number(raw.plus_price_usd ?? fromQuotaPro?.price_usd ?? 5),
   };
+}
+
+function renderHeaderPro() {
+  const btn = document.getElementById("btn-header-pro");
+  const label = document.getElementById("btn-header-pro-label");
+  if (!btn || !label) return;
+  const activePro = shopperHasPro();
+  btn.classList.toggle("is-active-pro", activePro);
+  label.textContent = activePro ? t("header.pro_early_access") : t("header.upgrade_pro");
+  btn.title = activePro ? t("header.pro_active_title") : t("header.pro_title");
 }
 
 function renderSettingsPlanSummary() {
@@ -53,13 +75,19 @@ function renderSettingsPlanSummary() {
     }
     return;
   }
-  const tier = quota?.tier === "plus" ? "Plus" : "Free";
-  if (tierEl) tierEl.textContent = t("settings.plan_tier", { tier });
+  const activePro = shopperHasPro();
+  if (tierEl) {
+    tierEl.textContent = activePro
+      ? t("settings.plan_pro_early")
+      : t("settings.plan_tier", { tier: "Free" });
+  }
   if (quotaEl) {
-    const mRem = quota?.mannequins?.remaining ?? limits.free_mannequins_per_day;
-    const mLim = quota?.mannequins?.limit ?? limits.free_mannequins_per_day;
-    const cRem = quota?.messages?.remaining ?? limits.free_messages_per_day;
-    const cLim = quota?.messages?.limit ?? limits.free_messages_per_day;
+    const defaultM = activePro ? limits.plus_mannequins_per_day : limits.free_mannequins_per_day;
+    const defaultC = activePro ? limits.plus_messages_per_day : limits.free_messages_per_day;
+    const mRem = quota?.mannequins?.remaining ?? defaultM;
+    const mLim = quota?.mannequins?.limit ?? defaultM;
+    const cRem = quota?.messages?.remaining ?? defaultC;
+    const cLim = quota?.messages?.limit ?? defaultC;
     quotaEl.textContent = t("settings.plan_quota", { mRem, mLim, cRem, cLim });
   }
 }
@@ -70,13 +98,14 @@ function renderPlansModal() {
   const country = String(state.profile?.country || "IL").toUpperCase();
   const currency = String(state.profile?.currency || (country === "US" ? "USD" : "ILS")).toUpperCase();
   const useUsd = country === "US" || currency === "USD";
+  const proPrice = useUsd ? `$${limits.plus_price_usd}` : `₪${limits.plus_price_ils}`;
+  const zeroPrice = useUsd ? "$0" : "₪0";
+  const activePro = shopperHasPro();
 
   const freePriceEl = document.getElementById("plan-free-price");
   const plusPriceEl = document.getElementById("plan-plus-price");
-  if (freePriceEl) freePriceEl.textContent = useUsd ? "$0" : "₪0";
-  if (plusPriceEl) {
-    plusPriceEl.textContent = useUsd ? `$${limits.plus_price_usd}` : `₪${limits.plus_price_ils}`;
-  }
+  if (freePriceEl) freePriceEl.textContent = zeroPrice;
+  if (plusPriceEl) plusPriceEl.textContent = proPrice;
 
   const setNum = (id, value) => {
     const el = document.getElementById(id);
@@ -89,12 +118,45 @@ function renderPlansModal() {
 
   const freeBadge = document.getElementById("plan-badge-free");
   const plusBadge = document.getElementById("plan-badge-plus");
-  if (quota?.tier === "plus") {
+  if (activePro) {
     if (freeBadge) freeBadge.textContent = t("plans.badge_starter");
-    if (plusBadge) plusBadge.textContent = t("plans.badge_current");
+    if (plusBadge) plusBadge.textContent = t("plans.badge_active_early");
   } else {
     if (freeBadge) freeBadge.textContent = state.owner ? t("plans.badge_default") : t("plans.badge_current");
-    if (plusBadge) plusBadge.textContent = t("plans.badge_coming_soon");
+    if (plusBadge) plusBadge.textContent = t("plans.badge_recommended");
+  }
+
+  const upgradeBtn = document.getElementById("btn-pro-upgrade");
+  if (upgradeBtn) {
+    upgradeBtn.textContent = t("plans.upgrade_cta", { price: proPrice });
+  }
+
+  const earlyBody = document.getElementById("pro-early-body");
+  if (earlyBody) {
+    earlyBody.textContent = t("plans.early_body", {
+      zero: zeroPrice,
+      mannequins: limits.plus_mannequins_per_day,
+      messages: limits.plus_messages_per_day,
+    });
+  }
+
+  const mUsed = quota?.mannequins?.used ?? 0;
+  const mLim = quota?.mannequins?.limit ?? (activePro ? limits.plus_mannequins_per_day : limits.free_mannequins_per_day);
+  const cUsed = quota?.messages?.used ?? 0;
+  const cLim = quota?.messages?.limit ?? (activePro ? limits.plus_messages_per_day : limits.free_messages_per_day);
+
+  const activeTitle = document.getElementById("pro-active-title");
+  if (activeTitle) {
+    activeTitle.textContent = t("plans.active_title", {
+      mannequins: limits.plus_mannequins_per_day,
+      messages: limits.plus_messages_per_day,
+    });
+  }
+  const activeSub = document.getElementById("pro-active-sub");
+  if (activeSub) {
+    activeSub.textContent = lastActivationJoinedWaitlist
+      ? t("plans.active_sub_email", { mUsed, mLim, cUsed, cLim })
+      : t("plans.active_sub", { mUsed, mLim, cUsed, cLim });
   }
 
   const usageEl = document.getElementById("plans-usage-summary");
@@ -103,11 +165,9 @@ function renderPlansModal() {
       const globalUsed = quota?.mannequins?.global_used ?? 0;
       const globalLimit = quota?.mannequins?.global_limit ?? limits.global_mannequins_per_day;
       usageEl.textContent = t("plans.usage_owner", { used: globalUsed, limit: globalLimit });
+    } else if (activePro) {
+      usageEl.textContent = t("plans.usage_pro", { mUsed, mLim, cUsed, cLim });
     } else if (quota) {
-      const mUsed = quota.mannequins?.used ?? 0;
-      const mLim = quota.mannequins?.limit ?? limits.free_mannequins_per_day;
-      const cUsed = quota.messages?.used ?? 0;
-      const cLim = quota.messages?.limit ?? limits.free_messages_per_day;
       usageEl.textContent = t("plans.usage_shopper", { mUsed, mLim, cUsed, cLim });
     } else {
       usageEl.textContent = t("plans.usage_default", {
@@ -116,55 +176,129 @@ function renderPlansModal() {
       });
     }
   }
+
+  const effectiveStep = activePro && plansStep !== "pricing" ? "active" : plansStep;
+  const pricingEl = document.getElementById("plans-step-pricing");
+  const earlyEl = document.getElementById("plans-step-early-access");
+  const activeEl = document.getElementById("plans-step-active");
+  pricingEl?.classList.toggle("is-hidden", effectiveStep !== "pricing");
+  earlyEl?.classList.toggle("is-hidden", effectiveStep !== "early_access");
+  activeEl?.classList.toggle("is-hidden", effectiveStep !== "active");
 }
 
-export function openPlans() {
+export function openPlans(source = "plans_modal") {
+  plansOpenSource = typeof source === "string" && source ? source : "plans_modal";
+  plansStep = shopperHasPro() ? "active" : "pricing";
+  const statusEl = document.getElementById("waitlist-status");
+  if (statusEl) {
+    statusEl.className = "waitlist-status is-hidden";
+    statusEl.textContent = "";
+  }
   renderPlansModal();
   openModal("modal-plans");
 }
 
-async function submitWaitlist(event) {
-  event.preventDefault();
-  if (waitlistSubmitting) return;
-  const input = document.getElementById("waitlist-email");
-  const button = document.getElementById("btn-waitlist-submit");
+function onClickProUpgrade() {
+  const country = state.profile?.country || "IL";
+  const lang = getLanguage();
+  api.proIntent(plansOpenSource, country, lang).catch(() => {
+    /* non-blocking demand telemetry */
+  });
+  plansStep = "early_access";
   const statusEl = document.getElementById("waitlist-status");
-  const email = String(input?.value || "").trim();
-  if (!email) {
+  if (statusEl) {
+    statusEl.className = "waitlist-status is-hidden";
+    statusEl.textContent = "";
+  }
+  renderPlansModal();
+  requestAnimationFrame(() => {
+    document.getElementById("waitlist-email")?.focus();
+  });
+}
+
+async function activateProEarlyAccess({ email = "", requireEmail = false } = {}) {
+  if (proActivating) return;
+  const input = document.getElementById("waitlist-email");
+  const submitBtn = document.getElementById("btn-waitlist-submit");
+  const skipBtn = document.getElementById("btn-pro-skip-email");
+  const statusEl = document.getElementById("waitlist-status");
+  const cleanedEmail = String(email || "").trim();
+
+  if (requireEmail && !cleanedEmail) {
+    if (statusEl) {
+      statusEl.className = "waitlist-status is-error";
+      statusEl.textContent = t("plans.waitlist_invalid");
+    }
     input?.focus();
     return;
   }
-  waitlistSubmitting = true;
-  if (button) {
-    button.disabled = true;
-    button.textContent = t("plans.waitlist_joining");
+
+  proActivating = true;
+  if (submitBtn) {
+    submitBtn.disabled = true;
+    submitBtn.textContent = t("plans.unlocking_btn");
   }
+  if (skipBtn) skipBtn.disabled = true;
   if (statusEl) {
     statusEl.className = "waitlist-status is-hidden";
     statusEl.textContent = "";
   }
   try {
-    const result = await api.joinWaitlist(email, state.profile?.country || "IL", "plans_modal");
-    if (statusEl) {
-      statusEl.className = "waitlist-status is-ok";
-      statusEl.textContent = result.already_joined
-        ? t("plans.waitlist_already")
-        : t("plans.waitlist_joined");
-    }
-    if (input) input.value = "";
-    toast(result.already_joined ? t("plans.waitlist_already_toast") : t("plans.waitlist_joined_toast"));
+    const result = await api.activatePro({
+      email: cleanedEmail,
+      country: state.profile?.country || "IL",
+      source: plansOpenSource || "pro_early_access",
+    });
+    lastActivationJoinedWaitlist = Boolean(result.waitlist?.joined);
+    if (input && cleanedEmail) input.value = "";
+    plansStep = "active";
+    patch({
+      ...(result.profile ? { profile: result.profile } : {}),
+      ...(result.limits ? { limits: result.limits } : {}),
+      ...(result.quota ? { quota: result.quota } : {}),
+    });
+    document.dispatchEvent(new CustomEvent("ensemble:pro-activated", { detail: result }));
+    renderHeaderPro();
+    renderSettingsPlanSummary();
+    renderPlansModal();
+    toast(t("plans.unlocked_toast"));
   } catch (error) {
     if (statusEl) {
       statusEl.className = "waitlist-status is-error";
       statusEl.textContent = error.message || t("plans.waitlist_invalid");
     }
-    toast(error.message || t("plans.waitlist_failed_toast"), true);
+    toast(error.message || t("plans.unlock_failed_toast"), true);
   } finally {
-    waitlistSubmitting = false;
-    if (button) {
-      button.disabled = false;
-      button.textContent = t("plans.waitlist_btn");
+    proActivating = false;
+    if (submitBtn) {
+      submitBtn.disabled = false;
+      submitBtn.textContent = t("plans.unlock_free_btn");
     }
+    if (skipBtn) skipBtn.disabled = false;
+  }
+}
+
+async function submitProEmailUnlock(event) {
+  event.preventDefault();
+  const input = document.getElementById("waitlist-email");
+  await activateProEarlyAccess({ email: input?.value || "", requireEmail: true });
+}
+
+function renderOwnerDemandStats(demand) {
+  if (!demand || typeof demand !== "object") return;
+  const clicksEl = document.getElementById("owner-pro-clicks");
+  if (clicksEl) {
+    const uniq = Number(demand.pro_clicks_unique ?? demand.clicks_unique ?? 0);
+    const total = Number(demand.pro_clicks_total ?? demand.clicks_total ?? 0);
+    clicksEl.textContent = `${uniq} unique · ${total} total`;
+  }
+  const actEl = document.getElementById("owner-pro-activations");
+  if (actEl) {
+    actEl.textContent = String(Number(demand.pro_activations_total ?? demand.activations_total ?? 0));
+  }
+  const countEl = document.getElementById("owner-waitlist-count");
+  if (countEl && demand.waitlist_count !== undefined) {
+    countEl.textContent = String(demand.waitlist_count);
   }
 }
 
@@ -180,6 +314,8 @@ function fillLimitsSettings() {
   setVal("limit-global-mannequins", limits.global_mannequins_per_day);
   setVal("limit-plus-mannequins", limits.plus_mannequins_per_day);
   setVal("limit-plus-messages", limits.plus_messages_per_day);
+  setVal("limit-pro-price-ils", limits.plus_price_ils);
+  setVal("limit-pro-price-usd", limits.plus_price_usd);
 
   const usageEl = document.getElementById("owner-global-usage");
   if (usageEl) {
@@ -193,6 +329,9 @@ function fillLimitsSettings() {
   if (countEl && state.settings?.waitlist_count !== undefined) {
     countEl.textContent = String(state.settings.waitlist_count);
   }
+  if (state.settings?.pro_demand) {
+    renderOwnerDemandStats(state.settings.pro_demand);
+  }
 }
 
 async function loadOwnerWaitlist() {
@@ -204,6 +343,7 @@ async function loadOwnerWaitlist() {
     ownerWaitlistLoaded = true;
     const entries = Array.isArray(data.entries) ? data.entries : [];
     if (countEl) countEl.textContent = String(data.count ?? entries.length);
+    if (data.pro_demand) renderOwnerDemandStats(data.pro_demand);
     if (!listEl) return;
     if (!entries.length) {
       listEl.innerHTML = '<p class="settings-note">No waitlist signups yet.</p>';
@@ -925,8 +1065,10 @@ async function saveSettings({ silent = false } = {}) {
         free_mannequins_per_day: Number(document.getElementById("limit-free-mannequins")?.value ?? 3),
         free_messages_per_day: Number(document.getElementById("limit-free-messages")?.value ?? 25),
         global_mannequins_per_day: Number(document.getElementById("limit-global-mannequins")?.value ?? 20),
-        plus_mannequins_per_day: Number(document.getElementById("limit-plus-mannequins")?.value ?? 20),
-        plus_messages_per_day: Number(document.getElementById("limit-plus-messages")?.value ?? 150),
+        plus_mannequins_per_day: Number(document.getElementById("limit-plus-mannequins")?.value ?? 10),
+        plus_messages_per_day: Number(document.getElementById("limit-plus-messages")?.value ?? 100),
+        plus_price_ils: Number(document.getElementById("limit-pro-price-ils")?.value ?? 19),
+        plus_price_usd: Number(document.getElementById("limit-pro-price-usd")?.value ?? 5),
       },
     };
     const key = document.getElementById("key-input")?.value.trim();
@@ -1096,13 +1238,24 @@ export function initSettings() {
     savePreferredStores([]);
   });
 
-  document.getElementById("btn-open-plans")?.addEventListener("click", openPlans);
+  document.getElementById("btn-header-pro")?.addEventListener("click", () => openPlans("header"));
+  document.getElementById("btn-open-plans")?.addEventListener("click", () => openPlans("composer_foot"));
   document.getElementById("btn-settings-open-plans")?.addEventListener("click", () => {
     closeModal("modal-settings");
-    openPlans();
+    openPlans("settings");
   });
-  document.addEventListener("ensemble:open-plans", openPlans);
-  document.getElementById("waitlist-form")?.addEventListener("submit", submitWaitlist);
+  document.addEventListener("ensemble:open-plans", (event) => {
+    openPlans(event?.detail?.source || "limit_cta");
+  });
+  document.getElementById("btn-pro-upgrade")?.addEventListener("click", onClickProUpgrade);
+  document.getElementById("waitlist-form")?.addEventListener("submit", submitProEmailUnlock);
+  document.getElementById("btn-pro-skip-email")?.addEventListener("click", () => {
+    activateProEarlyAccess({ email: "", requireEmail: false });
+  });
+  document.getElementById("btn-pro-back")?.addEventListener("click", () => {
+    plansStep = "pricing";
+    renderPlansModal();
+  });
   document.getElementById("owner-waitlist-details")?.addEventListener("toggle", (event) => {
     if (event.target.open && state.owner) loadOwnerWaitlist();
   });
@@ -1111,6 +1264,7 @@ export function initSettings() {
   syncCurrencySwitch();
   syncLanguageSwitch();
   setSettingsTab("shops");
+  renderHeaderPro();
   renderSettingsPlanSummary();
   renderPlansModal();
 
@@ -1119,6 +1273,7 @@ export function initSettings() {
     syncCountrySwitch();
     syncLanguageSwitch();
     renderVendors();
+    renderHeaderPro();
     renderSettingsPlanSummary();
     renderPlansModal();
     if (state.owner) fillLimitsSettings();

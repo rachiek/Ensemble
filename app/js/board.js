@@ -216,6 +216,7 @@ function boardGridKey(outfit, items) {
       renderRateLimited,
       renderRateLimitReason,
       Boolean(state.owner),
+      state.quota?.tier || "",
       state.quota?.mannequins?.remaining ?? null,
       state.quota?.mannequins?.limit ?? null,
       Boolean(state.quota?.unlimited),
@@ -512,7 +513,8 @@ function mannequinMarkup(outfit, items) {
       : limitCount === 1
         ? t("mannequin.limit_user_title_one")
         : t("mannequin.limit_user_title_many", { count: limitCount });
-    const waitlistLabel = t("mannequin.join_waitlist") || "Join Plus waitlist";
+    const upgradeLabel = t("mannequin.upgrade_pro") || "Upgrade to Pro";
+    const isProShopper = state.quota?.tier === "pro" || state.quota?.tier === "plus";
     return `
       <div class="mannequin mannequin--setup">
         <div class="mannequin__stage">
@@ -521,7 +523,7 @@ function mannequinMarkup(outfit, items) {
           <p class="mannequin__title">${escapeHtml(title)}</p>
           <p class="mannequin__hint">${escapeHtml(renderError)}</p>
           <div class="mannequin__actions">
-            <button type="button" class="btn btn--oxblood btn--sm" data-open-plans>${escapeHtml(waitlistLabel)}</button>
+            ${!isGlobal && !isProShopper ? `<button type="button" class="btn btn--oxblood btn--sm" data-open-plans="mannequin_limit">${escapeHtml(upgradeLabel)}</button>` : ""}
             <button type="button" class="btn btn--line btn--sm" data-board-view="cards">${escapeHtml(t("mannequin.back_to_cards"))}</button>
           </div>
         </div>
@@ -585,6 +587,7 @@ function mannequinMarkup(outfit, items) {
   }
 
   const quotaNote = mannequinQuotaNote();
+  const isProShopper = state.quota?.tier === "pro" || state.quota?.tier === "plus" || state.owner || state.quota?.unlimited;
   const readyHint =
     items.length === 1
       ? t("mannequin.ready_hint_one")
@@ -599,7 +602,7 @@ function mannequinMarkup(outfit, items) {
         <button type="button" class="btn btn--primary btn--sm" data-generate-look>${escapeHtml(t("mannequin.generate_btn"))}</button>
         ${
           quotaNote
-            ? `<p class="mannequin__hint mannequin__hint--small">${escapeHtml(quotaNote)} · <button type="button" class="text-link" data-open-plans>${escapeHtml(t("chat.see_plus"))}</button></p>`
+            ? `<p class="mannequin__hint mannequin__hint--small">${escapeHtml(quotaNote)}${!isProShopper ? ` · <button type="button" class="text-link" data-open-plans="mannequin_ready">${escapeHtml(t("chat.see_pro"))}</button>` : ""}</p>`
             : ""
         }
       </div>
@@ -950,7 +953,11 @@ export function initBoard() {
       const plansBtn = event.target.closest("[data-open-plans]");
       if (plansBtn) {
         event.preventDefault();
-        document.dispatchEvent(new CustomEvent("ensemble:open-plans"));
+        document.dispatchEvent(
+          new CustomEvent("ensemble:open-plans", {
+            detail: { source: plansBtn.dataset.openPlans || "mannequin_limit" },
+          }),
+        );
         return;
       }
       const viewBtn = event.target.closest("[data-board-view]");
@@ -1006,6 +1013,15 @@ export function initBoard() {
 
   document.querySelectorAll("[data-board-view]").forEach((button) => {
     button.addEventListener("click", () => setBoardView(button.dataset.boardView));
+  });
+
+  document.addEventListener("ensemble:pro-activated", () => {
+    if ((state.quota?.mannequins?.remaining ?? 0) > 0 && renderRateLimitReason !== "global_limit") {
+      renderRateLimited = false;
+      renderRateLimitReason = "";
+      renderError = "";
+      renderBoard();
+    }
   });
 
   onChange(renderBoard);

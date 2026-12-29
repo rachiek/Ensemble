@@ -187,6 +187,46 @@ button { cursor: pointer; }
 .lang-toggle [data-lang-opt].is-active { color: var(--ink); font-weight: 600; }
 .lang-toggle__sep { color: var(--faint); font-weight: 400; }
 
+.pro-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: rgba(120, 47, 58, 0.06);
+  border: 1px solid rgba(120, 47, 58, 0.45);
+  border-radius: 999px;
+  padding: 7px 12px;
+  font-size: 9.5px;
+  font-weight: 500;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  color: var(--oxblood);
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background 0.2s, color 0.2s, border-color 0.2s;
+}
+.pro-chip:hover {
+  background: var(--oxblood);
+  border-color: var(--oxblood);
+  color: var(--paper-light);
+}
+.pro-chip__mark {
+  font-size: 9px;
+  line-height: 1;
+}
+.pro-chip.is-active-pro {
+  background: rgba(244, 239, 229, 0.9);
+  border-color: rgba(120, 47, 58, 0.32);
+  color: var(--ink);
+}
+.pro-chip.is-active-pro .pro-chip__mark {
+  color: var(--oxblood);
+}
+.pro-chip.is-active-pro:hover {
+  background: rgba(255, 255, 255, 0.75);
+  border-color: var(--oxblood);
+  color: var(--ink);
+}
+
 .btn--profile {
   border-radius: 999px;
   padding: 8px 14px;
@@ -2228,6 +2268,35 @@ button.action-pill:hover { color: var(--ink); border-color: var(--line-strong); 
   flex-direction: column;
   gap: 6px;
 }
+.owner-demand-grid {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.owner-demand-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.6);
+}
+.owner-demand-stat span {
+  font-size: 9.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.owner-demand-stat strong {
+  font-family: var(--serif);
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink);
+}
 .owner-waitlist__row {
   display: flex;
   align-items: baseline;
@@ -2340,6 +2409,50 @@ button.action-pill:hover { color: var(--ink); border-color: var(--line-strong); 
   font-size: 10px;
   color: var(--oxblood);
 }
+.plan-card__cta {
+  margin-top: auto;
+  padding-top: 6px;
+}
+.btn--pro-cta {
+  width: 100%;
+  padding: 11px 14px;
+  text-align: center;
+}
+
+.pro-surprise,
+.pro-active-box {
+  padding: 20px 22px;
+  border: 1px solid var(--oxblood);
+  border-radius: 2px;
+  background:
+    radial-gradient(at 92% 0%, rgba(122, 46, 46, 0.08) 0, transparent 60%),
+    rgba(255, 255, 255, 0.82);
+}
+.pro-surprise__title {
+  font-family: var(--serif);
+  font-size: 26px;
+  font-weight: 500;
+  line-height: 1.2;
+  color: var(--ink);
+  margin-top: 10px;
+}
+.pro-surprise__body {
+  margin-top: 8px;
+  font-size: 13px;
+  color: var(--ink-soft);
+  line-height: 1.55;
+}
+.pro-surprise__actions {
+  margin-top: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.pro-active-box__foot {
+  margin-top: 16px;
+}
 
 .waitlist-box {
   margin-top: 18px;
@@ -2447,6 +2560,11 @@ button.action-pill:hover { color: var(--ink); border-color: var(--line-strong); 
     font-size: 9.5px;
     letter-spacing: 0.09em;
   }
+  .pro-chip {
+    padding: 5px 9px;
+    font-size: 9px;
+    letter-spacing: 0.07em;
+  }
   .budget-chip { padding: 5px 10px; }
   .budget-chip__label { display: none; }
   .budget-chip__value { font-size: 14.5px; }
@@ -2545,6 +2663,8 @@ button.action-pill:hover { color: var(--ink); border-color: var(--line-strong); 
   .masthead__tools { gap: 5px; }
   .masthead__tools .budget-chip { padding: 5px 8px; }
   .budget-chip__value { font-size: 13.5px; }
+  .pro-chip { padding: 4px 7px; font-size: 8.5px; letter-spacing: 0.04em; gap: 3px; }
+  .pro-chip__mark { display: none; }
   .btn--profile { padding: 5px 9px; font-size: 9px; letter-spacing: 0.06em; }
   .chat-intro h2 { font-size: 25px; }
   .msg__text { font-size: 16px; }
@@ -2631,6 +2751,7 @@ button.action-pill:hover { color: var(--ink); border-color: var(--line-strong); 
 [dir="rtl"] .mobilenav__btn,
 [dir="rtl"] .btn,
 [dir="rtl"] .btn--profile,
+[dir="rtl"] .pro-chip,
 [dir="rtl"] .budget-chip__label,
 [dir="rtl"] .brand__text p,
 [dir="rtl"] .count-pill,
