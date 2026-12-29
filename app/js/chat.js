@@ -107,15 +107,18 @@ function messageMarkup(message) {
 }
 
 function noticeMarkup(title, text, retry = false) {
+  const actions = [
+    state.owner ? '<button type="button" class="action-pill" data-open-settings="engine">Open settings</button>' : "",
+    retry ? '<button type="button" class="action-pill" data-retry-chat>Retry</button>' : "",
+  ]
+    .filter(Boolean)
+    .join("");
   return `<div class="msg msg--assistant">
     <span class="msg__avatar" aria-hidden="true">E</span>
     <div class="msg__body">
       <span class="msg__label">${escapeHtml(title)}</span>
       <div class="msg__text">${escapeHtml(text)}</div>
-      <div class="msg__actions">
-        <button type="button" class="action-pill" data-open-settings>Open settings</button>
-        ${retry ? '<button type="button" class="action-pill" data-retry-chat>Retry</button>' : ""}
-      </div>
+      ${actions ? `<div class="msg__actions">${actions}</div>` : ""}
     </div>
   </div>`;
 }
@@ -136,13 +139,15 @@ export function renderChat() {
   let html = messages.map(messageMarkup).join("");
   if (p2bEnabled() && !p2bReady()) {
     html += noticeMarkup(
-      "prompt2bot",
-      "Finish the connection in Settings: add the bot ID and publish the tools. Until then the stylist chat is paused.",
+      "Stylist",
+      state.owner
+        ? "Finish the prompt2bot connection in Settings: add the bot ID and publish the tools."
+        : "The stylist is getting ready — please check back in a moment.",
     );
   } else if (p2bEnabled() && p2bState.status === "error") {
     html += noticeMarkup(
-      "prompt2bot",
-      p2bState.error || "The encrypted chat could not connect. Check the connection in Settings.",
+      "Stylist",
+      p2bState.error || "Could not connect to the stylist right now. Try again in a moment.",
       true,
     );
   }
@@ -164,8 +169,8 @@ export function renderChat() {
 function updateEngineLabel() {
   const el = document.getElementById("chat-engine");
   if (!el) return;
-  if (p2bReady()) el.textContent = "prompt2bot · encrypted";
-  else if (p2bEnabled()) el.textContent = "prompt2bot · setup needed";
+  if (p2bReady()) el.textContent = state.settings?.prompt2bot?.bot_name || "Ensemble AI";
+  else if (p2bEnabled()) el.textContent = "Stylist · setup needed";
   else el.textContent = "Ensemble";
 }
 
@@ -220,7 +225,9 @@ async function syncBoard() {
       wardrobe: data.wardrobe,
       outfit: data.outfit,
       saved: data.saved,
+      ...(data.looks ? { looks: data.looks } : {}),
       ...(data.vendors ? { vendors: data.vendors } : {}),
+      ...(data.settings ? { settings: data.settings } : {}),
     });
   } catch (error) {
     console.warn("Could not refresh the board after a bot turn.", error);
@@ -233,8 +240,8 @@ async function syncBoard() {
   }
 }
 
-function openSettings() {
-  document.dispatchEvent(new CustomEvent("ensemble:open-settings"));
+function openSettings(tab = "engine") {
+  document.dispatchEvent(new CustomEvent("ensemble:open-settings", { detail: { tab } }));
 }
 
 async function sendWithP2b(content, input) {
@@ -255,7 +262,7 @@ async function sendWithP2b(content, input) {
       autoGrow(input);
     }
     toast(error.message, true);
-    if (/not connected|not ready/i.test(error.message)) openSettings();
+    if (state.owner && /not connected|not ready/i.test(error.message)) openSettings("engine");
   } finally {
     busy = false;
     if (sendButton) sendButton.disabled = false;
@@ -270,9 +277,23 @@ async function sendMessage(text) {
   if (!content || busy) return;
 
   if (p2bEnabled()) {
-    if (!p2bReady() || p2bState.status !== "ready") {
-      toast("Finish the prompt2bot connection in Settings first.", true);
-      openSettings();
+    if (!p2bReady()) {
+      toast(
+        state.owner
+          ? "Finish the prompt2bot connection in Settings first."
+          : "The stylist isn't ready yet — please try again shortly.",
+        true,
+      );
+      if (state.owner) openSettings("engine");
+      return;
+    }
+    if (p2bState.status === "loading") {
+      toast("Connecting to the stylist — one moment…");
+      return;
+    }
+    if (p2bState.status !== "ready") {
+      toast("Reconnecting to the stylist…", true);
+      p2bStart(state.settings?.prompt2bot || {});
       return;
     }
     await sendWithP2b(content, input);
@@ -358,7 +379,8 @@ export function initChat() {
   });
 
   document.getElementById("messages")?.addEventListener("click", (event) => {
-    if (event.target.closest("[data-open-settings]")) openSettings();
+    const settingsBtn = event.target.closest("[data-open-settings]");
+    if (settingsBtn) openSettings(settingsBtn.dataset.openSettings || "engine");
     if (event.target.closest("[data-retry-chat]")) {
       p2bStart(state.settings?.prompt2bot || {});
     }

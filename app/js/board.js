@@ -1,5 +1,5 @@
 import { api } from "./api.js";
-import { buyMarkup } from "./buy.js";
+import { cartHref } from "./buy.js";
 import { escapeHtml, imageTag, toast } from "./dom.js";
 import { money, onChange, patch, state } from "./state.js";
 
@@ -56,7 +56,7 @@ function cardMarkup(item, index) {
     rec && sizePrice > 0 && Math.abs(sizePrice - Number(item.price || 0)) >= 0.01;
   const sizeTitle = [
     rec?.note || "",
-    sizeDiffers ? `Size ${rec.size} at SHEIN: ${money(sizePrice, outfitCurrency())}` : "",
+    sizeDiffers ? `Size ${rec.size} at store: ${money(sizePrice, outfitCurrency())}` : "",
     isFrom ? "Price varies by size" : "",
   ]
     .filter(Boolean)
@@ -65,40 +65,59 @@ function cardMarkup(item, index) {
     ? `<span class="size-pill ${low ? "size-pill--low" : ""}" title="${escapeHtml(sizeTitle)}">Size ${escapeHtml(
         rec.size
       )}</span>`
-    : `<span class="size-pill" title="This piece has no size data">Check size</span>`;
+    : `<span class="size-pill" title="This piece has no size data">Size —</span>`;
   const image = imageTag(item.image, item.title);
   const linkedImage = item.url
     ? `<a class="look-card__link" href="${escapeHtml(item.url)}" target="_blank" rel="noopener noreferrer" aria-label="Shop ${escapeHtml(
         item.title
       )}">${image}</a>`
     : image;
+  const cart = cartHref(item, rec?.size || "");
+  const track = item.id ? ` data-buy-item="${escapeHtml(item.id)}"` : "";
+  const shopAction = item.url
+    ? `<a class="look-card__action look-card__action--shop"${track} data-buy-kind="shop" href="${escapeHtml(
+        item.url
+      )}" target="_blank" rel="noopener noreferrer">Shop <span aria-hidden="true">↗</span></a>`
+    : "";
+  const cartAction = cart
+    ? `<a class="look-card__action look-card__action--cart"${track} data-buy-kind="cart" href="${escapeHtml(
+        cart
+      )}" target="_blank" rel="noopener noreferrer" title="${
+        rec?.size ? `Add size ${escapeHtml(rec.size)} to cart` : "Add to cart"
+      }">Cart</a>`
+    : "";
   return `
     <article class="look-card" style="--i:${index}" data-card="${escapeHtml(item.id)}">
-      <span class="look-card__tape" aria-hidden="true"></span>
-      <span class="look-card__track" aria-hidden="true">${String(index + 1).padStart(2, "0")}</span>
-      <button class="look-card__remove" data-remove="${escapeHtml(item.id)}" title="Take off the board" aria-label="Remove ${escapeHtml(
-        item.title
-      )}">×</button>
-      <div class="look-card__img">${linkedImage}</div>
+      <div class="look-card__media">
+        <div class="look-card__img">${linkedImage}</div>
+        <button class="look-card__remove" data-remove="${escapeHtml(item.id)}" title="Remove from board" aria-label="Remove ${escapeHtml(
+          item.title
+        )}">×</button>
+      </div>
       <div class="look-card__info">
-        <span class="look-card__vendor">${escapeHtml(item.vendor || "")}${item.category ? ` · ${escapeHtml(item.category)}` : ""}</span>
-        <h3 class="look-card__title">${escapeHtml(item.title)}</h3>
-        <div class="look-card__row">
-          <button type="button" class="look-card__price look-card__price--edit${item.price_overridden ? " is-overridden" : ""}" data-edit-price="${escapeHtml(item.id)}" data-price="${escapeHtml(String(item.price_override ?? item.original_price ?? item.price ?? 0))}" data-currency="${escapeHtml(item.original_currency || outfitCurrency())}" title="Set the price you see in your SHEIN app">${isFrom ? "<small>from</small> " : ""}${money(item.price, outfitCurrency())}</button>
+        <div class="look-card__meta-top">
+          <span class="look-card__vendor">${escapeHtml(item.vendor || "")}</span>
           ${sizePill}
         </div>
-        ${buyMarkup(item, rec?.size || "")}
-        <button type="button" class="look-card__save ${saved ? "is-saved" : ""}" data-save-board="${escapeHtml(
-          item.id
-        )}" aria-pressed="${saved ? "true" : "false"}" title="${
-          saved ? "Remove from saved pieces" : "Save this piece to buy"
-        }">${saved ? "Saved to shop" : "Save to shop"}</button>
+        <h3 class="look-card__title">${escapeHtml(item.title)}</h3>
+        <div class="look-card__price-row">
+          <button type="button" class="look-card__price look-card__price--edit${item.price_overridden ? " is-overridden" : ""}" data-edit-price="${escapeHtml(item.id)}" data-price="${escapeHtml(String(item.price_override ?? item.original_price ?? item.price ?? 0))}" data-currency="${escapeHtml(item.original_currency || outfitCurrency())}" title="Edit price if it differs in store">${isFrom ? "<small>from</small> " : ""}${money(item.price, outfitCurrency())}</button>
+        </div>
+        <div class="look-card__actions">
+          ${shopAction}
+          ${cartAction}
+          <button type="button" class="look-card__action look-card__action--save ${saved ? "is-saved" : ""}" data-save-board="${escapeHtml(
+            item.id
+          )}" aria-pressed="${saved ? "true" : "false"}" title="${
+            saved ? "Remove from saved pieces" : "Save this piece"
+          }">${saved ? "Saved" : "Save"}</button>
+        </div>
       </div>
     </article>`;
 }
 
 function outfitCurrency() {
-  return state.outfit?.currency || state.profile?.currency || "USD";
+  return state.outfit?.currency || state.profile?.currency || "ILS";
 }
 
 /* ---------------- board views ---------------- */
@@ -134,6 +153,7 @@ function renderViewToggle() {
 
 let renderBusy = false;
 let renderError = "";
+let renderRateLimited = false;
 let lastOutfitKey = "";
 let lastLookbookKey = "";
 
@@ -300,16 +320,18 @@ function imageSettings() {
 
 function mannequinStatus(items) {
   if (renderBusy) return "Dressing the mannequin — usually 15–40 seconds.";
-  if (renderError) return "Render failed — try again or check the image settings.";
+  if (renderRateLimited) return "Daily guest render limit reached.";
+  if (renderError) return state.owner ? "Render failed — try again or check image settings." : "Render failed — try again in a moment.";
   const entry = state.outfit?.render;
   if (entry?.url) {
-    return `AI render · ${entry.model || entry.provider || "image model"} · ${timeAgo(entry.created_at)}`;
+    return `AI render · ${entry.model || entry.provider || "studio"} · ${timeAgo(entry.created_at)}`;
   }
   const img = imageSettings();
+  if (img.ready) return `${items.length} piece${items.length === 1 ? "" : "s"} ready to render.`;
+  if (!state.owner) return "Mannequin renders are currently unavailable.";
   if (img.choice === "none") return "Mannequin renders are off.";
   if (!img.provider) return "Choose an image provider in Settings to render this look.";
-  if (!img.ready) return "Add an image key in Settings to render this look.";
-  return `${items.length} piece${items.length === 1 ? "" : "s"} ready to render.`;
+  return "Add an image key in Settings to render this look.";
 }
 
 function mannequinMarkup(outfit, items) {
@@ -346,6 +368,19 @@ function mannequinMarkup(outfit, items) {
       </div>`;
   }
 
+  if (renderRateLimited) {
+    return `
+      <div class="mannequin mannequin--setup">
+        <div class="mannequin__stage">
+          ${GHOST_SVG}
+          <p class="mannequin__kicker">Daily limit reached</p>
+          <p class="mannequin__title">Today's guest renders are used up.</p>
+          <p class="mannequin__hint">${escapeHtml(renderError)}</p>
+          <button type="button" class="btn btn--line btn--sm" data-board-view="cards">Back to cards</button>
+        </div>
+      </div>`;
+  }
+
   if (renderError) {
     return `
       <div class="mannequin mannequin--setup">
@@ -355,13 +390,24 @@ function mannequinMarkup(outfit, items) {
           <p class="mannequin__title">The mannequin didn't come back.</p>
           <p class="mannequin__error">${escapeHtml(renderError)}</p>
           <button type="button" class="btn btn--primary btn--sm" data-generate-look>Try again</button>
-          <button type="button" class="text-link" data-open-settings>Check image settings</button>
+          ${state.owner ? '<button type="button" class="text-link" data-open-settings="engine">Check image settings</button>' : ""}
         </div>
       </div>`;
   }
 
-  const modelLabel = image.model || "an image model";
   if (!image.ready) {
+    if (!state.owner) {
+      return `
+        <div class="mannequin mannequin--setup">
+          <div class="mannequin__stage">
+            ${GHOST_SVG}
+            <p class="mannequin__kicker">The whole outfit, together</p>
+            <p class="mannequin__title">Mannequin renders aren't active right now.</p>
+            <p class="mannequin__hint">Switch back to Cards to review every piece, price and size recommendation.</p>
+            <button type="button" class="btn btn--line btn--sm" data-board-view="cards">View cards</button>
+          </div>
+        </div>`;
+    }
     const off = image.choice === "none";
     const noProvider = !image.provider;
     const title = off
@@ -377,7 +423,7 @@ function mannequinMarkup(outfit, items) {
     const action = off ? "Open settings" : noProvider ? "Choose a provider" : "Add an image key";
     const footnote = off
       ? ""
-      : `<p class="mannequin__hint mannequin__hint--small">Nano Banana (Gemini) or GPT Image. The key stays in this folder.</p>`;
+      : `<p class="mannequin__hint mannequin__hint--small">Nano Banana (Gemini) or GPT Image. The key stays on this server.</p>`;
     return `
       <div class="mannequin mannequin--setup">
         <div class="mannequin__stage">
@@ -385,7 +431,7 @@ function mannequinMarkup(outfit, items) {
           <p class="mannequin__kicker">The whole outfit, together</p>
           <p class="mannequin__title">${title}</p>
           <p class="mannequin__hint">${hint}</p>
-          <button type="button" class="btn btn--primary btn--sm" data-open-settings>${action}</button>
+          <button type="button" class="btn btn--primary btn--sm" data-open-settings="engine">${action}</button>
           ${footnote}
         </div>
       </div>`;
@@ -397,9 +443,7 @@ function mannequinMarkup(outfit, items) {
         ${GHOST_SVG}
         <p class="mannequin__kicker">The whole outfit, together</p>
         <p class="mannequin__title">One outfit, one photograph.</p>
-        <p class="mannequin__hint">Sends ${items.length} product shot${items.length === 1 ? "" : "s"} to ${escapeHtml(
-    modelLabel
-  )} once and dresses a mannequin in exactly these pieces. Cached until the pieces change.</p>
+        <p class="mannequin__hint">Dresses a studio mannequin in all ${items.length} piece${items.length === 1 ? "" : "s"} from your board. Cached until the look changes.</p>
         <button type="button" class="btn btn--primary btn--sm" data-generate-look>Generate the look</button>
       </div>
     </div>`;
@@ -413,6 +457,7 @@ async function generateLook(force = false) {
   }
   renderBusy = true;
   renderError = "";
+  renderRateLimited = false;
   renderBoard();
   try {
     const result = await api.renderLook(force);
@@ -423,13 +468,22 @@ async function generateLook(force = false) {
     syncSavedLookRender(result.outfit?.render);
     toast("Mannequin ready.");
   } catch (error) {
-    renderError = error.message;
+    if (error.status === 429) {
+      renderRateLimited = true;
+      renderError =
+        error.message && !/^Request failed/i.test(error.message)
+          ? error.message
+          : "You've reached today's guest render limit. Come back tomorrow, or sign in as owner in Settings for unlimited renders.";
+      toast(renderError, true);
+    } else {
+      renderError = error.message;
+      toast(
+        (state.outfit?.render?.url ? "Couldn't refresh the render." : "Couldn't render the look.") +
+          " The reason is on the board.",
+        true
+      );
+    }
     if (error.data?.settings) patch({ settings: error.data.settings });
-    toast(
-      (state.outfit?.render?.url ? "Couldn't refresh the render." : "Couldn't render the look.") +
-        " The reason is on the board.",
-      true
-    );
   } finally {
     renderBusy = false;
     renderBoard();
@@ -482,6 +536,7 @@ export function renderBoard() {
   if (outfitKey !== lastOutfitKey) {
     lastOutfitKey = outfitKey;
     renderError = "";
+    renderRateLimited = false;
   }
 
   renderLookbook();
@@ -508,9 +563,9 @@ export function renderBoard() {
 
   const noteEl = document.getElementById("harmony-note");
   if (noteEl) {
-    noteEl.textContent = outfit.palette?.score
-      ? outfit.palette.notes
-      : "Colour, texture and balance notes will appear here.";
+    const hasNotes = Boolean(outfit.palette?.score && outfit.palette?.notes);
+    noteEl.textContent = hasNotes ? outfit.palette.notes : "";
+    noteEl.classList.toggle("is-hidden", !hasNotes);
   }
 
   const paletteEl = document.getElementById("palette");
@@ -543,8 +598,12 @@ export function renderBoard() {
   }
 
   const sizesEl = document.getElementById("size-list");
+  const sizeCountEl = document.getElementById("size-notes-count");
   if (sizesEl) {
     const sizes = outfit.sizes || [];
+    if (sizeCountEl) {
+      sizeCountEl.textContent = sizes.length ? `(${sizes.length})` : "";
+    }
     sizesEl.innerHTML = sizes.length
       ? sizes
           .map((row) => {
@@ -569,7 +628,7 @@ export function updateChrome(outfit = state.outfit) {
   if (!chip) return;
   const total = Number(outfit?.total) || 0;
   const budget = Number(outfit?.budget) || 0;
-  const currency = outfit?.currency || "USD";
+  const currency = outfit?.currency || state.profile?.currency || "ILS";
   chip.textContent = budget ? `${money(total, currency)} / ${money(budget, currency)}` : money(total, currency);
   const wrap = document.getElementById("budget-chip");
   if (wrap) wrap.classList.toggle("is-over", Boolean(outfit?.over_budget));
@@ -673,7 +732,17 @@ export function initBoard() {
       const settingsBtn = event.target.closest("[data-open-settings]");
       if (settingsBtn) {
         event.preventDefault();
-        document.dispatchEvent(new CustomEvent("ensemble:open-settings"));
+        document.dispatchEvent(
+          new CustomEvent("ensemble:open-settings", {
+            detail: { tab: settingsBtn.dataset.openSettings || "engine" },
+          }),
+        );
+        return;
+      }
+      const viewBtn = event.target.closest("[data-board-view]");
+      if (viewBtn) {
+        event.preventDefault();
+        setBoardView(viewBtn.dataset.boardView);
         return;
       }
       const budgetBtn = event.target.closest("[data-open-budget]");

@@ -1,4 +1,4 @@
-import { timingSafeEqual } from "./crypto.js";
+import { hmacHex, timingSafeEqual } from "./crypto.js";
 import { fail, json, readJson, fetchWithTimeout } from "./http.js";
 import { convert } from "./money.js";
 import { generate, RenderError, serveRender } from "./render.js";
@@ -11,9 +11,11 @@ import {
   IMAGE_MODELS,
   clickStoreName,
   clicksSummary,
+  incrementMetric,
   loadChat,
   loadClicks,
   loadLooks,
+  loadMetricsMeta,
   loadOutfit,
   loadProfile,
   loadSaved,
@@ -47,6 +49,22 @@ const DEFAULT_MODELS = {
 };
 
 const IMAGE_CACHE_SECONDS = 604800;
+const VISITOR_COOKIE = "ens_sid";
+const VISITOR_COOKIE_MAX_AGE = 31536000;
+const OWNER_COOKIE = "ens_owner";
+const OWNER_COOKIE_MAX_AGE = 2592000;
+const VISITOR_RENDER_LIMIT = 5;
+const VISITOR_CHAT_LIMIT = 20;
+const RATE_LIMIT_TTL = 86400;
+
+const OWNER_ONLY_POST_PATHS = new Set([
+  "/api/settings",
+  "/api/settings/test",
+  "/api/p2b/provision",
+  "/api/p2b/refresh",
+  "/api/p2b/disconnect",
+  "/api/p2b/reset",
+]);
 
 const noContent = () => new Response(null, { status: 204, headers: { "Cache-Control": "no-store" } });
 
@@ -65,8 +83,85 @@ async function sha1Hex(text) {
     .join("");
 }
 
-function authed(request, env) {
-  if (!env.APP_PASSWORD) return true;
+function parseCookies(request) {
+  const header = request.headers.get("Cookie") || "";
+  const out = Object.create(null);
+  for (const part of header.split(";")) {
+    const idx = part.indexOf("=");
+    if (idx <= 0) continue;
+    const name = part.slice(0, idx).trim();
+    const value = part.slice(idx + 1).trim();
+    if (name) out[name] = value;
+  }
+  return out;
+}
+
+function randomSid() {
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  return [...bytes].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+function isLocalHttp(url) {
+  return (
+    url.protocol === "http:" &&
+    (url.hostname === "localhost" || url.hostname === "127.0.0.1")
+  );
+}
+
+function buildCookie(name, value, maxAge, url) {
+  const parts = [
+    `${name}=${value}`,
+    "HttpOnly",
+    "SameSite=Lax",
+    "Path=/",
+    `Max-Age=${maxAge}`,
+  ];
+  if (maxAge === 0) parts.push("Expires=Thu, 01 Jan 1970 00:00:00 GMT");
+  if (!isLocalHttp(url)) parts.push("Secure");
+  return parts.join("; ");
+}
+
+function withCookies(response, cookies) {
+  if (!cookies || !cookies.length) return response;
+  const headers = new Headers(response.headers);
+  for (const cookie of cookies) {
+    headers.append("Set-Cookie", cookie);
+  }
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+}
+
+function ownerSigningSecret(env) {
+  return String(env.APP_SECRET || env.APP_PASSWORD || "");
+}
+
+async function signOwnerToken(env) {
+  const exp = Math.floor(Date.now() / 1000) + OWNER_COOKIE_MAX_AGE;
+  const sig = await hmacHex(ownerSigningSecret(env), `ens_owner:v1:${exp}`);
+  return `v1.${exp}.${sig}`;
+}
+
+async function verifyOwnerCookie(token, env) {
+  if (!env.APP_PASSWORD) return false;
+  const secret = ownerSigningSecret(env);
+  if (!secret || !token || typeof token !== "string") return false;
+  const parts = token.split(".");
+  if (parts.length !== 3) return false;
+  const [version, expStr, sig] = parts;
+  if (version !== "v1" || !/^\d+$/.test(expStr) || !/^[a-f0-9]{64}$/.test(sig)) {
+    return false;
+  }
+  if (Number(expStr) <= Math.floor(Date.now() / 1000)) return false;
+  const expected = await hmacHex(secret, `ens_owner:v1:${expStr}`);
+  return timingSafeEqual(sig, expected);
+}
+
+function verifyBasicAuth(request, env) {
+  if (!env.APP_PASSWORD) return false;
   const header = request.headers.get("Authorization") || "";
   if (!header.startsWith("Basic ")) return false;
   try {
@@ -79,9 +174,50 @@ function authed(request, env) {
   }
 }
 
+async function isOwnerRequest(request, env, cookies) {
+  if (await verifyOwnerCookie(cookies[OWNER_COOKIE], env)) return true;
+  return verifyBasicAuth(request, env);
+}
+
+function scopeEnv(env, { scope = "", isOwner = false, sid = "" } = {}) {
+  const scoped = Object.create(env);
+  scoped._scope = scope;
+  scoped._isOwner = Boolean(isOwner);
+  scoped._sid = sid;
+  return scoped;
+}
+
+async function checkRateLimit(env, bucket, limit) {
+  if (env._isOwner) return { allowed: true };
+  const sid = env._sid || "anon";
+  const day = new Date().toISOString().slice(0, 10);
+  const key = `rl:${bucket}:${sid}:${day}`;
+  let used = 0;
+  try {
+    const raw = env.CACHE ? await env.CACHE.get(key) : null;
+    used = Number(raw || 0) || 0;
+  } catch {
+    used = 0;
+  }
+  return { allowed: used < limit, used, limit, key };
+}
+
+async function bumpRateLimit(env, rl) {
+  if (!rl || !rl.key || env._isOwner || !env.CACHE) return;
+  try {
+    await env.CACHE.put(rl.key, String((rl.used || 0) + 1), {
+      expirationTtl: RATE_LIMIT_TTL,
+    });
+  } catch {
+    // best effort
+  }
+}
+
 async function bootstrap(env, origin) {
   const profile = await loadProfile(env);
   return {
+    owner: Boolean(env._isOwner),
+    owner_auth_configured: Boolean(env.APP_PASSWORD),
     profile,
     wardrobe: await wardrobePayload(env, profile),
     outfit: await outfitPayload(env, profile),
@@ -188,7 +324,9 @@ async function handleP2bTool(env, request, name) {
     return fail(error.message || "Bad signature.", 401);
   }
   try {
-    const result = await p2b.handleTool(env, name, verified.params, verified.meta);
+    const session = await p2b.resolveSessionScope(env, verified.meta);
+    const toolEnv = scopeEnv(env, session);
+    const result = await p2b.handleTool(toolEnv, name, verified.params, verified.meta);
     return json(result);
   } catch (error) {
     return fail(error.message || "Tool failed.", 500);
@@ -203,19 +341,33 @@ async function addVendor(env, body) {
     return fail("Enter a shop domain such as shop.example.com.", 400);
   }
   if (vendors.isHm(domain)) domain = "www2.hm.com";
+  if (vendors.isTerminalX(domain)) domain = "www.terminalx.com";
   const profile = await loadProfile(env);
   const country = normalizeCountry(profile.country);
   const vendorsList = await loadVendors(env);
   const active = () => vendorsForCountry(vendorsList, country);
-  // Prefer the registry's canonical domain (fox.co.il → www.fox.co.il) and
-  // its platform settings for stores we already know in this country.
+  // Prefer the registry's canonical domain (fox.co.il → fox.co.il,
+  // terminalx.com → www.terminalx.com) and its platform settings for stores we
+  // already know in this country.
   const reg = registryStore(domain, country);
   const canonical = String(reg?.domain || domain).toLowerCase();
-  if (active().some((entry) => entry.domain === canonical)) {
+  const bareCanonical = canonical.replace(/^www\./, "");
+  if (
+    active().some(
+      (entry) =>
+        entry.domain === canonical ||
+        entry.domain.replace(/^www\./, "") === bareCanonical,
+    )
+  ) {
     return fail("That store is already connected.", 400);
   }
 
-  if (vendors.isHm(canonical) || vendors.isShein(canonical)) {
+  if (
+    vendors.isHm(canonical) ||
+    vendors.isShein(canonical) ||
+    vendors.isTerminalX(canonical) ||
+    (reg && reg.platform === "shopify_html")
+  ) {
     const currency = vendors.isShein(canonical)
       ? {
           "il.shein.com": "ILS",
@@ -223,7 +375,9 @@ async function addVendor(env, body) {
           "uk.shein.com": "GBP",
           "eu.shein.com": "EUR",
         }[canonical] || "USD"
-      : undefined;
+      : vendors.isTerminalX(canonical)
+        ? "ILS"
+        : reg?.currency;
     const entry = normalizeVendor({ name, domain: canonical, currency, country }, country);
     vendorsList.push(entry);
     await saveVendors(env, vendorsList);
@@ -252,9 +406,13 @@ async function addVendor(env, body) {
   return json({ vendors: active() });
 }
 
-async function handlePost(env, request, path, origin) {
+async function handlePost(env, rawEnv, request, url, path, origin) {
   if (path.startsWith("/api/p2b/tools/")) {
-    return handleP2bTool(env, request, path.slice("/api/p2b/tools/".length));
+    return handleP2bTool(rawEnv, request, path.slice("/api/p2b/tools/".length));
+  }
+
+  if (OWNER_ONLY_POST_PATHS.has(path) && !env._isOwner) {
+    return fail("Owner sign-in required.", 403);
   }
 
   let body;
@@ -265,6 +423,45 @@ async function handlePost(env, request, path, origin) {
   }
 
   try {
+    if (path === "/api/owner/login") {
+      if (!rawEnv.APP_PASSWORD) {
+        return fail(
+          "Owner password is not set yet. Add APP_PASSWORD in Cloudflare Worker Secrets.",
+          503,
+        );
+      }
+      const password = typeof body.password === "string" ? body.password : "";
+      if (!password || !timingSafeEqual(password, String(rawEnv.APP_PASSWORD))) {
+        return fail("Incorrect password.", 401);
+      }
+      const token = await signOwnerToken(rawEnv);
+      const ownerEnv = scopeEnv(rawEnv, {
+        scope: "",
+        isOwner: true,
+        sid: env._sid || "",
+      });
+      const payload = await bootstrap(ownerEnv, origin);
+      return withCookies(json({ ok: true, owner: true, ...payload }), [
+        buildCookie(OWNER_COOKIE, token, OWNER_COOKIE_MAX_AGE, url),
+      ]);
+    }
+
+    if (path === "/api/owner/logout") {
+      return withCookies(json({ ok: true, owner: false }), [
+        buildCookie(OWNER_COOKIE, "", 0, url),
+      ]);
+    }
+
+    if (path === "/api/p2b/session") {
+      const bound = await p2b.bindSession(env, {
+        conversationId: body.conversation_id ?? body.conversationId ?? "",
+        publicKey: body.public_key ?? body.publicKey ?? "",
+      });
+      if (!bound.ok) {
+        return fail(bound.error || "Could not bind session.", bound.status || 400);
+      }
+      return json({ ok: true, owner: Boolean(env._isOwner) });
+    }
     if (path === "/api/clicks") {
       const itemId = String(body.item_id || "").trim();
       const kind = String(body.kind || "").trim().toLowerCase();
@@ -447,6 +644,13 @@ async function handlePost(env, request, path, origin) {
         created = true;
       }
       await saveLooks(env, data);
+      if (created) {
+        try {
+          await incrementMetric(env, "looks_saved_total");
+        } catch {
+          // best effort
+        }
+      }
       if (look.title && outfit.title !== look.title) {
         outfit.title = look.title;
         await saveOutfit(env, outfit);
@@ -499,6 +703,13 @@ async function handlePost(env, request, path, origin) {
     }
 
     if (path === "/api/chat") {
+      const rl = await checkRateLimit(env, "chat", VISITOR_CHAT_LIMIT);
+      if (!rl.allowed) {
+        return fail(
+          `Daily stylist chat limit reached (${VISITOR_CHAT_LIMIT} messages per day). Try again tomorrow.`,
+          429,
+        );
+      }
       const message = String(body.message || "").trim();
       if (!message) return fail("Write a message first.", 400);
       const chat = await loadChat(env);
@@ -514,6 +725,7 @@ async function handlePost(env, request, path, origin) {
           actions: result.actions || [],
         });
         const saved = await saveChat(env, current.messages);
+        await bumpRateLimit(env, rl);
         return json({ ...result, chat: saved });
       } catch (error) {
         if (error instanceof stylist.LLMError) {
@@ -623,9 +835,17 @@ async function handlePost(env, request, path, origin) {
     }
 
     if (path === "/api/render") {
+      const rl = await checkRateLimit(env, "render", VISITOR_RENDER_LIMIT);
+      if (!rl.allowed) {
+        return fail(
+          `Daily mannequin render limit reached (${VISITOR_RENDER_LIMIT} per day). Try again tomorrow.`,
+          429,
+        );
+      }
       const profile = await loadProfile(env);
       try {
         const entry = await generate(env, await outfitPayload(env, profile), Boolean(body.force));
+        await bumpRateLimit(env, rl);
         return json({
           render: entry,
           outfit: await outfitPayload(env, profile),
@@ -654,13 +874,22 @@ async function handlePost(env, request, path, origin) {
     }
 
     if (path === "/api/vendors/remove") {
-      const domain = String(body.domain || "").trim().toLowerCase();
+      const domain = String(body.domain || "")
+        .trim()
+        .toLowerCase()
+        .replace(/^https?:\/\//, "")
+        .split("/")[0];
+      const bare = domain.replace(/^www\./, "");
       const profile = await loadProfile(env);
       const country = normalizeCountry(profile.country);
       // Only detach the shop from the active country: H&M (and any shop
       // available in both markets) stays connected for the other country.
       const vendorsList = (await loadVendors(env)).filter(
-        (entry) => !(entry.domain === domain && normalizeCountry(entry.country) === country),
+        (entry) =>
+          !(
+            (entry.domain === domain || entry.domain.replace(/^www\./, "") === bare) &&
+            normalizeCountry(entry.country) === country
+          ),
       );
       await saveVendors(env, vendorsList);
       return json({ vendors: vendorsForCountry(await loadVendors(env), country) });
@@ -680,12 +909,21 @@ async function handleGet(env, request, url, origin) {
   }
 
   if (path === "/api/metrics") {
-    return json(clicksSummary(await loadClicks(env)));
+    const [clicks, meta] = await Promise.all([loadClicks(env), loadMetricsMeta(env)]);
+    return json({
+      ...clicksSummary(clicks),
+      looks_saved_total: meta.looks_saved_total,
+      renders_total: meta.renders_total,
+      visitor_sessions_total: meta.visitor_sessions_total,
+      stores_count: COUNTRIES.IL.stores.length,
+    });
   }
 
   if (path === "/api/state") {
     const profile = await loadProfile(env);
     return json({
+      owner: Boolean(env._isOwner),
+      owner_auth_configured: Boolean(env.APP_PASSWORD),
       profile,
       wardrobe: await wardrobePayload(env, profile),
       outfit: await outfitPayload(env, profile),
@@ -729,6 +967,10 @@ async function handleGet(env, request, url, origin) {
     return serveRender(env, path.slice("/media/".length));
   }
 
+  if (path.startsWith("/api/renders/")) {
+    return serveRender(env, path.slice("/api/renders/".length));
+  }
+
   if (path === "/favicon.ico") {
     return new Response(null, { status: 204 });
   }
@@ -768,23 +1010,64 @@ export default {
     const origin = originOf(request);
     const path = url.pathname;
 
-    const isTool = path.startsWith("/api/p2b/tools/");
-    if (!isTool && path !== "/api/health" && !authed(request, env)) {
-      return new Response("Authentication required.", {
-        status: 401,
-        headers: {
-          "WWW-Authenticate": 'Basic realm="Ensemble", charset="UTF-8"',
-          "Cache-Control": "no-store",
-        },
-      });
+    if (path.startsWith("/api/p2b/tools/")) {
+      if (request.method !== "POST") return fail("Method not allowed.", 405);
+      return handleP2bTool(env, request, path.slice("/api/p2b/tools/".length));
     }
 
+    if (path === "/api/health" && (request.method === "GET" || request.method === "HEAD")) {
+      return json({ ok: true, runtime: "cloudflare-workers" });
+    }
+
+    if (path === "/favicon.ico" && (request.method === "GET" || request.method === "HEAD")) {
+      return new Response(null, { status: 204 });
+    }
+
+    const cookies = parseCookies(request);
+    const isOwner = await isOwnerRequest(request, env, cookies);
+    const existingSid = cookies[VISITOR_COOKIE] || "";
+    const hasValidSid = /^[a-f0-9]{32}$/.test(existingSid);
+    const sid = hasValidSid ? existingSid : randomSid();
+    const scopedEnv = scopeEnv(env, {
+      scope: isOwner ? "" : `u:${sid}:`,
+      isOwner,
+      sid,
+    });
+
+    const isStaticAsset = /\.(js|css|svg|png|jpe?g|webp|ico|woff2?|map)$/i.test(path);
+    const shouldSetSid = !hasValidSid && !isStaticAsset;
+    const shouldCountSession =
+      shouldSetSid &&
+      !isOwner &&
+      path !== "/api/metrics" &&
+      path !== "/api/image" &&
+      path !== "/api/owner/login" &&
+      path !== "/api/owner/logout" &&
+      !path.startsWith("/media/") &&
+      !path.startsWith("/api/renders/");
+
+    if (shouldCountSession) {
+      try {
+        await incrementMetric(scopedEnv, "visitor_sessions_total");
+      } catch {
+        // best effort
+      }
+    }
+
+    let response;
     if (request.method === "GET" || request.method === "HEAD") {
-      return handleGet(env, request, url, origin);
+      response = await handleGet(scopedEnv, request, url, origin);
+    } else if (request.method === "POST") {
+      response = await handlePost(scopedEnv, env, request, url, path, origin);
+    } else {
+      response = fail("Method not allowed.", 405);
     }
-    if (request.method === "POST") {
-      return handlePost(env, request, path, origin);
+
+    if (shouldSetSid) {
+      response = withCookies(response, [
+        buildCookie(VISITOR_COOKIE, sid, VISITOR_COOKIE_MAX_AGE, url),
+      ]);
     }
-    return fail("Method not allowed.", 405);
+    return response;
   },
 };

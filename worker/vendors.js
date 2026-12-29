@@ -184,6 +184,16 @@ export function isHm(domain) {
   return value === "hm.com" || /^(www|www2|m)\.hm\.com$/.test(value);
 }
 
+export function isTerminalX(domain) {
+  const value = String(domain || "")
+    .toLowerCase()
+    .replace(/^https?:\/\//, "")
+    .split("/")[0]
+    .replace(/:\d+$/, "")
+    .replace(/^www\./, "");
+  return value === "terminalx.com" || value.endsWith(".terminalx.com");
+}
+
 export function cleanText(value) {
   return String(value || "")
     .replace(/<[^>]+>/g, " ")
@@ -206,6 +216,26 @@ function escapeRegExp(value) {
   return String(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
+const HEBREW_CATEGORY_RULES = [
+  ["dress", ["שמלה", "שמלת", "שמלות"]],
+  [
+    "top",
+    [
+      "חולצה", "חולצת", "חולצות", "טופ", "גופייה", "גופיית", "גופיה", "גופית",
+      "סריג", "סוודר", "קרדיגן", "טישרט", "טי שירט", "קפוצ'ון", "סווטשירט",
+      "בודי", "בגד גוף", "קורסט", "מחוך", "פולו",
+    ],
+  ],
+  ["bottom", ["מכנסיים", "מכנסי", "מכנס", "ג'ינס", "חצאית", "שורט", "טייץ"]],
+  ["outerwear", ["ג'קט", "ז'קט", "מעיל", "בלייזר", "טרנץ", "אפודה", "ווסט", "פוך"]],
+  ["shoes", ["נעליים", "נעלי", "נעל", "סנדל", "מגף", "מגפי", "מגפיים", "מגפונים", "סניקרס", "עקב", "מוקסינ", "בלרינ", "כפכפ"]],
+  ["bag", ["תיק", "קלאץ'", "ארנק"]],
+  [
+    "accessory",
+    ["חגורה", "חגורת", "צעיף", "כובע", "שרשרת", "עגילים", "עגיל", "טבעת", "צמיד", "משקפי", "שעון", "כפפות", "תכשיט"],
+  ],
+];
+
 function inferCategory(...parts) {
   for (const part of parts) {
     const haystack = String(part || "").toLowerCase();
@@ -216,6 +246,11 @@ function inferCategory(...parts) {
           new RegExp(`\\b${escapeRegExp(word)}(?:s|es)?\\b`).test(haystack),
         )
       ) {
+        return category;
+      }
+    }
+    for (const [category, words] of HEBREW_CATEGORY_RULES) {
+      if (words.some((word) => haystack.includes(word))) {
         return category;
       }
     }
@@ -331,6 +366,15 @@ function inferVendor(domain, ref = "") {
       platform: "hm",
       market: us ? "hw_us" : "hw_il",
       locale: us ? "en_US" : "",
+    };
+  }
+  if (isTerminalX(value)) {
+    return {
+      name: "Terminal X",
+      domain: "www.terminalx.com",
+      currency: "ILS",
+      platform: "terminalx",
+      lang: "he",
     };
   }
   const label = value.split(".")[0] || value;
@@ -1025,6 +1069,419 @@ async function fetchHm(domain, handle, ref, entry) {
   };
 }
 
+const TERMINALX_DOMAIN = "www.terminalx.com";
+const TERMINALX_MEDIA = "https://media.terminalx.com";
+const TERMINALX_HEADERS = {
+  "User-Agent": UA,
+  Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+  "Accept-Language": "he-IL,he;q=0.9,en;q=0.8",
+  Referer: "https://www.terminalx.com/",
+};
+
+const HEBREW_COLOURS = {
+  שחור: "Black",
+  לבן: "White",
+  שמנת: "Cream",
+  קרם: "Cream",
+  "בז'": "Sand",
+  חום: "Brown",
+  אדום: "Red",
+  בורדו: "Burgundy",
+  ורוד: "Pink",
+  כחול: "Blue",
+  נייבי: "Navy",
+  תכלת: "Blue",
+  ירוק: "Green",
+  זית: "Olive",
+  חאקי: "Khaki",
+  צהוב: "Yellow",
+  כתום: "Orange",
+  סגול: "Purple",
+  לילך: "Purple",
+  אפור: "Grey",
+  זהב: "Gold",
+  כסף: "Silver",
+};
+
+function extractBalancedJson(text, startIdx, openCh, closeCh) {
+  if (startIdx < 0 || startIdx >= text.length || text[startIdx] !== openCh) return "";
+  let depth = 0;
+  let inStr = false;
+  let esc = false;
+  for (let i = startIdx; i < text.length; i += 1) {
+    const ch = text[i];
+    if (inStr) {
+      if (esc) esc = false;
+      else if (ch === "\\") esc = true;
+      else if (ch === "\"") inStr = false;
+    } else if (ch === "\"") {
+      inStr = true;
+    } else if (ch === openCh) {
+      depth += 1;
+    } else if (ch === closeCh) {
+      depth -= 1;
+      if (depth === 0) return text.slice(startIdx, i + 1);
+    }
+  }
+  return "";
+}
+
+function extractTerminalXItems(html) {
+  const body = String(html || "");
+  const stateIdx = body.indexOf("window.__INITIAL_STATE__");
+  if (stateIdx < 0) return [];
+  const needle = "\"items\":[";
+  let pos = stateIdx;
+  while ((pos = body.indexOf(needle, pos)) !== -1) {
+    const arrStart = pos + needle.length - 1;
+    const preview = body.slice(arrStart, arrStart + 400);
+    if (
+      preview.includes("\"sku\"") ||
+      preview.includes("ConfigurableProduct") ||
+      preview.includes("SimpleProduct")
+    ) {
+      const raw = extractBalancedJson(body, arrStart, "[", "]");
+      if (raw) {
+        try {
+          const parsed = JSON.parse(raw);
+          if (
+            Array.isArray(parsed) &&
+            parsed.length &&
+            parsed[0] &&
+            typeof parsed[0] === "object" &&
+            parsed[0].sku
+          ) {
+            return parsed;
+          }
+        } catch {
+          // keep scanning other items arrays
+        }
+      }
+    }
+    pos += needle.length;
+  }
+  return [];
+}
+
+function extractTerminalXProduct(html) {
+  const body = String(html || "");
+  const stateIdx = body.indexOf("window.__INITIAL_STATE__");
+  if (stateIdx < 0) return null;
+  const marker = "\"mainProduct\":{";
+  const idx = body.indexOf(marker, stateIdx);
+  if (idx >= 0) {
+    const objStart = idx + marker.length - 1;
+    const raw = extractBalancedJson(body, objStart, "{", "}");
+    if (raw) {
+      try {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === "object" && parsed.sku) return parsed;
+      } catch {
+        // fall through to items lookup
+      }
+    }
+  }
+  const items = extractTerminalXItems(body);
+  return items[0] || null;
+}
+
+function terminalXMatchesGender(product, gender = "neutral") {
+  const divTop = String(product?.div_top_code || "").trim();
+  const brand = String(product?.tx_labels?.brand || product?.brand_url?.name || "");
+  const divLabel = String(product?.tx_labels?.div_top || "");
+  const raw = String(gender || "neutral").trim().toLowerCase();
+  const key =
+    raw === "women" || raw === "woman"
+      ? "female"
+      : raw === "men" || raw === "man"
+        ? "male"
+        : raw;
+
+  if (key === "female") {
+    if (divTop) return divTop === "1";
+    return !isKidsVendor(brand) && !isKidsVendor(divLabel);
+  }
+  if (key === "male") {
+    if (divTop) return divTop === "2";
+    return !isKidsVendor(brand) && !isKidsVendor(divLabel);
+  }
+  // Neutral/unspecified: keep adult women & men divisions, exclude kids/baby.
+  if (divTop) return divTop === "1" || divTop === "2";
+  return !isKidsVendor(brand) && !isKidsVendor(divLabel);
+}
+
+function terminalXImage(product) {
+  const candidates = [
+    product?.image?.url,
+    product?.media_gallery?.[0]?.url,
+    product?.small_image?.url,
+    product?.thumbnail?.url,
+    product?.variants?.[0]?.product?.image?.url,
+    product?.variants?.[0]?.product?.small_image?.url,
+  ];
+  for (const candidate of candidates) {
+    const raw = String(candidate || "").trim();
+    if (!raw) continue;
+    if (raw.startsWith("https://") || raw.startsWith("http://")) return raw;
+    if (raw.startsWith("//")) return `https:${raw}`;
+    if (raw.startsWith("/")) return `${TERMINALX_MEDIA}${raw}`;
+    return `${TERMINALX_MEDIA}/pub/media/catalog/product/${raw.replace(/^\/+/, "")}`;
+  }
+  return "";
+}
+
+function terminalXPrice(product) {
+  const minPrice = product?.price_range?.minimum_price || {};
+  const maxPrice = product?.price_range?.maximum_price || {};
+  const raw = Number(
+    minPrice?.final_price?.value ??
+      minPrice?.regular_price?.value ??
+      maxPrice?.final_price?.value ??
+      maxPrice?.regular_price?.value ??
+      0,
+  );
+  return Number.isFinite(raw) ? Math.round(raw * 100) / 100 : 0;
+}
+
+function terminalXProductUrl(product, sku, domain = TERMINALX_DOMAIN) {
+  const host = String(domain || TERMINALX_DOMAIN).trim().toLowerCase();
+  const baseHost = host === "terminalx.com" ? TERMINALX_DOMAIN : host;
+  const rawUrl = String(product?.url_key || product?.url || "").trim();
+  if (rawUrl.startsWith("http://") || rawUrl.startsWith("https://")) return rawUrl;
+  const path = rawUrl
+    ? rawUrl.replace(/^\/+/, "")
+    : encodeURIComponent(String(sku || "").trim().toLowerCase());
+  const colorIdx = product?.defaultColorValueIndex;
+  const suffix =
+    colorIdx !== undefined && colorIdx !== null && String(colorIdx).trim() && !path.includes("?")
+      ? `?color=${encodeURIComponent(String(colorIdx).trim())}`
+      : "";
+  return `https://${baseHost}/${path}${suffix}`;
+}
+
+function terminalXSizes(product) {
+  const options = Array.isArray(product?.configurable_options)
+    ? product.configurable_options
+    : [];
+  const sizeOpt = options.find(
+    (opt) => String(opt?.attribute_code || "").toLowerCase() === "size",
+  );
+  if (!sizeOpt || !Array.isArray(sizeOpt.values)) return [];
+  const sizes = [];
+  for (const val of sizeOpt.values) {
+    const label = cleanText(val?.label || val?.store_label || val?.default_label || "");
+    if (label && !sizes.includes(label)) sizes.push(label);
+  }
+  return sizes;
+}
+
+function terminalXColours(product, title = "") {
+  const rawNames = [];
+  const addName = (value) => {
+    const text = cleanText(value);
+    if (text && !rawNames.includes(text)) rawNames.push(text);
+  };
+  if (product?.tx_labels?.color_group) addName(product.tx_labels.color_group);
+  const options = Array.isArray(product?.configurable_options)
+    ? product.configurable_options
+    : [];
+  const colorOpt = options.find(
+    (opt) => String(opt?.attribute_code || "").toLowerCase() === "color",
+  );
+  for (const val of colorOpt?.values || []) {
+    addName(val?.store_label || val?.label || val?.default_label || "");
+  }
+
+  const swatches = [];
+  for (const name of rawNames) {
+    const mapped = HEBREW_COLOURS[name] || name;
+    const hex = NAMED_MAP.get(mapped.toLowerCase());
+    if (hex) swatches.push({ hex, name: mapped });
+  }
+  return {
+    colour_names: rawNames.slice(0, 3),
+    colors: dedupeColours(swatches, colourFromText(title, rawNames.join(" "))).slice(0, 3),
+  };
+}
+
+function terminalXResult(product, entry, domain = TERMINALX_DOMAIN) {
+  const sku = String(product?.sku || "").trim();
+  if (!sku) return null;
+  const host = String(domain || entry?.domain || TERMINALX_DOMAIN).trim().toLowerCase();
+  const normalizedDomain = host === "terminalx.com" ? TERMINALX_DOMAIN : host;
+  const brand = cleanText(product?.tx_labels?.brand || product?.brand_url?.name || "");
+  const rawTitle =
+    cleanText(
+      product?.name ||
+        product?.variants?.[0]?.product?.parent_product?.product?.name ||
+        product?.variants?.[0]?.product?.name ||
+        product?.image?.label ||
+        product?.small_image?.label ||
+        "",
+    ) || sku;
+  const title =
+    brand && !rawTitle.toLowerCase().includes(brand.toLowerCase())
+      ? `${rawTitle} - ${brand}`
+      : rawTitle;
+  const price = terminalXPrice(product);
+  const currency = String(
+    product?.price_range?.minimum_price?.final_price?.currency || entry?.currency || "ILS",
+  ).toUpperCase();
+  const remote = terminalXImage(product);
+  const divLabel = cleanText(product?.tx_labels?.div || "");
+  const divTopLabel = cleanText(product?.tx_labels?.div_top || "");
+  const categoryNames = (product?.categories || []).map((c) => cleanText(c?.name)).filter(Boolean);
+  const description = cleanText(
+    product?.description?.html ||
+      product?.blocks?.description?.content ||
+      product?.variants?.[0]?.product?.description?.html ||
+      title,
+  );
+  const { colour_names, colors } = terminalXColours(product, title);
+  const tags = [brand, divTopLabel, divLabel, product?.tx_labels?.color_group]
+    .map((tag) => cleanText(tag))
+    .filter(Boolean);
+
+  return {
+    id: `${normalizedDomain}:${sku}`,
+    handle: sku,
+    domain: normalizedDomain,
+    vendor: entry?.name || "Terminal X",
+    title,
+    price,
+    currency,
+    url: terminalXProductUrl(product, sku, normalizedDomain),
+    image: imageUrl(remote),
+    remote_image: remote,
+    category: inferCategory(title, divLabel, categoryNames.join(" ")),
+    product_type: divLabel,
+    sizes: terminalXSizes(product),
+    colour_names,
+    colors,
+    tags: tags.slice(0, 16),
+    description: description.slice(0, 700),
+  };
+}
+
+async function terminalXCatalogFetch(query) {
+  const url = `https://${TERMINALX_DOMAIN}/catalogsearch/result/?q=${encodeURIComponent(String(query || "").trim())}`;
+  const response = await fetchWithTimeout(url, { headers: TERMINALX_HEADERS }, 22000);
+  if (!response.ok) return [];
+  const html = await response.text();
+  return extractTerminalXItems(html);
+}
+
+async function terminalXSearch(entry, query, limit = 10, options = {}) {
+  const max = Math.max(1, Math.min(Number(limit) || 10, 24));
+  const queries = [];
+  if (entry?.lang === "he" || !/[א-ת]/.test(String(query || ""))) {
+    const translated = hebrewQuery(query);
+    if (translated.full) queries.push(translated.full);
+    if (translated.primary && translated.primary !== translated.full) {
+      queries.push(translated.primary);
+    }
+  }
+  const original = String(query || "").trim();
+  if (original && !queries.includes(original)) queries.push(original);
+  if (!queries.length) return [];
+
+  const results = [];
+  const seen = new Set();
+  for (const candidate of queries) {
+    if (results.length >= max) break;
+    let products = [];
+    try {
+      products = await terminalXCatalogFetch(candidate);
+    } catch {
+      products = [];
+    }
+    for (const product of products) {
+      if (!terminalXMatchesGender(product, options.gender)) continue;
+      if (String(product?.stock_status2 || "").toUpperCase() === "OUT_OF_STOCK") continue;
+      const item = terminalXResult(product, entry, entry?.domain || TERMINALX_DOMAIN);
+      if (!item || !item.price || !item.remote_image || seen.has(item.id)) continue;
+      seen.add(item.id);
+      results.push(item);
+      if (results.length >= max) break;
+    }
+  }
+  return results;
+}
+
+function terminalXSku(ref) {
+  const text = String(ref || "").trim();
+  if (!text) return "";
+  if (/^https?:\/\//i.test(text)) {
+    try {
+      const parsed = new URL(text);
+      const segments = parsed.pathname.split("/").filter(Boolean);
+      const last = String(segments[segments.length - 1] || "").replace(/\.html$/i, "");
+      if (last && /^[a-z0-9_-]*\d[a-z0-9_-]*$/i.test(last) && last.length >= 4) {
+        return last.toUpperCase();
+      }
+      return "";
+    } catch {
+      return "";
+    }
+  }
+  const clean = text.split("?")[0].replace(/^\/+|\/+$/g, "").replace(/\.html$/i, "");
+  if (clean && /^[a-z0-9_-]*\d[a-z0-9_-]*$/i.test(clean) && clean.length >= 4) {
+    return clean.toUpperCase();
+  }
+  return "";
+}
+
+async function fetchTerminalX(domain, handle, ref, entry) {
+  const sku = terminalXSku(handle) || terminalXSku(ref) || String(handle || "").trim().toUpperCase();
+  if (!sku) throw new Error("That link is not a Terminal X product page.");
+  const targetUrl =
+    /^https?:\/\//i.test(String(ref || "")) && isTerminalX(ref)
+      ? ref
+      : `https://${TERMINALX_DOMAIN}/${encodeURIComponent(sku.toLowerCase())}`;
+
+  let product = null;
+  try {
+    const response = await fetchWithTimeout(targetUrl, { headers: TERMINALX_HEADERS }, 22000);
+    if (response.ok) {
+      product = extractTerminalXProduct(await response.text());
+    }
+  } catch {
+    product = null;
+  }
+
+  if (!product) {
+    try {
+      const items = await terminalXCatalogFetch(sku);
+      product =
+        items.find((item) => String(item?.sku || "").toUpperCase() === sku) || items[0] || null;
+    } catch {
+      product = null;
+    }
+  }
+
+  if (!product) {
+    throw new Error("Terminal X did not return this product. Check the link or try again.");
+  }
+
+  const matched = entry || inferVendor(TERMINALX_DOMAIN, ref);
+  const base = terminalXResult(product, matched, TERMINALX_DOMAIN);
+  if (!base) {
+    throw new Error("Terminal X did not return this product. Check the link or try again.");
+  }
+  const materials = inferMaterials(
+    base.title,
+    String(product?.fabric || ""),
+    base.description,
+    base.tags.join(" "),
+  );
+  return {
+    ...base,
+    material: materials,
+    added_at: Math.floor(Date.now() / 1000),
+    ...materialFlags(materials),
+  };
+}
+
 const SHOPIFY_HEADERS = {
   "User-Agent": UA,
   Accept: "application/json",
@@ -1089,45 +1546,119 @@ async function fetchShopifyJson(url, timeout = 12000) {
 }
 
 // English → Hebrew fashion terms. The stylist searches in English, while
-// Israeli shops (Fox, Renuar, …) title their products in Hebrew, so search
-// terms are mapped before hitting the storefront search page.
+// Israeli shops (Terminal X, Fox, Renuar, Adika, …) title their products in
+// Hebrew, so search terms are mapped before hitting the storefront search page.
+const HEBREW_PHRASES = {
+  "mini dress": "שמלת מיני",
+  "midi dress": "שמלת מידי",
+  "maxi dress": "שמלת מקסי",
+  "slip dress": "שמלת סליפ",
+  "wrap dress": "שמלת מעטפת",
+  "cocktail dress": "שמלת ערב",
+  "evening dress": "שמלת ערב",
+  "summer dress": "שמלת קיץ",
+  "crop top": "טופ קרופ",
+  "tank top": "גופייה",
+  "tube top": "סטרפלס",
+  "halter top": "טופ האלטר",
+  "leather jacket": "ג'קט עור",
+  "denim jacket": "ג'קט ג'ינס",
+  "trench coat": "מעיל טרנץ'",
+  "wide leg": "רחב",
+  "high waist": "גזרה גבוהה",
+  "high waisted": "גזרה גבוהה",
+  "straight leg": "ישר",
+  "cargo pants": "מכנסי קרגו",
+  "linen pants": "מכנסי פשתן",
+  "tailored pants": "מכנסיים מחויטים",
+  "shoulder bag": "תיק כתף",
+  "crossbody bag": "תיק צד",
+  "tote bag": "תיק טוט",
+  "mini bag": "תיק מיני",
+  "ankle boots": "מגפונים",
+  "chelsea boots": "מגפוני צ'לסי",
+  "combat boots": "מגפי שרוכים",
+  "knee boots": "מגפיים גבוהים",
+  "platform sandals": "סנדלי פלטפורמה",
+  "heeled sandals": "סנדלי עקב",
+  "flat sandals": "סנדלים שטוחים",
+  "flip flops": "כפכפים",
+  "button down": "מכופתרת",
+  "button up": "מכופתרת",
+  "off shoulder": "כתפיים חשופות",
+};
+
 const HEBREW_GLOSSARY = {
   dress: "שמלה", dresses: "שמלה", gown: "שמלה", skirt: "חצאית", skirts: "חצאית",
   pants: "מכנסיים", trousers: "מכנסיים", jeans: "ג'ינס", denim: "ג'ינס",
-  shorts: "שורטים", leggings: "טייץ", top: "חולצה", tops: "חולצה",
-  shirt: "חולצה", shirts: "חולצה", blouse: "חולצה", tee: "טישרט",
-  tshirt: "טישרט", sweatshirt: "סווטשירט", hoodie: "קפוצ'ון", sweater: "סריג",
-  sweaters: "סריג", jumper: "סריג", knit: "סריג", knitwear: "סריג",
-  cardigan: "קרדיגן", jacket: "ג'קט", jackets: "ג'קט", coat: "מעיל",
-  coats: "מעיל", blazer: "בלייזר", trench: "טרנץ'", puffer: "פוך", vest: "אפודה",
-  bodysuit: "בודי", corset: "קורסט", jumpsuit: "אוברול", romper: "אוברול",
-  pajamas: "פיג'מה", pyjamas: "פיג'מה", swimsuit: "בגד ים", boots: "מגפיים",
-  boot: "מגפיים", shoes: "נעליים", sneakers: "סניקרס", sandals: "סנדלים",
-  heels: "עקבים", loafers: "מוקסינים", flats: "בלרינות", bag: "תיק",
-  bags: "תיק", tote: "תיק", clutch: "קלאץ'", backpack: "תיק גב", belt: "חגורה",
-  belts: "חגורה", scarf: "צעיף", hat: "כובע", cap: "כובע", necklace: "שרשרת",
-  earrings: "עגילים", ring: "טבעת", bracelet: "צמיד", sunglasses: "משקפי שמש",
-  watch: "שעון", gloves: "כפפות", socks: "גרביים", tights: "גרביונים",
-  lingerie: "הלבשה תחתונה", bra: "חזייה", black: "שחור", white: "לבן",
-  red: "אדום", blue: "כחול", green: "ירוק", pink: "ורוד", beige: "בז'",
-  brown: "חום", cream: "קרם", grey: "אפור", gray: "אפור", yellow: "צהוב",
-  purple: "סגול", orange: "כתום", navy: "נייבי", gold: "זהב", silver: "כסף",
+  shorts: "שורטים", leggings: "טייץ", cargo: "קרגו", chinos: "צ'ינו",
+  joggers: "ג'וגר", sweatpants: "טרנינג", culottes: "קולוט", palazzo: "פלאצו",
+  top: "חולצה", tops: "חולצה", shirt: "חולצה", shirts: "חולצה", blouse: "חולצה",
+  tee: "טישרט", tshirt: "טישרט", tank: "גופייה", cami: "גופייה", camisole: "גופייה",
+  bralette: "ברלט", polo: "פולו", crop: "קרופ", tunic: "טוניקה",
+  sweatshirt: "סווטשירט", hoodie: "קפוצ'ון", sweater: "סריג", sweaters: "סריג",
+  jumper: "סריג", pullover: "סוודר", knit: "סריג", knitwear: "סריג",
+  cardigan: "קרדיגן", cardigans: "קרדיגן", jacket: "ג'קט", jackets: "ג'קט",
+  coat: "מעיל", coats: "מעיל", overcoat: "מעיל", blazer: "בלייזר", blazers: "בלייזר",
+  trench: "טרנץ'", puffer: "פוך", vest: "אפודה", gilet: "אפודה", kimono: "קימונו",
+  shacket: "שקט", bomber: "בומבר", parka: "פרקה", windbreaker: "מעיל רוח",
+  bodysuit: "בודי", bodysuits: "בודי", corset: "קורסט", jumpsuit: "אוברול",
+  romper: "אוברול", playsuit: "אוברול", pajamas: "פיג'מה", pyjamas: "פיג'מה",
+  swimsuit: "בגד ים", bikini: "ביקיני",
+  boots: "מגפיים", boot: "מגפיים", shoes: "נעליים", shoe: "נעליים",
+  sneakers: "סניקרס", sneaker: "סניקרס", trainers: "סניקרס",
+  sandals: "סנדלים", sandal: "סנדלים", heels: "עקבים", heel: "עקבים",
+  pumps: "עקבים", stiletto: "עקבים", stilettos: "עקבים", wedge: "פלטפורמה",
+  wedges: "פלטפורמה", platform: "פלטפורמה", loafers: "מוקסינים", loafer: "מוקסינים",
+  flats: "בלרינות", flat: "בלרינות", ballerinas: "בלרינות",
+  mules: "כפכפים", mule: "כפכפים", slides: "כפכפים", slippers: "כפכפים",
+  espadrilles: "אספדריל",
+  bag: "תיק", bags: "תיק", handbag: "תיק", handbags: "תיק", purse: "תיק",
+  tote: "תיק טוט", crossbody: "תיק צד", satchel: "תיק", clutch: "קלאץ'",
+  pouch: "קלאץ'", backpack: "תיק גב", wallet: "ארנק",
+  belt: "חגורה", belts: "חגורה", scarf: "צעיף", hat: "כובע", cap: "כובע",
+  beanie: "כובע", beret: "ברט", jewelry: "תכשיטים", jewellery: "תכשיטים",
+  necklace: "שרשרת", necklaces: "שרשרת", earrings: "עגילים", earring: "עגילים",
+  ring: "טבעת", rings: "טבעת", bracelet: "צמיד", bracelets: "צמיד",
+  choker: "צ'וקר", anklet: "צמיד רגל", sunglasses: "משקפי שמש",
+  sunglass: "משקפי שמש", glasses: "משקפי שמש", watch: "שעון", gloves: "כפפות",
+  socks: "גרביים", tights: "גרביונים", lingerie: "הלבשה תחתונה", bra: "חזייה",
+  black: "שחור", white: "לבן", red: "אדום", blue: "כחול", green: "ירוק",
+  pink: "ורוד", beige: "בז'", brown: "חום", cream: "קרם", ivory: "שמנת",
+  ecru: "שמנת", grey: "אפור", gray: "אפור", yellow: "צהוב", purple: "סגול",
+  orange: "כתום", navy: "נייבי", gold: "זהב", silver: "כסף",
+  burgundy: "בורדו", maroon: "בורדו", olive: "זית", khaki: "חאקי",
+  camel: "קאמל", taupe: "טאופ", tan: "חום", chocolate: "חום",
+  lilac: "לילך", lavender: "סגול", mint: "מנטה", coral: "קורל",
+  turquoise: "טורקיז", nude: "ניוד",
   midi: "מידי", maxi: "מקסי", mini: "מיני", long: "ארוך", short: "קצר",
   floral: "פרחוני", striped: "פסים", stripes: "פסים", oversized: "אוברסייז",
-  cropped: "קרופ", basic: "בייסיק", casual: "יומי", elegant: "אלגנטי",
-  winter: "חורף", summer: "קיץ", party: "מסיבה", wedding: "חתונה",
-  cotton: "כותנה", linen: "פשתן", wool: "צמר", satin: "סאטן", velvet: "קטיפה",
-  lace: "תחרה", leather: "עור", ribbed: "צלעות", sequin: "ספארקל",
-  sequins: "ספארקל", sparkly: "ספארקל", glitter: "ספארקל", wrap: "עטיפה",
-  pleated: "קפלים", sleeveless: "ללא שרוולים", turtleneck: "צווארון גולף",
-  halter: "האלטר",
+  cropped: "קרופ", tailored: "מחויט", baggy: "באגי", skinny: "סקיני",
+  flared: "מתרחב", flare: "מתרחב", relaxed: "רפוי", basic: "בייסיק",
+  casual: "יומי", elegant: "אלגנטי", evening: "ערב", cocktail: "ערב",
+  formal: "אלגנטי", office: "מחויט", work: "מחויט", beach: "חוף",
+  resort: "קיץ", winter: "חורף", summer: "קיץ", spring: "אביב",
+  autumn: "סתיו", fall: "סתיו", party: "מסיבה", wedding: "חתונה",
+  cotton: "כותנה", linen: "פשתן", wool: "צמר", satin: "סאטן", silk: "משי",
+  velvet: "קטיפה", lace: "תחרה", leather: "עור", suede: "זמש", mesh: "רשת",
+  chiffon: "שיפון", tweed: "טוויד", corduroy: "קורדרוי", cashmere: "קשמיר",
+  crochet: "קרושה", jersey: "ג'רזי", fleece: "פליז", metallic: "מטאלי",
+  faux: "דמוי", ribbed: "צלעות", sequin: "ספארקל", sequins: "ספארקל",
+  sparkly: "ספארקל", glitter: "ספארקל", wrap: "עטיפה", pleated: "קפלים",
+  sleeveless: "ללא שרוולים", turtleneck: "צווארון גולף", halter: "האלטר",
+  strapless: "סטרפלס", backless: "גב חשוף", asymmetrical: "אסימטרי",
+  ruched: "כיווצים", ruffle: "ולאן", sheer: "שקוף", printed: "מודפס",
+  polka: "נקודות", checkered: "משובץ", plaid: "משובץ", leopard: "מנומר",
 };
 
 const HEBREW_GARMENT_HINTS = new Set([
-  "שמלה", "חצאית", "מכנסיים", "ג'ינס", "שורטים", "חולצה", "טישרט", "סריג",
-  "קרדיגן", "ג'קט", "מעיל", "בלייזר", "אפודה", "בודי", "קורסט", "אוברול",
-  "פיג'מה", "מגפיים", "נעליים", "סניקרס", "סנדלים", "עקבים", "תיק", "חגורה",
-  "צעיף", "כובע", "שרשרת", "עגילים", "טבעת", "משקפי שמש", "שעון",
+  "שמלה", "חצאית", "מכנסיים", "ג'ינס", "שורטים", "טייץ", "חולצה", "טישרט",
+  "גופייה", "סריג", "סוודר", "קרדיגן", "סווטשירט", "קפוצ'ון", "ג'קט", "מעיל",
+  "בלייזר", "טרנץ'", "אפודה", "בודי", "קורסט", "אוברול", "פיג'מה", "מגפיים",
+  "מגפונים", "נעליים", "סניקרס", "סנדלים", "עקבים", "מוקסינים", "בלרינות",
+  "כפכפים", "תיק", "תיק טוט", "תיק צד", "תיק כתף", "קלאץ'", "תיק גב",
+  "חגורה", "צעיף", "כובע", "תכשיטים", "שרשרת", "עגילים", "טבעת", "צמיד",
+  "משקפי שמש", "שעון", "סטרפלס", "טרנינג",
 ]);
 
 /* ---------- search quality helpers ---------- */
@@ -1173,7 +1704,13 @@ function isKidsCardAlt(alt) {
 function departmentParams(entry, gender) {
   const department = entry?.department;
   if (!department || typeof department !== "object" || !department.filter) return {};
-  const key = String(gender || "neutral").toLowerCase();
+  const raw = String(gender || "neutral").trim().toLowerCase();
+  const key =
+    raw === "women" || raw === "woman"
+      ? "female"
+      : raw === "men" || raw === "man"
+        ? "male"
+        : raw;
   const value = department[key] || department.neutral || department.female || department.default;
   return value ? { [department.filter]: String(value) } : {};
 }
@@ -1241,14 +1778,38 @@ function hebrewQuery(query) {
     .split(/\s+/)
     .filter(Boolean);
   const mapped = [];
-  for (const token of tokens) {
+  const singles = [];
+  for (let i = 0; i < tokens.length; i += 1) {
+    if (i + 1 < tokens.length) {
+      const pair = `${tokens[i]} ${tokens[i + 1]}`;
+      const phraseHit = HEBREW_PHRASES[pair];
+      if (phraseHit) {
+        if (!mapped.includes(phraseHit)) mapped.push(phraseHit);
+        const s1 = HEBREW_GLOSSARY[tokens[i]] || HEBREW_GLOSSARY[tokens[i].replace(/-/g, "")];
+        const s2 =
+          HEBREW_GLOSSARY[tokens[i + 1]] || HEBREW_GLOSSARY[tokens[i + 1].replace(/-/g, "")];
+        if (s1 && !singles.includes(s1)) singles.push(s1);
+        if (s2 && !singles.includes(s2)) singles.push(s2);
+        i += 1;
+        continue;
+      }
+    }
+    const token = tokens[i];
     const hit = HEBREW_GLOSSARY[token] || HEBREW_GLOSSARY[token.replace(/-/g, "")];
-    if (hit && !mapped.includes(hit)) mapped.push(hit);
+    if (hit) {
+      if (!mapped.includes(hit)) mapped.push(hit);
+      if (!singles.includes(hit)) singles.push(hit);
+    }
   }
   if (!mapped.length) return { full: "", primary: "" };
+  const primary =
+    singles.find((term) => HEBREW_GARMENT_HINTS.has(term)) ||
+    mapped.find((term) => HEBREW_GARMENT_HINTS.has(term)) ||
+    singles[0] ||
+    mapped[0];
   return {
     full: mapped.join(" "),
-    primary: mapped.find((term) => HEBREW_GARMENT_HINTS.has(term)) || mapped[0],
+    primary,
   };
 }
 
@@ -1612,6 +2173,11 @@ export function parseRef(ref, vendor = "", vendors = []) {
       if (!productId) throw new Error("That link is not an H&M product page.");
       return { domain, handle: productId, url: ref };
     }
+    if (isTerminalX(domain)) {
+      const sku = terminalXSku(ref);
+      if (!sku) throw new Error("That link is not a Terminal X product page.");
+      return { domain: TERMINALX_DOMAIN, handle: sku, url: ref };
+    }
     if (path.includes("/products/")) {
       handle = path.split("/products/")[1].split("/")[0];
     } else {
@@ -1654,8 +2220,27 @@ export function parseRef(ref, vendor = "", vendors = []) {
     if (!productId) throw new Error("That link is not an H&M product page.");
     return { domain, handle: productId };
   }
+  if (isTerminalX(domain)) {
+    const sku = terminalXSku(handle) || terminalXSku(ref);
+    if (!sku) throw new Error("That link is not a Terminal X product page.");
+    return { domain: TERMINALX_DOMAIN, handle: sku };
+  }
   if (!handle) throw new Error("Could not read a product handle from that link.");
   return { domain, handle };
+}
+
+export async function searchVendor(entry, query, limit = 10, options = {}) {
+  if (!entry || !entry.domain) return [];
+  if (entry.platform === "shein" || isShein(entry.domain)) {
+    return sheinSearch(entry, query, limit);
+  }
+  if (entry.platform === "hm" || isHm(entry.domain)) {
+    return hmSearch(entry, query, limit);
+  }
+  if (entry.platform === "terminalx" || isTerminalX(entry.domain)) {
+    return terminalXSearch(entry, query, limit, options);
+  }
+  return shopifySearch(entry, query, limit, options);
 }
 
 export async function search(env, query, vendor = "", maxPrice = 0, limit = 10) {
@@ -1676,13 +2261,7 @@ export async function search(env, query, vendor = "", maxPrice = 0, limit = 10) 
 
   const perVendor = Math.max(3, Math.min(limit, 10));
   const groups = await Promise.allSettled(
-    selected.map((entry) =>
-      entry.platform === "shein" || isShein(entry.domain)
-        ? sheinSearch(entry, query, perVendor)
-        : entry.platform === "hm" || isHm(entry.domain)
-          ? hmSearch(entry, query, perVendor)
-          : shopifySearch(entry, query, perVendor, { gender }),
-    ),
+    selected.map((entry) => searchVendor(entry, query, perVendor, { gender })),
   );
 
   const tokens = queryTokens(query);
@@ -1730,6 +2309,7 @@ export async function search(env, query, vendor = "", maxPrice = 0, limit = 10) 
 function buildProduct(env, domain, handle, ref, entry) {
   if (isShein(domain)) return fetchShein(domain, handle, ref, entry);
   if (isHm(domain)) return fetchHm(domain, handle, ref, entry);
+  if (isTerminalX(domain)) return fetchTerminalX(domain, handle, ref, entry);
   return fetchShopify(domain, handle, entry);
 }
 
@@ -1801,7 +2381,7 @@ export async function removeItem(env, itemId) {
 }
 
 export async function fetchVariants(domain, handle) {
-  if (isHm(domain)) return [];
+  if (isHm(domain) || isTerminalX(domain)) return [];
   try {
     const { data } = await fetchShopifyJson(
       `https://${domain}/products/${encodeURIComponent(handle)}.js`,

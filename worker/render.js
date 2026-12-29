@@ -1,6 +1,13 @@
 import { b64encode } from "./crypto.js";
 import { fetchWithTimeout } from "./http.js";
-import { imageConfig, outfitSignature, renderFor, saveRender } from "./store.js";
+import {
+  imageConfig,
+  incrementMetric,
+  outfitSignature,
+  renderCacheKey,
+  renderFor,
+  saveRender,
+} from "./store.js";
 
 export class RenderError extends Error {}
 
@@ -267,7 +274,7 @@ export async function generate(env, outfit, force = false) {
 
   const signature = await outfitSignature(items);
   const filename = `render-${signature.slice(0, 16)}.png`;
-  await env.CACHE.put(`render:${filename}`, raw, {
+  await env.CACHE.put(renderCacheKey(env, filename), raw, {
     metadata: { contentType: "image/png" },
   });
   const entry = {
@@ -280,6 +287,11 @@ export async function generate(env, outfit, force = false) {
     elapsed_ms: Date.now() - started,
   };
   await saveRender(env, items, entry);
+  try {
+    await incrementMetric(env, "renders_total");
+  } catch {
+    // best effort
+  }
   return entry;
 }
 
@@ -288,7 +300,7 @@ export async function serveRender(env, name) {
     return new Response("Not found", { status: 404 });
   }
   const { value, metadata } = await env.CACHE.getWithMetadata(
-    `render:${name}`,
+    renderCacheKey(env, name),
     "arrayBuffer",
   );
   if (!value) return new Response("Not found", { status: 404 });
@@ -296,7 +308,7 @@ export async function serveRender(env, name) {
     status: 200,
     headers: {
       "Content-Type": (metadata && metadata.contentType) || "image/png",
-      "Cache-Control": "public, max-age=604800",
+      "Cache-Control": "private, max-age=604800",
       "X-Content-Type-Options": "nosniff",
     },
   });

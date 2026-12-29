@@ -82,6 +82,15 @@ def _is_hm(domain: str) -> bool:
     return value == "hm.com" or value == "www2.hm.com" or value.endswith(".hm.com")
 
 
+def _is_terminalx(domain: str) -> bool:
+    value = (domain or "").lower()
+    if value.startswith("http://") or value.startswith("https://"):
+        value = urllib.parse.urlparse(value).hostname or ""
+    value = value.split("/")[0].split(":")[0]
+    value = value[4:] if value.startswith("www.") else value
+    return value == "terminalx.com" or value.endswith(".terminalx.com")
+
+
 def _shein_headers(domain: str) -> dict:
     """The search page returns the real HTML only for an XHR-flavoured request."""
     return {
@@ -722,6 +731,377 @@ def _fetch_hm(domain: str, handle: str, ref: str = "", entry: Optional[dict] = N
     return item
 
 
+# ---------- Terminal X ----------
+TERMINALX_DOMAIN = "www.terminalx.com"
+TERMINALX_MEDIA = "https://media.terminalx.com"
+_TERMINALX_HEADERS = {
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    "Accept-Language": "he-IL,he;q=0.9,en;q=0.8",
+    "Referer": "https://www.terminalx.com/",
+}
+_HEBREW_COLOURS = {
+    "שחור": "Black", "לבן": "White", "שמנת": "Cream", "קרם": "Cream",
+    "בז'": "Sand", "חום": "Brown", "אדום": "Red", "בורדו": "Burgundy",
+    "ורוד": "Pink", "כחול": "Blue", "נייבי": "Navy", "תכלת": "Blue",
+    "ירוק": "Green", "זית": "Olive", "חאקי": "Khaki", "צהוב": "Yellow",
+    "כתום": "Orange", "סגול": "Purple", "לילך": "Purple", "אפור": "Grey",
+    "זהב": "Gold", "כסף": "Silver",
+}
+
+
+def _extract_balanced_json(text: str, start_idx: int, open_ch: str, close_ch: str) -> str:
+    if start_idx < 0 or start_idx >= len(text) or text[start_idx] != open_ch:
+        return ""
+    depth = 0
+    in_str = False
+    esc = False
+    for idx in range(start_idx, len(text)):
+        ch = text[idx]
+        if in_str:
+            if esc:
+                esc = False
+            elif ch == "\\":
+                esc = True
+            elif ch == '"':
+                in_str = False
+        elif ch == '"':
+            in_str = True
+        elif ch == open_ch:
+            depth += 1
+        elif ch == close_ch:
+            depth -= 1
+            if depth == 0:
+                return text[start_idx:idx + 1]
+    return ""
+
+
+def _extract_terminalx_items(page: str) -> List[dict]:
+    body = page or ""
+    state_idx = body.find("window.__INITIAL_STATE__")
+    if state_idx < 0:
+        return []
+    needle = '"items":['
+    pos = state_idx
+    while True:
+        pos = body.find(needle, pos)
+        if pos < 0:
+            break
+        arr_start = pos + len(needle) - 1
+        preview = body[arr_start:arr_start + 400]
+        if '"sku"' in preview or "ConfigurableProduct" in preview or "SimpleProduct" in preview:
+            raw = _extract_balanced_json(body, arr_start, "[", "]")
+            if raw:
+                try:
+                    parsed = json.loads(raw)
+                except ValueError:
+                    parsed = None
+                if isinstance(parsed, list) and parsed and isinstance(parsed[0], dict) and parsed[0].get("sku"):
+                    return parsed
+        pos += len(needle)
+    return []
+
+
+def _extract_terminalx_product(page: str) -> Optional[dict]:
+    body = page or ""
+    state_idx = body.find("window.__INITIAL_STATE__")
+    if state_idx < 0:
+        return None
+    marker = '"mainProduct":{'
+    idx = body.find(marker, state_idx)
+    if idx >= 0:
+        raw = _extract_balanced_json(body, idx + len(marker) - 1, "{", "}")
+        if raw:
+            try:
+                parsed = json.loads(raw)
+                if isinstance(parsed, dict) and parsed.get("sku"):
+                    return parsed
+            except ValueError:
+                pass
+    items = _extract_terminalx_items(body)
+    return items[0] if items else None
+
+
+def _terminalx_matches_gender(product: dict, gender: str = "neutral") -> bool:
+    div_top = str((product or {}).get("div_top_code") or "").strip()
+    tx_labels = (product or {}).get("tx_labels") or {}
+    brand = str(tx_labels.get("brand") or ((product or {}).get("brand_url") or {}).get("name") or "")
+    div_label = str(tx_labels.get("div_top") or "")
+    raw = str(gender or "neutral").strip().lower()
+    key = "female" if raw in ("women", "woman") else ("male" if raw in ("men", "man") else raw)
+    if key == "female":
+        return div_top == "1" if div_top else (not _is_kids_vendor(brand) and not _is_kids_vendor(div_label))
+    if key == "male":
+        return div_top == "2" if div_top else (not _is_kids_vendor(brand) and not _is_kids_vendor(div_label))
+    if div_top:
+        return div_top in ("1", "2")
+    return not _is_kids_vendor(brand) and not _is_kids_vendor(div_label)
+
+
+def _terminalx_image(product: dict) -> str:
+    variants = product.get("variants") if isinstance(product.get("variants"), list) else []
+    first_var = (variants[0].get("product") or {}) if variants and isinstance(variants[0], dict) else {}
+    gallery = product.get("media_gallery") if isinstance(product.get("media_gallery"), list) else []
+    candidates = [
+        (product.get("image") or {}).get("url") if isinstance(product.get("image"), dict) else "",
+        gallery[0].get("url") if gallery and isinstance(gallery[0], dict) else "",
+        (product.get("small_image") or {}).get("url") if isinstance(product.get("small_image"), dict) else "",
+        (product.get("thumbnail") or {}).get("url") if isinstance(product.get("thumbnail"), dict) else "",
+        (first_var.get("image") or {}).get("url") if isinstance(first_var.get("image"), dict) else "",
+        (first_var.get("small_image") or {}).get("url") if isinstance(first_var.get("small_image"), dict) else "",
+    ]
+    for candidate in candidates:
+        raw = str(candidate or "").strip()
+        if not raw:
+            continue
+        if raw.startswith("https://") or raw.startswith("http://"):
+            return raw
+        if raw.startswith("//"):
+            return "https:" + raw
+        if raw.startswith("/"):
+            return f"{TERMINALX_MEDIA}{raw}"
+        return f"{TERMINALX_MEDIA}/pub/media/catalog/product/{raw.lstrip('/')}"
+    return ""
+
+
+def _terminalx_price(product: dict) -> float:
+    price_range = (product or {}).get("price_range") or {}
+    min_price = price_range.get("minimum_price") or {}
+    max_price = price_range.get("maximum_price") or {}
+    for bucket in (min_price.get("final_price"), min_price.get("regular_price"),
+                   max_price.get("final_price"), max_price.get("regular_price")):
+        if isinstance(bucket, dict) and bucket.get("value") is not None:
+            try:
+                return round(float(bucket["value"]), 2)
+            except (TypeError, ValueError):
+                continue
+    return 0.0
+
+
+def _terminalx_product_url(product: dict, sku: str, domain: str = TERMINALX_DOMAIN) -> str:
+    host = str(domain or TERMINALX_DOMAIN).strip().lower()
+    base_host = TERMINALX_DOMAIN if host == "terminalx.com" else host
+    raw_url = str((product or {}).get("url_key") or (product or {}).get("url") or "").strip()
+    if raw_url.startswith("http://") or raw_url.startswith("https://"):
+        return raw_url
+    path = raw_url.lstrip("/") if raw_url else urllib.parse.quote(str(sku or "").strip().lower())
+    color_idx = (product or {}).get("defaultColorValueIndex")
+    suffix = (f"?color={urllib.parse.quote(str(color_idx).strip())}"
+              if color_idx is not None and str(color_idx).strip() and "?" not in path else "")
+    return f"https://{base_host}/{path}{suffix}"
+
+
+def _terminalx_sizes(product: dict) -> List[str]:
+    options = product.get("configurable_options") if isinstance(product.get("configurable_options"), list) else []
+    size_opt = next((opt for opt in options if str(opt.get("attribute_code") or "").lower() == "size"), None)
+    if not size_opt or not isinstance(size_opt.get("values"), list):
+        return []
+    sizes: List[str] = []
+    for val in size_opt["values"]:
+        label = _clean_text(str(val.get("label") or val.get("store_label") or val.get("default_label") or ""))
+        if label and label not in sizes:
+            sizes.append(label)
+    return sizes
+
+
+def _terminalx_colours(product: dict, title: str = "") -> tuple:
+    raw_names: List[str] = []
+
+    def add_name(value) -> None:
+        text = _clean_text(str(value or ""))
+        if text and text not in raw_names:
+            raw_names.append(text)
+
+    tx_labels = (product or {}).get("tx_labels") or {}
+    if tx_labels.get("color_group"):
+        add_name(tx_labels["color_group"])
+    options = product.get("configurable_options") if isinstance(product.get("configurable_options"), list) else []
+    color_opt = next((opt for opt in options if str(opt.get("attribute_code") or "").lower() == "color"), None)
+    for val in (color_opt.get("values") or [] if color_opt else []):
+        add_name(val.get("store_label") or val.get("label") or val.get("default_label") or "")
+
+    named_map = {name.lower(): hex_val for name, hex_val in colors.NAMED}
+    swatches: List[dict] = []
+    seen_hex = set()
+    for name in raw_names:
+        mapped = _HEBREW_COLOURS.get(name, name)
+        hex_val = named_map.get(mapped.lower())
+        if hex_val and hex_val.lower() not in seen_hex:
+            seen_hex.add(hex_val.lower())
+            swatches.append({"hex": hex_val, "name": mapped})
+    for swatch in _colour_from_text(title, " ".join(raw_names)):
+        hex_val = str(swatch.get("hex") or "").lower()
+        if hex_val and hex_val not in seen_hex:
+            seen_hex.add(hex_val)
+            swatches.append(swatch)
+    return raw_names[:3], swatches[:3]
+
+
+def _terminalx_result(product: dict, entry: dict, domain: str = TERMINALX_DOMAIN) -> Optional[dict]:
+    sku = str((product or {}).get("sku") or "").strip()
+    if not sku:
+        return None
+    host = str(domain or (entry or {}).get("domain") or TERMINALX_DOMAIN).strip().lower()
+    normalized_domain = TERMINALX_DOMAIN if host == "terminalx.com" else host
+    tx_labels = product.get("tx_labels") or {}
+    brand = _clean_text(str(tx_labels.get("brand") or (product.get("brand_url") or {}).get("name") or ""))
+    variants = product.get("variants") if isinstance(product.get("variants"), list) else []
+    first_var = (variants[0].get("product") or {}) if variants and isinstance(variants[0], dict) else {}
+    parent_prod = ((first_var.get("parent_product") or {}).get("product") or {})
+    raw_title = _clean_text(str(
+        product.get("name")
+        or parent_prod.get("name")
+        or first_var.get("name")
+        or (product.get("image") or {}).get("label")
+        or (product.get("small_image") or {}).get("label")
+        or ""
+    )) or sku
+    title = f"{raw_title} - {brand}" if brand and brand.lower() not in raw_title.lower() else raw_title
+    price = _terminalx_price(product)
+    min_final = ((product.get("price_range") or {}).get("minimum_price") or {}).get("final_price") or {}
+    currency = str(min_final.get("currency") or (entry or {}).get("currency") or "ILS").upper()
+    remote = _terminalx_image(product)
+    div_label = _clean_text(str(tx_labels.get("div") or ""))
+    div_top_label = _clean_text(str(tx_labels.get("div_top") or ""))
+    category_names = [_clean_text(str(c.get("name") or "")) for c in (product.get("categories") or [])
+                      if isinstance(c, dict) and c.get("name")]
+    description = _clean_text(str(
+        (product.get("description") or {}).get("html")
+        or ((product.get("blocks") or {}).get("description") or {}).get("content")
+        or (first_var.get("description") or {}).get("html")
+        or title
+    ))
+    colour_names, swatches = _terminalx_colours(product, title)
+    tags = [_clean_text(str(t)) for t in (brand, div_top_label, div_label, tx_labels.get("color_group"))
+            if _clean_text(str(t or ""))]
+
+    return {
+        "id": f"{normalized_domain}:{sku}",
+        "handle": sku,
+        "domain": normalized_domain,
+        "vendor": (entry or {}).get("name") or "Terminal X",
+        "title": title,
+        "price": price,
+        "currency": currency,
+        "url": _terminalx_product_url(product, sku, normalized_domain),
+        "image": image_url(remote),
+        "remote_image": remote,
+        "category": _infer_category(title, div_label, " ".join(category_names)),
+        "product_type": div_label,
+        "sizes": _terminalx_sizes(product),
+        "colour_names": colour_names,
+        "colors": swatches,
+        "tags": tags[:16],
+        "description": description[:700],
+    }
+
+
+def _terminalx_catalog_fetch(query: str) -> List[dict]:
+    url = f"https://{TERMINALX_DOMAIN}/catalogsearch/result/"
+    response = _get(url, attempts=2, params={"q": str(query or "").strip()},
+                    headers=_TERMINALX_HEADERS, timeout=22)
+    if response.status_code != 200:
+        return []
+    return _extract_terminalx_items(response.text or "")
+
+
+def _terminalx_search(entry: dict, query: str, limit: int = 10, gender: str = "neutral") -> List[dict]:
+    max_items = max(1, min(int(limit or 10), 24))
+    queries: List[str] = []
+    if (entry or {}).get("lang") == "he" or not re.search(r"[א-ת]", str(query or "")):
+        full, primary = _hebrew_query(query)
+        if full:
+            queries.append(full)
+        if primary and primary != full:
+            queries.append(primary)
+    original = (query or "").strip()
+    if original and original not in queries:
+        queries.append(original)
+    if not queries:
+        return []
+
+    results: List[dict] = []
+    seen = set()
+    for candidate in queries:
+        if len(results) >= max_items:
+            break
+        try:
+            products = _terminalx_catalog_fetch(candidate)
+        except Exception:
+            products = []
+        for product in products:
+            if not _terminalx_matches_gender(product, gender):
+                continue
+            if str(product.get("stock_status2") or "").upper() == "OUT_OF_STOCK":
+                continue
+            item = _terminalx_result(product, entry, (entry or {}).get("domain") or TERMINALX_DOMAIN)
+            if not item or not item["price"] or not item["remote_image"] or item["id"] in seen:
+                continue
+            seen.add(item["id"])
+            results.append(item)
+            if len(results) >= max_items:
+                break
+    return results
+
+
+def _terminalx_sku(ref: str) -> str:
+    text = str(ref or "").strip()
+    if not text:
+        return ""
+    if text.startswith("http://") or text.startswith("https://"):
+        parsed = urllib.parse.urlparse(text)
+        segments = [seg for seg in parsed.path.split("/") if seg]
+        last = re.sub(r"\.html$", "", segments[-1], flags=re.I) if segments else ""
+        if last and len(last) >= 4 and re.fullmatch(r"[a-z0-9_-]*\d[a-z0-9_-]*", last, re.I):
+            return last.upper()
+        return ""
+    clean = re.sub(r"\.html$", "", text.split("?")[0].strip("/"), flags=re.I)
+    if clean and len(clean) >= 4 and re.fullmatch(r"[a-z0-9_-]*\d[a-z0-9_-]*", clean, re.I):
+        return clean.upper()
+    return ""
+
+
+def _fetch_terminalx(domain: str, handle: str, ref: str = "", entry: Optional[dict] = None) -> dict:
+    sku = _terminalx_sku(handle) or _terminalx_sku(ref) or str(handle or "").strip().upper()
+    if not sku:
+        raise ValueError("That link is not a Terminal X product page.")
+    target_url = (ref if (ref.startswith("http://") or ref.startswith("https://")) and _is_terminalx(ref)
+                  else f"https://{TERMINALX_DOMAIN}/{urllib.parse.quote(sku.lower())}")
+    product = None
+    try:
+        response = _get(target_url, attempts=2, headers=_TERMINALX_HEADERS, timeout=22)
+        if response.status_code == 200:
+            product = _extract_terminalx_product(response.text or "")
+    except Exception:
+        product = None
+
+    if not product:
+        try:
+            items = _terminalx_catalog_fetch(sku)
+            product = next((it for it in items if str(it.get("sku") or "").upper() == sku), None) or (
+                items[0] if items else None
+            )
+        except Exception:
+            product = None
+
+    if not product:
+        raise ValueError("Terminal X did not return this product. Check the link or try again.")
+
+    matched = entry or _infer_vendor(TERMINALX_DOMAIN, ref)
+    base = _terminalx_result(product, matched, TERMINALX_DOMAIN)
+    if not base:
+        raise ValueError("Terminal X did not return this product. Check the link or try again.")
+    local = ensure_cached_image(base["remote_image"]) if base.get("remote_image") else None
+    materials = _infer_materials(base["title"], str(product.get("fabric") or ""),
+                                 base.get("description", ""), " ".join(base.get("tags") or []))
+    item = dict(base)
+    if local:
+        item["image"] = f"/media/{local}"
+    item["material"] = materials
+    item["added_at"] = int(time.time())
+    item.update(_material_flags(materials))
+    return item
+
+
 CATEGORY_RULES = [
     ("dress", ("dress", "gown", "frock")),
     ("top", ("top", "blouse", "shirt", "tee", "t-shirt", "cami", "corset", "bodysuit",
@@ -822,6 +1202,21 @@ def _domain_vendor(domain: str) -> str:
     return domain.replace("www.", "").split(".")[0].capitalize()
 
 
+HEBREW_CATEGORY_RULES = [
+    ("dress", ("שמלה", "שמלת", "שמלות")),
+    ("top", ("חולצה", "חולצת", "חולצות", "טופ", "גופייה", "גופיית", "גופיה", "גופית",
+             "סריג", "סוודר", "קרדיגן", "טישרט", "טי שירט", "קפוצ'ון", "סווטשירט",
+             "בודי", "בגד גוף", "קורסט", "מחוך", "פולו")),
+    ("bottom", ("מכנסיים", "מכנסי", "מכנס", "ג'ינס", "חצאית", "שורט", "טייץ")),
+    ("outerwear", ("ג'קט", "ז'קט", "מעיל", "בלייזר", "טרנץ", "אפודה", "ווסט", "פוך")),
+    ("shoes", ("נעליים", "נעלי", "נעל", "סנדל", "מגף", "מגפי", "מגפיים", "מגפונים",
+               "סניקרס", "עקב", "מוקסינ", "בלרינ", "כפכפ")),
+    ("bag", ("תיק", "קלאץ'", "ארנק")),
+    ("accessory", ("חגורה", "חגורת", "צעיף", "כובע", "שרשרת", "עגילים", "עגיל",
+                   "טבעת", "צמיד", "משקפי", "שעון", "כפפות", "תכשיט")),
+]
+
+
 def _infer_category(*parts: str) -> str:
     # Walk the fields in priority order (title, product type, then tags) so a
     # tag like "Shop All Tops" cannot relabel a skirt.
@@ -832,7 +1227,10 @@ def _infer_category(*parts: str) -> str:
         for category, words in CATEGORY_RULES:
             # Allow a trailing "s" so product types like "Shoes" and "Boots"
             # match the singular keywords above.
-            if any(re.search(rf"\b{re.escape(word)}s?\b", haystack) for word in words):
+            if any(re.search(rf"\b{re.escape(word)}(?:s|es)?\b", haystack) for word in words):
+                return category
+        for category, words in HEBREW_CATEGORY_RULES:
+            if any(word in haystack for word in words):
                 return category
     return "other"
 
@@ -955,6 +1353,14 @@ def _infer_vendor(domain: str, ref: str = "") -> dict:
             "market": "hw_us" if us else "hw_il",
             "locale": "en_US" if us else "",
         }
+    if _is_terminalx(value):
+        return {
+            "name": "Terminal X",
+            "domain": TERMINALX_DOMAIN,
+            "currency": "ILS",
+            "platform": "terminalx",
+            "lang": "he",
+        }
     return {
         "name": _domain_vendor(value),
         "domain": value,
@@ -1006,45 +1412,119 @@ def _price_in(price: float, currency: str, target: str) -> float:
 
 
 # English → Hebrew fashion terms. The stylist searches in English, while
-# Israeli shops (Fox, Renuar, …) title their products in Hebrew, so search
-# terms are mapped before hitting the storefront search page.
+# Israeli shops (Terminal X, Fox, Renuar, Adika, …) title their products in
+# Hebrew, so search terms are mapped before hitting the storefront search page.
+HEBREW_PHRASES = {
+    "mini dress": "שמלת מיני",
+    "midi dress": "שמלת מידי",
+    "maxi dress": "שמלת מקסי",
+    "slip dress": "שמלת סליפ",
+    "wrap dress": "שמלת מעטפת",
+    "cocktail dress": "שמלת ערב",
+    "evening dress": "שמלת ערב",
+    "summer dress": "שמלת קיץ",
+    "crop top": "טופ קרופ",
+    "tank top": "גופייה",
+    "tube top": "סטרפלס",
+    "halter top": "טופ האלטר",
+    "leather jacket": "ג'קט עור",
+    "denim jacket": "ג'קט ג'ינס",
+    "trench coat": "מעיל טרנץ'",
+    "wide leg": "רחב",
+    "high waist": "גזרה גבוהה",
+    "high waisted": "גזרה גבוהה",
+    "straight leg": "ישר",
+    "cargo pants": "מכנסי קרגו",
+    "linen pants": "מכנסי פשתן",
+    "tailored pants": "מכנסיים מחויטים",
+    "shoulder bag": "תיק כתף",
+    "crossbody bag": "תיק צד",
+    "tote bag": "תיק טוט",
+    "mini bag": "תיק מיני",
+    "ankle boots": "מגפונים",
+    "chelsea boots": "מגפוני צ'לסי",
+    "combat boots": "מגפי שרוכים",
+    "knee boots": "מגפיים גבוהים",
+    "platform sandals": "סנדלי פלטפורמה",
+    "heeled sandals": "סנדלי עקב",
+    "flat sandals": "סנדלים שטוחים",
+    "flip flops": "כפכפים",
+    "button down": "מכופתרת",
+    "button up": "מכופתרת",
+    "off shoulder": "כתפיים חשופות",
+}
+
 HEBREW_GLOSSARY = {
     "dress": "שמלה", "dresses": "שמלה", "gown": "שמלה", "skirt": "חצאית", "skirts": "חצאית",
     "pants": "מכנסיים", "trousers": "מכנסיים", "jeans": "ג'ינס", "denim": "ג'ינס",
-    "shorts": "שורטים", "leggings": "טייץ", "top": "חולצה", "tops": "חולצה",
-    "shirt": "חולצה", "shirts": "חולצה", "blouse": "חולצה", "tee": "טישרט",
-    "tshirt": "טישרט", "sweatshirt": "סווטשירט", "hoodie": "קפוצ'ון", "sweater": "סריג",
-    "sweaters": "סריג", "jumper": "סריג", "knit": "סריג", "knitwear": "סריג",
-    "cardigan": "קרדיגן", "jacket": "ג'קט", "jackets": "ג'קט", "coat": "מעיל",
-    "coats": "מעיל", "blazer": "בלייזר", "trench": "טרנץ'", "puffer": "פוך", "vest": "אפודה",
-    "bodysuit": "בודי", "corset": "קורסט", "jumpsuit": "אוברול", "romper": "אוברול",
-    "pajamas": "פיג'מה", "pyjamas": "פיג'מה", "swimsuit": "בגד ים", "boots": "מגפיים",
-    "boot": "מגפיים", "shoes": "נעליים", "sneakers": "סניקרס", "sandals": "סנדלים",
-    "heels": "עקבים", "loafers": "מוקסינים", "flats": "בלרינות", "bag": "תיק",
-    "bags": "תיק", "tote": "תיק", "clutch": "קלאץ'", "backpack": "תיק גב", "belt": "חגורה",
-    "belts": "חגורה", "scarf": "צעיף", "hat": "כובע", "cap": "כובע", "necklace": "שרשרת",
-    "earrings": "עגילים", "ring": "טבעת", "bracelet": "צמיד", "sunglasses": "משקפי שמש",
-    "watch": "שעון", "gloves": "כפפות", "socks": "גרביים", "tights": "גרביונים",
-    "lingerie": "הלבשה תחתונה", "bra": "חזייה", "black": "שחור", "white": "לבן",
-    "red": "אדום", "blue": "כחול", "green": "ירוק", "pink": "ורוד", "beige": "בז'",
-    "brown": "חום", "cream": "קרם", "grey": "אפור", "gray": "אפור", "yellow": "צהוב",
-    "purple": "סגול", "orange": "כתום", "navy": "נייבי", "gold": "זהב", "silver": "כסף",
+    "shorts": "שורטים", "leggings": "טייץ", "cargo": "קרגו", "chinos": "צ'ינו",
+    "joggers": "ג'וגר", "sweatpants": "טרנינג", "culottes": "קולוט", "palazzo": "פלאצו",
+    "top": "חולצה", "tops": "חולצה", "shirt": "חולצה", "shirts": "חולצה", "blouse": "חולצה",
+    "tee": "טישרט", "tshirt": "טישרט", "tank": "גופייה", "cami": "גופייה", "camisole": "גופייה",
+    "bralette": "ברלט", "polo": "פולו", "crop": "קרופ", "tunic": "טוניקה",
+    "sweatshirt": "סווטשירט", "hoodie": "קפוצ'ון", "sweater": "סריג", "sweaters": "סריג",
+    "jumper": "סריג", "pullover": "סוודר", "knit": "סריג", "knitwear": "סריג",
+    "cardigan": "קרדיגן", "cardigans": "קרדיגן", "jacket": "ג'קט", "jackets": "ג'קט",
+    "coat": "מעיל", "coats": "מעיל", "overcoat": "מעיל", "blazer": "בלייזר", "blazers": "בלייזר",
+    "trench": "טרנץ'", "puffer": "פוך", "vest": "אפודה", "gilet": "אפודה", "kimono": "קימונו",
+    "shacket": "שקט", "bomber": "בומבר", "parka": "פרקה", "windbreaker": "מעיל רוח",
+    "bodysuit": "בודי", "bodysuits": "בודי", "corset": "קורסט", "jumpsuit": "אוברול",
+    "romper": "אוברול", "playsuit": "אוברול", "pajamas": "פיג'מה", "pyjamas": "פיג'מה",
+    "swimsuit": "בגד ים", "bikini": "ביקיני",
+    "boots": "מגפיים", "boot": "מגפיים", "shoes": "נעליים", "shoe": "נעליים",
+    "sneakers": "סניקרס", "sneaker": "סניקרס", "trainers": "סניקרס",
+    "sandals": "סנדלים", "sandal": "סנדלים", "heels": "עקבים", "heel": "עקבים",
+    "pumps": "עקבים", "stiletto": "עקבים", "stilettos": "עקבים", "wedge": "פלטפורמה",
+    "wedges": "פלטפורמה", "platform": "פלטפורמה", "loafers": "מוקסינים", "loafer": "מוקסינים",
+    "flats": "בלרינות", "flat": "בלרינות", "ballerinas": "בלרינות",
+    "mules": "כפכפים", "mule": "כפכפים", "slides": "כפכפים", "slippers": "כפכפים",
+    "espadrilles": "אספדריל",
+    "bag": "תיק", "bags": "תיק", "handbag": "תיק", "handbags": "תיק", "purse": "תיק",
+    "tote": "תיק טוט", "crossbody": "תיק צד", "satchel": "תיק", "clutch": "קלאץ'",
+    "pouch": "קלאץ'", "backpack": "תיק גב", "wallet": "ארנק",
+    "belt": "חגורה", "belts": "חגורה", "scarf": "צעיף", "hat": "כובע", "cap": "כובע",
+    "beanie": "כובע", "beret": "ברט", "jewelry": "תכשיטים", "jewellery": "תכשיטים",
+    "necklace": "שרשרת", "necklaces": "שרשרת", "earrings": "עגילים", "earring": "עגילים",
+    "ring": "טבעת", "rings": "טבעת", "bracelet": "צמיד", "bracelets": "צמיד",
+    "choker": "צ'וקר", "anklet": "צמיד רגל", "sunglasses": "משקפי שמש",
+    "sunglass": "משקפי שמש", "glasses": "משקפי שמש", "watch": "שעון", "gloves": "כפפות",
+    "socks": "גרביים", "tights": "גרביונים", "lingerie": "הלבשה תחתונה", "bra": "חזייה",
+    "black": "שחור", "white": "לבן", "red": "אדום", "blue": "כחול", "green": "ירוק",
+    "pink": "ורוד", "beige": "בז'", "brown": "חום", "cream": "קרם", "ivory": "שמנת",
+    "ecru": "שמנת", "grey": "אפור", "gray": "אפור", "yellow": "צהוב", "purple": "סגול",
+    "orange": "כתום", "navy": "נייבי", "gold": "זהב", "silver": "כסף",
+    "burgundy": "בורדו", "maroon": "בורדו", "olive": "זית", "khaki": "חאקי",
+    "camel": "קאמל", "taupe": "טאופ", "tan": "חום", "chocolate": "חום",
+    "lilac": "לילך", "lavender": "סגול", "mint": "מנטה", "coral": "קורל",
+    "turquoise": "טורקיז", "nude": "ניוד",
     "midi": "מידי", "maxi": "מקסי", "mini": "מיני", "long": "ארוך", "short": "קצר",
     "floral": "פרחוני", "striped": "פסים", "stripes": "פסים", "oversized": "אוברסייז",
-    "cropped": "קרופ", "basic": "בייסיק", "casual": "יומי", "elegant": "אלגנטי",
-    "winter": "חורף", "summer": "קיץ", "party": "מסיבה", "wedding": "חתונה",
-    "cotton": "כותנה", "linen": "פשתן", "wool": "צמר", "satin": "סאטן", "velvet": "קטיפה",
-    "lace": "תחרה", "leather": "עור", "ribbed": "צלעות", "sequin": "ספארקל",
-    "sequins": "ספארקל", "sparkly": "ספארקל", "glitter": "ספארקל", "wrap": "עטיפה",
-    "pleated": "קפלים", "sleeveless": "ללא שרוולים", "turtleneck": "צווארון גולף",
-    "halter": "האלטר",
+    "cropped": "קרופ", "tailored": "מחויט", "baggy": "באגי", "skinny": "סקיני",
+    "flared": "מתרחב", "flare": "מתרחב", "relaxed": "רפוי", "basic": "בייסיק",
+    "casual": "יומי", "elegant": "אלגנטי", "evening": "ערב", "cocktail": "ערב",
+    "formal": "אלגנטי", "office": "מחויט", "work": "מחויט", "beach": "חוף",
+    "resort": "קיץ", "winter": "חורף", "summer": "קיץ", "spring": "אביב",
+    "autumn": "סתיו", "fall": "סתיו", "party": "מסיבה", "wedding": "חתונה",
+    "cotton": "כותנה", "linen": "פשתן", "wool": "צמר", "satin": "סאטן", "silk": "משי",
+    "velvet": "קטיפה", "lace": "תחרה", "leather": "עור", "suede": "זמש", "mesh": "רשת",
+    "chiffon": "שיפון", "tweed": "טוויד", "corduroy": "קורדרוי", "cashmere": "קשמיר",
+    "crochet": "קרושה", "jersey": "ג'רזי", "fleece": "פליז", "metallic": "מטאלי",
+    "faux": "דמוי", "ribbed": "צלעות", "sequin": "ספארקל", "sequins": "ספארקל",
+    "sparkly": "ספארקל", "glitter": "ספארקל", "wrap": "עטיפה", "pleated": "קפלים",
+    "sleeveless": "ללא שרוולים", "turtleneck": "צווארון גולף", "halter": "האלטר",
+    "strapless": "סטרפלס", "backless": "גב חשוף", "asymmetrical": "אסימטרי",
+    "ruched": "כיווצים", "ruffle": "ולאן", "sheer": "שקוף", "printed": "מודפס",
+    "polka": "נקודות", "checkered": "משובץ", "plaid": "משובץ", "leopard": "מנומר",
 }
 
 HEBREW_GARMENT_HINTS = {
-    "שמלה", "חצאית", "מכנסיים", "ג'ינס", "שורטים", "חולצה", "טישרט", "סריג",
-    "קרדיגן", "ג'קט", "מעיל", "בלייזר", "אפודה", "בודי", "קורסט", "אוברול",
-    "פיג'מה", "מגפיים", "נעליים", "סניקרס", "סנדלים", "עקבים", "תיק", "חגורה",
-    "צעיף", "כובע", "שרשרת", "עגילים", "טבעת", "משקפי שמש", "שעון",
+    "שמלה", "חצאית", "מכנסיים", "ג'ינס", "שורטים", "טייץ", "חולצה", "טישרט",
+    "גופייה", "סריג", "סוודר", "קרדיגן", "סווטשירט", "קפוצ'ון", "ג'קט", "מעיל",
+    "בלייזר", "טרנץ'", "אפודה", "בודי", "קורסט", "אוברול", "פיג'מה", "מגפיים",
+    "מגפונים", "נעליים", "סניקרס", "סנדלים", "עקבים", "מוקסינים", "בלרינות",
+    "כפכפים", "תיק", "תיק טוט", "תיק צד", "תיק כתף", "קלאץ'", "תיק גב",
+    "חגורה", "צעיף", "כובע", "תכשיטים", "שרשרת", "עגילים", "טבעת", "צמיד",
+    "משקפי שמש", "שעון", "סטרפלס", "טרנינג",
 }
 
 
@@ -1095,7 +1575,8 @@ def _department_params(entry: dict, gender: str = "neutral") -> dict:
     department = (entry or {}).get("department")
     if not isinstance(department, dict) or not department.get("filter"):
         return {}
-    key = str(gender or "neutral").lower()
+    raw = str(gender or "neutral").strip().lower()
+    key = "female" if raw in ("women", "woman") else ("male" if raw in ("men", "man") else raw)
     value = (department.get(key) or department.get("neutral")
              or department.get("female") or department.get("default"))
     return {department["filter"]: str(value)} if value else {}
@@ -1152,13 +1633,36 @@ def _query_relevance(title: str, tokens: List[List[str]]) -> int:
 def _hebrew_query(query: str) -> tuple:
     tokens = [t for t in re.sub(r"[^a-z0-9\s-]", " ", (query or "").lower()).split() if t]
     mapped: List[str] = []
-    for token in tokens:
+    singles: List[str] = []
+    i = 0
+    while i < len(tokens):
+        if i + 1 < len(tokens):
+            pair = f"{tokens[i]} {tokens[i + 1]}"
+            phrase_hit = HEBREW_PHRASES.get(pair)
+            if phrase_hit:
+                if phrase_hit not in mapped:
+                    mapped.append(phrase_hit)
+                for tok in (tokens[i], tokens[i + 1]):
+                    s = HEBREW_GLOSSARY.get(tok) or HEBREW_GLOSSARY.get(tok.replace("-", ""))
+                    if s and s not in singles:
+                        singles.append(s)
+                i += 2
+                continue
+        token = tokens[i]
         hit = HEBREW_GLOSSARY.get(token) or HEBREW_GLOSSARY.get(token.replace("-", ""))
-        if hit and hit not in mapped:
-            mapped.append(hit)
+        if hit:
+            if hit not in mapped:
+                mapped.append(hit)
+            if hit not in singles:
+                singles.append(hit)
+        i += 1
     if not mapped:
         return "", ""
-    primary = next((term for term in mapped if term in HEBREW_GARMENT_HINTS), mapped[0])
+    primary = (
+        next((term for term in singles if term in HEBREW_GARMENT_HINTS), None)
+        or next((term for term in mapped if term in HEBREW_GARMENT_HINTS), None)
+        or (singles[0] if singles else mapped[0])
+    )
     return " ".join(mapped), primary
 
 
@@ -1341,6 +1845,64 @@ def _shopify_html_search(entry: dict, query: str, limit: int,
     return items[:max_items]
 
 
+def search_vendor(entry: dict, query: str, limit: int = 10, gender: str = "neutral") -> List[dict]:
+    if not entry or not entry.get("domain"):
+        return []
+    domain = entry["domain"]
+    if _is_shein(domain) or entry.get("platform") == "shein":
+        return _shein_search(entry, query, limit)
+    if _is_hm(domain) or entry.get("platform") == "hm":
+        return _hm_search(entry, query, limit)
+    if _is_terminalx(domain) or entry.get("platform") == "terminalx":
+        return _terminalx_search(entry, query, limit, gender)
+    if entry.get("platform") == "shopify_html":
+        return _shopify_html_search(entry, query, limit, gender)
+
+    response = _get(
+        f"https://{domain}/search/suggest.json",
+        attempts=2,
+        params={
+            "q": query,
+            "resources[type]": "product",
+            "resources[limit]": limit,
+        },
+        timeout=12,
+    )
+    if response.status_code != 200:
+        return _shopify_html_search(entry, query, limit, gender)
+    payload = response.json() or {}
+    products = (payload.get("resources", {}).get("results", {}).get("products") or [])
+    items: List[dict] = []
+    for product in products:
+        handle = str(product.get("handle") or "").strip()
+        if not handle:
+            continue
+        try:
+            price = float(product.get("price") or 0)
+        except (TypeError, ValueError):
+            price = 0.0
+        title = _clean_text(str(product.get("title") or ""))
+        tags = _tag_list(product.get("tags"))
+        category = _infer_category(title, product.get("type") or "", " ".join(tags))
+        remote = ((product.get("featured_image") or {}).get("url")
+                  or product.get("image") or "")
+        items.append({
+            "id": f"{domain}:{handle}",
+            "handle": handle,
+            "domain": domain,
+            "vendor": entry["name"],
+            "title": title,
+            "price": price,
+            "currency": entry.get("currency", "USD"),
+            "url": f"https://{domain}/products/{handle}",
+            "image": image_url(remote),
+            "remote_image": remote,
+            "category": category,
+            "tags": [str(t) for t in tags][:12],
+        })
+    return items
+
+
 def search(query: str, vendor: str = "", max_price: float = 0, limit: int = 10) -> List[dict]:
     query = (query or "").strip()
     if not query:
@@ -1375,80 +1937,12 @@ def search(query: str, vendor: str = "", max_price: float = 0, limit: int = 10) 
         return True
 
     for entry in vendors:
-        domain = entry["domain"]
         per_vendor = max(3, min(limit, 10))
-        if _is_shein(domain) or entry.get("platform") == "shein":
-            for item in _shein_search(entry, query, per_vendor):
-                keep(item)
-            continue
-
-        if _is_hm(domain) or entry.get("platform") == "hm":
-            try:
-                for item in _hm_search(entry, query, per_vendor):
-                    keep(item)
-            except Exception:
-                continue
-            continue
-
-        products: List[dict] = []
-        if entry.get("platform") == "shopify_html":
-            # Registered market whose suggest endpoint is closed (Fox, Renuar):
-            # go straight to the storefront search page.
-            try:
-                for item in _shopify_html_search(entry, query, per_vendor, gender):
-                    keep(item)
-            except Exception:
-                pass
-            continue
-
         try:
-            response = _get(
-                f"https://{domain}/search/suggest.json",
-                attempts=2,
-                params={
-                    "q": query,
-                    "resources[type]": "product",
-                    "resources[limit]": per_vendor,
-                },
-                timeout=12,
-            )
-            if response.status_code == 200:
-                payload = response.json() or {}
-                products = (payload.get("resources", {}).get("results", {}).get("products") or [])
-            else:
-                # Suggest is blocked for this market; use the storefront search page.
-                for item in _shopify_html_search(entry, query, per_vendor, gender):
-                    keep(item)
-                continue
+            for item in search_vendor(entry, query, per_vendor, gender):
+                keep(item)
         except Exception:
             continue
-
-        for product in products:
-            handle = str(product.get("handle") or "").strip()
-            if not handle:
-                continue
-            try:
-                price = float(product.get("price") or 0)
-            except (TypeError, ValueError):
-                price = 0.0
-            title = _clean_text(str(product.get("title") or ""))
-            tags = _tag_list(product.get("tags"))
-            category = _infer_category(title, product.get("type") or "", " ".join(tags))
-            remote = ((product.get("featured_image") or {}).get("url")
-                      or product.get("image") or "")
-            keep({
-                "id": f"{domain}:{handle}",
-                "handle": handle,                "domain": domain,
-                "vendor": entry["name"],
-                "title": title,
-                "price": price,
-                "currency": entry.get("currency", "USD"),
-                "url": f"https://{domain}/products/{handle}",
-                "image": image_url(remote),
-                "remote_image": remote,
-                "category": category,
-                "tags": [str(t) for t in tags][:12],
-            })
 
     # Products whose title matches the query (in English or Hebrew) come first;
     # otherwise cheap accessories/basics would crowd out the actual garment.
@@ -1494,6 +1988,11 @@ def parse_ref(ref: str, vendor: str = "", vendors: Optional[list] = None) -> dic
             if not product_id:
                 raise ValueError("That link is not an H&M product page.")
             return {"domain": domain, "handle": product_id, "url": ref}
+        if _is_terminalx(domain):
+            sku = _terminalx_sku(ref)
+            if not sku:
+                raise ValueError("That link is not a Terminal X product page.")
+            return {"domain": TERMINALX_DOMAIN, "handle": sku, "url": ref}
         if "/products/" in path:
             handle = path.split("/products/", 1)[1].split("/")[0]
         else:
@@ -1530,6 +2029,11 @@ def parse_ref(ref: str, vendor: str = "", vendors: Optional[list] = None) -> dic
         if not product_id:
             raise ValueError("That link is not an H&M product page.")
         return {"domain": domain, "handle": product_id}
+    if _is_terminalx(domain):
+        sku = _terminalx_sku(handle) or _terminalx_sku(ref)
+        if not sku:
+            raise ValueError("That link is not a Terminal X product page.")
+        return {"domain": TERMINALX_DOMAIN, "handle": sku}
     if not handle:
         raise ValueError("Could not read a product handle from that link.")
     return {"domain": domain, "handle": handle}
@@ -1557,6 +2061,8 @@ def compact_variants(product: dict) -> List[dict]:
 
 def fetch_variants(domain: str, handle: str) -> List[dict]:
     """Read variant ids from a Shopify product's public .js endpoint."""
+    if _is_hm(domain) or _is_terminalx(domain):
+        return []
     try:
         response = _get(f"https://{domain}/products/{handle}.js", attempts=2, timeout=15)
         if response.status_code != 200:
@@ -1683,6 +2189,12 @@ def fetch_product(ref: str, vendor: str = "", force: bool = False) -> dict:
 
     if _is_hm(domain):
         item = _fetch_hm(domain, handle, ref, entry)
+        wardrobe["items"][item_id] = item
+        store.save_wardrobe(wardrobe)
+        return item
+
+    if _is_terminalx(domain):
+        item = _fetch_terminalx(domain, handle, ref, entry)
         wardrobe["items"][item_id] = item
         store.save_wardrobe(wardrobe)
         return item

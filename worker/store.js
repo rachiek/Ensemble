@@ -76,11 +76,12 @@ const clone = (value) => JSON.parse(JSON.stringify(value));
  * profile.country decides which shops search fans out over. It is deliberately
  * separate from profile.currency (display denomination). Every vendor entry is
  * { name, domain, currency, country, platform, ... }:
- *   platform "shein" | "hm" | "shopify" | "shopify_html"
+ *   platform "shein" | "hm" | "terminalx" | "shopify" | "shopify_html"
  * H&M needs market + locale because the Israeli and US storefronts share
- * www2.hm.com. Fox and Renuar are Israeli Shopify shops whose suggest endpoint
- * is closed (HTTP 417), so they use the storefront search page ("shopify_html")
- * and are queried with a Hebrew translation of the search terms ("lang": "he").
+ * www2.hm.com. Terminal X renders its search catalog in window.__INITIAL_STATE__
+ * and is queried in Hebrew ("lang": "he"). Fox, Renuar, Adika, Twentyfourseven,
+ * Story, Steve Madden IL and Belle & Sue are Israeli Shopify shops queried via
+ * their storefront search page ("shopify_html") with Hebrew search terms.
  * A registry entry is only a default: the client can remove or add shops per
  * country in Settings.
  */
@@ -98,6 +99,13 @@ export const COUNTRIES = {
         platform: "hm",
         market: "hw_il",
         locale: "",
+      },
+      {
+        name: "Terminal X",
+        domain: "www.terminalx.com",
+        currency: "ILS",
+        platform: "terminalx",
+        lang: "he",
       },
       {
         name: "Fox",
@@ -121,6 +129,55 @@ export const COUNTRIES = {
         currency: "ILS",
         platform: "shopify_html",
         lang: "he",
+      },
+      {
+        name: "Adika",
+        domain: "adikastyle.com",
+        currency: "ILS",
+        platform: "shopify_html",
+        lang: "he",
+      },
+      {
+        name: "Twentyfourseven",
+        domain: "twentyfourseven.co.il",
+        currency: "ILS",
+        platform: "shopify_html",
+        lang: "he",
+      },
+      {
+        name: "Story",
+        domain: "storyonline.co.il",
+        currency: "ILS",
+        platform: "shopify_html",
+        lang: "he",
+        department: {
+          filter: "filter.p.m.custom._gender",
+          female: "נשים",
+          neutral: "נשים",
+          male: "גברים",
+        },
+      },
+      {
+        name: "Steve Madden IL",
+        domain: "stevemadden.co.il",
+        currency: "ILS",
+        platform: "shopify_html",
+        lang: "he",
+      },
+      {
+        name: "Belle & Sue",
+        domain: "belleandsue.co.il",
+        currency: "ILS",
+        platform: "shopify_html",
+        lang: "he",
+      },
+      { name: "Sack's", domain: "sacksfashion.com", currency: "ILS", platform: "shopify" },
+      { name: "Tres", domain: "trestlv.com", currency: "ILS", platform: "shopify" },
+      {
+        name: "Holyland Civilians",
+        domain: "holylandcivilians.com",
+        currency: "ILS",
+        platform: "shopify",
       },
       { name: "Edikted", domain: "edikted.com", currency: "USD", platform: "shopify" },
       { name: "Motel Rocks", domain: "motelrocks.com", currency: "GBP", platform: "shopify" },
@@ -200,6 +257,7 @@ export function inferPlatform(domain) {
   const value = bareDomain(domain);
   if (value === "shein.com" || value.endsWith(".shein.com")) return "shein";
   if (value === "hm.com" || /^(www|www2|m)\.hm\.com$/.test(value)) return "hm";
+  if (value === "terminalx.com" || value.endsWith(".terminalx.com")) return "terminalx";
   return "shopify";
 }
 
@@ -222,7 +280,7 @@ export function normalizeVendor(vendor, fallbackCountry = "IL") {
   if (market) entry.market = String(market);
   if (vendor.locale !== undefined) entry.locale = String(vendor.locale || "");
   else if (reg && reg.locale !== undefined) entry.locale = String(reg.locale || "");
-  const lang = vendor.lang || reg?.lang;
+  const lang = vendor.lang || vendor.search_lang || reg?.lang;
   if (lang) entry.lang = String(lang);
   const department = vendor.department || reg?.department;
   if (department && typeof department === "object" && department.filter) {
@@ -266,10 +324,34 @@ const pick = (source, keys) => {
   return out;
 };
 
+const SCOPED_KEYS = new Set([
+  "profile",
+  "wardrobe",
+  "outfit",
+  "saved",
+  "looks",
+  "chat",
+  "catalog",
+  "vendors",
+  "vendors_removed",
+  "renders",
+]);
+
+export function storageKey(env, key) {
+  const scope = typeof env?._scope === "string" ? env._scope : "";
+  if (!scope || !SCOPED_KEYS.has(key)) return key;
+  return `${scope}${key}`;
+}
+
+export function renderCacheKey(env, file) {
+  const scope = typeof env?._scope === "string" ? env._scope : "";
+  return `render:${scope}${file}`;
+}
+
 export async function doc(env, key, fallback) {
   try {
     const row = await env.DB.prepare("SELECT value FROM kv WHERE key = ?1")
-      .bind(key)
+      .bind(storageKey(env, key))
       .first();
     if (!row || !row.value) return clone(fallback);
     return JSON.parse(row.value);
@@ -283,7 +365,7 @@ export async function putDoc(env, key, value) {
     `INSERT INTO kv (key, value, updated_at) VALUES (?1, ?2, ?3)
      ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
   )
-    .bind(key, JSON.stringify(value), Math.floor(Date.now() / 1000))
+    .bind(storageKey(env, key), JSON.stringify(value), Math.floor(Date.now() / 1000))
     .run();
   return value;
 }
@@ -491,6 +573,21 @@ export async function publicSettings(env, origin = "") {
   const settings = await loadSettings(env);
   const image = await imageConfig(env, settings);
   const p2b = await p2bConfig(env, settings);
+  if (!env?._isOwner) {
+    return {
+      has_key: false,
+      image: {
+        ready: Boolean(image.ready),
+      },
+      prompt2bot: {
+        enabled: Boolean(p2b.enabled),
+        chat_ready: Boolean(p2b.chat_ready),
+        tools_ready: Boolean(p2b.tools_ready),
+        public_id: p2b.public_id || "",
+        bot_name: p2b.bot_name || "Stylist",
+      },
+    };
+  }
   const envKey = (CHAT_ENV_KEYS[settings.provider] || ["ENSEMBLE_API_KEY"]).some(
     (name) => Boolean(env[name]),
   );
@@ -712,16 +809,67 @@ export async function recordClick(env, itemId, kind, storeName) {
   return clicks;
 }
 
+const METRIC_FIELDS = new Set([
+  "looks_saved_total",
+  "renders_total",
+  "visitor_sessions_total",
+]);
+
+export async function loadMetricsMeta(env) {
+  const data = await doc(env, "metrics_meta", {});
+  if (!data || typeof data !== "object" || Array.isArray(data)) {
+    return { looks_saved_total: 0, renders_total: 0, visitor_sessions_total: 0 };
+  }
+  return {
+    looks_saved_total: count(data.looks_saved_total),
+    renders_total: count(data.renders_total),
+    visitor_sessions_total: count(data.visitor_sessions_total),
+  };
+}
+
+export async function incrementMetric(env, field) {
+  if (!METRIC_FIELDS.has(field)) return null;
+  const meta = await loadMetricsMeta(env);
+  meta[field] = count(meta[field]) + 1;
+  await putDoc(env, "metrics_meta", meta);
+  return meta;
+}
+
+function vendorKey(entry) {
+  return `${normalizeCountry(entry?.country)}|${bareDomain(entry?.domain)}|${entry?.market || ""}`;
+}
 function cleanVendorList(data) {
   const clean = [];
   const seen = new Set();
-  for (const vendor of data) {
+  for (const vendor of data || []) {
     const entry = normalizeVendor(vendor);
     if (!entry) continue;
-    const key = `${entry.country}|${entry.domain}|${entry.market || ""}`;
+    const key = vendorKey(entry);
     if (seen.has(key)) continue;
     seen.add(key);
     clean.push(entry);
+  }
+  return clean;
+}
+
+/**
+ * Merge newly added registry default stores onto a saved vendor list without
+ * losing custom stores or re-adding stores the user explicitly removed.
+ */
+export function mergeDefaultVendors(vendors, country = "IL", removed = []) {
+  const clean = cleanVendorList(vendors);
+  const removedSet = new Set(Array.isArray(removed) ? removed.map(String) : []);
+  const seen = new Set(clean.map(vendorKey));
+  const countries = new Set([normalizeCountry(country)]);
+  for (const entry of clean) countries.add(normalizeCountry(entry.country));
+
+  for (const code of countries) {
+    for (const store of storesForCountry(code)) {
+      const key = vendorKey(store);
+      if (seen.has(key) || removedSet.has(key)) continue;
+      seen.add(key);
+      clean.push(store);
+    }
   }
   return clean;
 }
@@ -731,9 +879,12 @@ export async function loadVendors(env) {
   const profile = await loadProfile(env);
   const country = normalizeCountry(profile.country);
   const data = await doc(env, "vendors", null);
-  if (!Array.isArray(data) || !data.length) return storesForCountry(country);
-  const clean = cleanVendorList(data);
-  return clean.length ? clean : storesForCountry(country);
+  const removed = await doc(env, "vendors_removed", []);
+  if (!Array.isArray(data) || !data.length) {
+    return mergeDefaultVendors([], country, removed);
+  }
+  const merged = mergeDefaultVendors(data, country, removed);
+  return merged.length ? merged : storesForCountry(country);
 }
 
 /**
@@ -746,23 +897,42 @@ export async function seedCountryVendors(env, country) {
   const code = normalizeCountry(country);
   const data = await doc(env, "vendors", null);
   if (!Array.isArray(data) || !data.length) return storesForCountry(code);
+  const removed = await doc(env, "vendors_removed", []);
   const clean = cleanVendorList(data);
   if (!clean.some((entry) => entry.country === code)) {
-    const seen = new Set(clean.map((entry) => `${entry.country}|${entry.domain}|${entry.market || ""}`));
-    for (const store of storesForCountry(code)) {
-      const key = `${store.country}|${store.domain}|${store.market || ""}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      clean.push(store);
-    }
-    await saveVendors(env, clean);
+    const merged = mergeDefaultVendors(clean, code, removed);
+    await saveVendors(env, merged);
+    return merged;
   }
-  return clean;
+  return mergeDefaultVendors(clean, code, removed);
 }
 
 export async function saveVendors(env, vendors) {
-  await putDoc(env, "vendors", cleanVendorList(vendors || []));
-  return vendors;
+  const profile = await loadProfile(env);
+  const activeCountry = normalizeCountry(profile.country);
+  const prevRaw = await doc(env, "vendors", null);
+  const prevRemoved = await doc(env, "vendors_removed", []);
+  const removed = new Set(Array.isArray(prevRemoved) ? prevRemoved.map(String) : []);
+  const nextClean = cleanVendorList(vendors || []);
+  const nextKeys = new Set(nextClean.map(vendorKey));
+
+  const countries = new Set([activeCountry]);
+  if (Array.isArray(prevRaw)) {
+    for (const entry of cleanVendorList(prevRaw)) countries.add(entry.country);
+  }
+  for (const entry of nextClean) countries.add(entry.country);
+
+  for (const code of countries) {
+    for (const store of storesForCountry(code)) {
+      const key = vendorKey(store);
+      if (nextKeys.has(key)) removed.delete(key);
+      else removed.add(key);
+    }
+  }
+
+  await putDoc(env, "vendors_removed", [...removed]);
+  await putDoc(env, "vendors", nextClean);
+  return nextClean;
 }
 
 export async function outfitSignature(items) {
@@ -810,7 +980,7 @@ export async function saveRender(env, items, entry) {
       total -= 1;
       if (old && old.file) {
         try {
-          await env.CACHE.delete(`render:${old.file}`);
+          await env.CACHE.delete(renderCacheKey(env, old.file));
         } catch {
           // best effort
         }

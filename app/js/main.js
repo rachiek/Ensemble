@@ -4,6 +4,7 @@ import { initChat } from "./chat.js";
 import { initOverlays, toast } from "./dom.js";
 import { initProfile } from "./profile.js";
 import { initSaved } from "./saved.js";
+import { initSettings } from "./settings.js";
 import { hydrate, onChange, state } from "./state.js";
 import { initWardrobe } from "./wardrobe.js";
 
@@ -11,8 +12,10 @@ function updateModelBanner() {
   const banner = document.getElementById("model-banner");
   if (!banner) return;
   const p2b = state.settings?.prompt2bot;
-  const connected = Boolean(state.settings?.has_key) || Boolean(p2b?.enabled && p2b?.chat_ready);
-  banner.classList.toggle("is-hidden", connected);
+  const connected =
+    Boolean(state.settings?.has_key) ||
+    Boolean(p2b?.enabled && (p2b?.chat_ready || p2b?.public_id));
+  banner.classList.toggle("is-hidden", connected || !state.owner);
 }
 
 function updateMobileButtons(tab) {
@@ -73,6 +76,7 @@ async function boot() {
     initWardrobe();
     initSaved();
     initProfile();
+    initSettings();
 
     onChange(updateModelBanner);
     updateModelBanner();

@@ -1,8 +1,10 @@
 export const state = {
+  owner: false,
+  owner_auth_configured: false,
   profile: null,
   wardrobe: { items: [], count: 0 },
-  outfit: { item_ids: [], items: [], total: 0, budget: 0, currency: "USD", palette: null, sizes: [] },
-  saved: { item_ids: [], items: [], count: 0, total: 0, currency: "USD" },
+  outfit: { item_ids: [], items: [], total: 0, budget: 0, currency: "ILS", palette: null, sizes: [] },
+  saved: { item_ids: [], items: [], count: 0, total: 0, currency: "ILS" },
   looks: { items: [], count: 0 },
   chat: { messages: [] },
   settings: { provider: "openai", model: "", has_key: false },
@@ -37,7 +39,12 @@ export function patch(partial) {
 
 export function hydrate(data) {
   Object.assign(state, {
-    profile: data.profile,
+    owner: Boolean(data.owner),
+    owner_auth_configured:
+      data.owner_auth_configured === undefined
+        ? state.owner_auth_configured
+        : Boolean(data.owner_auth_configured),
+    profile: data.profile ?? state.profile,
     wardrobe: data.wardrobe || { items: [] },
     outfit: data.outfit || state.outfit,
     saved: data.saved || state.saved,
@@ -68,12 +75,12 @@ export const CURRENCY_SYMBOLS = {
 };
 
 export function currencySymbol(code) {
-  return CURRENCY_SYMBOLS[code] || "$";
+  return CURRENCY_SYMBOLS[code] || "₪";
 }
 
 export function money(value, code) {
   const amount = Number(value) || 0;
-  const symbol = currencySymbol(code || state.profile?.currency || "USD");
+  const symbol = currencySymbol(code || state.profile?.currency || "ILS");
   const rounded = Math.round(amount * 100) / 100;
   const text = Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(2);
   return `${symbol}${text}`;

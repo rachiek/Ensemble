@@ -89,13 +89,14 @@ RENDER_PROMPT_VERSION = 1
 # profile.country decides which shops search fans out over. It is deliberately
 # separate from profile.currency (display denomination). Every vendor entry is
 # {name, domain, currency, country, platform, ...} where platform is one of
-# "shein" | "hm" | "shopify" | "shopify_html".
+# "shein" | "hm" | "terminalx" | "shopify" | "shopify_html".
 # H&M needs market + locale because the Israeli and US storefronts share
-# www2.hm.com. Fox and Renuar are Israeli Shopify shops whose suggest endpoint
-# is closed (HTTP 417), so they use the storefront search page
-# ("shopify_html") and are queried with a Hebrew translation of the search
-# terms ("lang": "he"). Registry entries are only defaults: the client can
-# remove or add shops per country in Settings.
+# www2.hm.com. Terminal X renders its search catalog in window.__INITIAL_STATE__
+# and is queried in Hebrew ("lang": "he"). Fox, Renuar, Adika, Twentyfourseven,
+# Story, Steve Madden IL and Belle & Sue are Israeli Shopify shops queried via
+# their storefront search page ("shopify_html") with Hebrew search terms.
+# Registry entries are only defaults: the client can remove or add shops per
+# country in Settings.
 COUNTRIES = {
     "IL": {
         "code": "IL",
@@ -105,6 +106,8 @@ COUNTRIES = {
             {"name": "SHEIN", "domain": "il.shein.com", "currency": "ILS", "platform": "shein"},
             {"name": "H&M Israel", "domain": "www2.hm.com", "currency": "ILS", "platform": "hm",
              "market": "hw_il", "locale": ""},
+            {"name": "Terminal X", "domain": "www.terminalx.com", "currency": "ILS",
+             "platform": "terminalx", "lang": "he"},
             {"name": "Fox", "domain": "fox.co.il", "currency": "ILS", "platform": "shopify_html",
              "lang": "he",
              # Fox's storefront is shared by women/men/kids/baby lines; its search
@@ -114,6 +117,22 @@ COUNTRIES = {
                             "female": "נשים", "neutral": "נשים", "male": "גברים"}},
             {"name": "Renuar", "domain": "renuar.co.il", "currency": "ILS",
              "platform": "shopify_html", "lang": "he"},
+            {"name": "Adika", "domain": "adikastyle.com", "currency": "ILS",
+             "platform": "shopify_html", "lang": "he"},
+            {"name": "Twentyfourseven", "domain": "twentyfourseven.co.il", "currency": "ILS",
+             "platform": "shopify_html", "lang": "he"},
+            {"name": "Story", "domain": "storyonline.co.il", "currency": "ILS",
+             "platform": "shopify_html", "lang": "he",
+             "department": {"filter": "filter.p.m.custom._gender",
+                            "female": "נשים", "neutral": "נשים", "male": "גברים"}},
+            {"name": "Steve Madden IL", "domain": "stevemadden.co.il", "currency": "ILS",
+             "platform": "shopify_html", "lang": "he"},
+            {"name": "Belle & Sue", "domain": "belleandsue.co.il", "currency": "ILS",
+             "platform": "shopify_html", "lang": "he"},
+            {"name": "Sack's", "domain": "sacksfashion.com", "currency": "ILS", "platform": "shopify"},
+            {"name": "Tres", "domain": "trestlv.com", "currency": "ILS", "platform": "shopify"},
+            {"name": "Holyland Civilians", "domain": "holylandcivilians.com", "currency": "ILS",
+             "platform": "shopify"},
             {"name": "Edikted", "domain": "edikted.com", "currency": "USD", "platform": "shopify"},
             {"name": "Motel Rocks", "domain": "motelrocks.com", "currency": "GBP", "platform": "shopify"},
             {"name": "Brandy Melville", "domain": "brandymelvilleusa.com", "currency": "USD",
@@ -193,6 +212,8 @@ def infer_platform(domain) -> str:
         return "shein"
     if value == "hm.com" or value in ("www.hm.com", "www2.hm.com", "m.hm.com"):
         return "hm"
+    if value == "terminalx.com" or value.endswith(".terminalx.com"):
+        return "terminalx"
     return "shopify"
 
 
@@ -221,7 +242,7 @@ def normalize_vendor(vendor, fallback_country: str = "IL"):
         entry["locale"] = str(vendor.get("locale") or "")
     elif reg and "locale" in reg:
         entry["locale"] = str(reg.get("locale") or "")
-    lang = vendor.get("lang") or (reg or {}).get("lang")
+    lang = vendor.get("lang") or vendor.get("search_lang") or (reg or {}).get("lang")
     if lang:
         entry["lang"] = str(lang)
     department = vendor.get("department") or (reg or {}).get("department")
@@ -643,13 +664,17 @@ def record_click(item_id: str, kind: str, store_name: str) -> dict:
         return clicks
 
 
+def _vendor_key(entry: dict) -> str:
+    return f"{normalize_country(entry.get('country'))}|{_bare_domain(entry.get('domain'))}|{entry.get('market') or ''}"
+
+
 def _clean_vendor_list(data) -> list:
     clean, seen = [], set()
     for vendor in data or []:
         entry = normalize_vendor(vendor)
         if not entry:
             continue
-        key = (entry["country"], entry["domain"], entry.get("market") or "")
+        key = _vendor_key(entry)
         if key in seen:
             continue
         seen.add(key)
@@ -657,14 +682,37 @@ def _clean_vendor_list(data) -> list:
     return clean
 
 
+def merge_default_vendors(vendors, country: str = "IL", removed=None) -> list:
+    """Merge newly added registry defaults onto a saved vendor list without
+    losing custom stores or re-adding stores the user explicitly removed."""
+    clean = _clean_vendor_list(vendors)
+    removed_set = {str(k) for k in (removed or [])} if isinstance(removed, (list, set, tuple)) else set()
+    seen = {_vendor_key(entry) for entry in clean}
+    countries = [normalize_country(country)]
+    for entry in clean:
+        code = normalize_country(entry.get("country"))
+        if code not in countries:
+            countries.append(code)
+
+    for code in countries:
+        for store in stores_for_country(code):
+            key = _vendor_key(store)
+            if key in seen or key in removed_set:
+                continue
+            seen.add(key)
+            clean.append(store)
+    return clean
+
+
 def load_vendors() -> list:
     # No stored file yet means the list simply follows the profile's country.
     country = normalize_country(load_profile().get("country"))
     data = read("vendors", None)
+    removed = read("vendors_removed", [])
     if not isinstance(data, list) or not data:
-        return stores_for_country(country)
-    clean = _clean_vendor_list(data)
-    return clean or stores_for_country(country)
+        return merge_default_vendors([], country, removed)
+    merged = merge_default_vendors(data, country, removed)
+    return merged or stores_for_country(country)
 
 
 def seed_country_vendors(country) -> list:
@@ -679,21 +727,40 @@ def seed_country_vendors(country) -> list:
     data = read("vendors", None)
     if not isinstance(data, list) or not data:
         return stores_for_country(code)
+    removed = read("vendors_removed", [])
     clean = _clean_vendor_list(data)
     if not any(entry["country"] == code for entry in clean):
-        seen = {(entry["country"], entry["domain"], entry.get("market") or "") for entry in clean}
-        for store in stores_for_country(code):
-            key = (store["country"], store["domain"], store.get("market") or "")
-            if key in seen:
-                continue
-            seen.add(key)
-            clean.append(store)
-        save_vendors(clean)
-    return clean
+        merged = merge_default_vendors(clean, code, removed)
+        save_vendors(merged)
+        return merged
+    return merge_default_vendors(clean, code, removed)
 
 
 def save_vendors(vendors: list) -> list:
-    write("vendors", _clean_vendor_list(vendors))
+    active_country = normalize_country(load_profile().get("country"))
+    prev_raw = read("vendors", None)
+    prev_removed = read("vendors_removed", [])
+    removed = {str(k) for k in prev_removed} if isinstance(prev_removed, list) else set()
+    next_clean = _clean_vendor_list(vendors)
+    next_keys = {_vendor_key(entry) for entry in next_clean}
+
+    countries = {active_country}
+    if isinstance(prev_raw, list):
+        for entry in _clean_vendor_list(prev_raw):
+            countries.add(entry["country"])
+    for entry in next_clean:
+        countries.add(entry["country"])
+
+    for code in countries:
+        for store in stores_for_country(code):
+            key = _vendor_key(store)
+            if key in next_keys:
+                removed.discard(key)
+            else:
+                removed.add(key)
+
+    write("vendors_removed", sorted(removed))
+    write("vendors", next_clean)
     return load_vendors()
 
 

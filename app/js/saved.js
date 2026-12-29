@@ -9,7 +9,7 @@ function savedItems() {
 }
 
 function savedCurrency() {
-  return state.saved?.currency || state.profile?.currency || "USD";
+  return state.saved?.currency || state.profile?.currency || "ILS";
 }
 
 function onBoardIds() {
@@ -87,6 +87,8 @@ function renderSaved() {
   if (cart) cart.classList.toggle("is-hidden", count === 0);
   if (totalEl) totalEl.textContent = money(state.saved?.total || 0, savedCurrency());
   if (list) list.innerHTML = items.map(rowMarkup).join("");
+  const visitorHint = document.getElementById("visitor-hint");
+  if (visitorHint) visitorHint.classList.toggle("is-hidden", Boolean(state.owner));
 }
 
 async function removeItem(id) {

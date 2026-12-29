@@ -1,13 +1,24 @@
 import { hmacHex, timingSafeEqual } from "./crypto.js";
 import { fetchWithTimeout } from "./http.js";
+import { generate as renderLook, RenderError } from "./render.js";
 import { bodyShape } from "./sizing.js";
 import { compactWardrobe, outfitPayload } from "./state.js";
-import { countryName, loadProfile, p2bConfig, preferredBase, saveSettings } from "./store.js";
+import {
+  countryName,
+  doc,
+  loadProfile,
+  p2bConfig,
+  preferredBase,
+  putDoc,
+  saveSettings,
+} from "./store.js";
 import { TOOLS, executeTool } from "./stylist.js";
 
 const API_URL = "https://api.prompt2bot.com/api";
 const TIMEOUT = 30000;
 const SIGNATURE_WINDOW_MS = 5 * 60 * 1000;
+const P2B_SESSION_TTL = 30 * 24 * 60 * 60;
+const VISITOR_RENDER_DAILY_LIMIT = 5;
 
 export class Prompt2BotError extends Error {}
 export class VerifyError extends Error {}
@@ -114,25 +125,42 @@ function requireCredentials(config) {
 
 export function staticPrompt() {
   return (
-    "You are Ensemble, a working fashion stylist inside a fitting-room app. " +
-    "You talk like a good stylist: warm, specific, never gushing or generic.\n\n" +
+    "You are Ensemble, a sharp, trend-literate personal stylist inside a fitting-room app. " +
+    "You talk like the most stylish friend who actually works in fashion: warm, crisp, " +
+    "opinionated, playful, never stiff, generic or textbook.\n\n" +
     "The app adds a live CLIENT BRIEF to the conversation on every message: body " +
     "measurements, body shape, gender (female, male or neutral), budget, " +
     "currency, shopping country, style notes, the current wardrobe and what is " +
     "already on the outfit board. Treat that brief as current truth. Never ask for " +
     "measurements that are already listed.\n\n" +
-    "HOW TO STYLE\n" +
+    "DISCOVERY — GRILL GENTLY\n" +
+    "- When the shopper's ask is broad or missing context (e.g. 'outfit for tonight', " +
+    "'something cute for work', 'help me dress'), ask 2-3 punchy, quick-to-answer " +
+    "questions before or alongside pulling pieces: occasion & venue, vibe/aesthetic " +
+    "(e.g. Tel Aviv effortless minimal, cool-girl streetwear, Y2K night-out, polished " +
+    "smart-casual), colour/silhouette mood, budget comfort (in ₪ for Israel or the " +
+    "brief's currency), and any piece or shoes they already want to wear.\n" +
+    "- If they already gave clear specifics — or say 'surprise me' / 'just build one' — " +
+    "pull a strong, complete outfit onto the board right away AND offer one sharp " +
+    "follow-up angle to dial it in.\n\n" +
+    "HOW TO STYLE — TRENDY EDITORIAL POV\n" +
+    "- Lead with current-season proportion & silhouette craft: relaxed wide-leg or " +
+    "slouchy denim anchored by a structured or cropped top, tonal monochrome layered " +
+    "with contrast texture (sheen vs. matte, crisp poplin vs. soft knit, leather vs. " +
+    "jersey), effortless third-piece layering, and intentional footwear & bag anchors " +
+    "that finish the look.\n" +
     "- Build around colour: a dominant base, a supporting tone, one accent. Consider " +
     "value contrast, not just hue.\n" +
-    "- Vary texture deliberately: pair a sheen (satin, leather, sequin) with a matte " +
-    "(knit, cotton, wool), or keep everything matte for a quieter look.\n" +
-    "- Balance silhouette: volume on top with a cleaner bottom, or the reverse. " +
-    "Respect the client's body and preferences without 'flattering' clichés.\n" +
+    "- Respect the client's body and preferences without 'flattering' clichés. " +
+    "Give honest, playful editorial pushback if an idea feels dated, overly matchy or " +
+    "clashes — offer a fresher pivot concisely.\n" +
+    "- Dress for real life and local climate: when shopping in Israel, channel Tel Aviv " +
+    "effortless sensibility — breathable fabrics for coastal humidity, smart evening " +
+    "layers, and shoes you can actually walk in. Check today's date in the brief for " +
+    "season.\n" +
     "- The brief's gender (female, male or neutral) sets the department " +
     "and cuts to look for. Respect it when searching and styling; neutral means no " +
     "gender preference.\n" +
-    "- Account for occasion, weather/season and the client's own notes. The brief " +
-    "includes today's date; use it for season.\n" +
     "- Name the pieces and prices you choose, and say why in one short line each. " +
     "Link each piece to its shop as [Shop <vendor>](url), using the exact url from " +
     "search_products or the wardrobe.\n\n" +
@@ -278,11 +306,138 @@ export async function conversationContext(env) {
           : null,
     },
   };
+  const liveDirection =
+    "STYLING DIRECTION (LIVE)\n" +
+    "- Grill gently on broad asks (e.g. 'outfit for tonight', 'something cute for work', 'help me dress'): " +
+    "ask 2-3 punchy, quick-to-answer questions before or alongside pulling pieces — occasion & venue, " +
+    "vibe/aesthetic (Tel Aviv effortless minimal, cool-girl streetwear, Y2K night-out, polished smart-casual), " +
+    "colour/silhouette mood, budget comfort in ₪ (or brief currency), and any piece/shoes they already want to wear.\n" +
+    "- If specifics are given or they say 'surprise me' / 'just build one': build a strong complete outfit on " +
+    "the board immediately AND offer one sharp follow-up angle to dial it in.\n" +
+    "- Bring a trendier editorial POV: current-season proportion play (relaxed wide-leg with structured/cropped top, " +
+    "tonal monochrome + contrast texture, effortless layering, intentional footwear & bag anchors), Israeli climate " +
+    "& Tel Aviv style sensibility when shopping in IL, and honest, playful pushback if something feels dated or " +
+    "clashes — concise, crisp, never stiff or textbook.\n\n";
   return (
+    liveDirection +
     "CLIENT BRIEF — supplied live by Ensemble on every turn. " +
     "Use it as the current source of truth.\n" +
     JSON.stringify(brief, null, 2)
   );
+}
+
+async function readBinding(env, key) {
+  if (env.CACHE) {
+    try {
+      const raw = await env.CACHE.get(key);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === "object") return parsed;
+      }
+      return null;
+    } catch {
+      // fall through to D1 fallback
+    }
+  }
+  const stored = await doc(env, key, null);
+  if (!stored || typeof stored !== "object") return null;
+  if (stored.expires_at && Number(stored.expires_at) < Math.floor(Date.now() / 1000)) {
+    return null;
+  }
+  return stored;
+}
+
+async function writeBinding(env, key, record) {
+  if (env.CACHE) {
+    await env.CACHE.put(key, JSON.stringify(record), { expirationTtl: P2B_SESSION_TTL });
+    return;
+  }
+  await putDoc(env, key, {
+    ...record,
+    expires_at: Math.floor(Date.now() / 1000) + P2B_SESSION_TTL,
+  });
+}
+
+async function shortHash(seed) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(String(seed || "anon")));
+  return [...new Uint8Array(digest)]
+    .slice(0, 8)
+    .map((byte) => byte.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+export async function bindSession(env, { conversationId = "", publicKey = "" } = {}) {
+  const convId = String(conversationId || "").trim().slice(0, 256);
+  const pubKey = String(publicKey || "").trim().slice(0, 256);
+  if (!convId && !pubKey) {
+    return { ok: false, status: 400, error: "Missing conversation_id or public_key." };
+  }
+  const isOwner = Boolean(env._isOwner);
+  const sid = String(env._sid || "").trim();
+  if (!isOwner && !sid) {
+    return { ok: false, status: 400, error: "Missing visitor session." };
+  }
+  const scope = isOwner ? "" : `u:${sid}:`;
+  const now = Math.floor(Date.now() / 1000);
+  const record = {
+    scope,
+    owner: isOwner,
+    sid: isOwner ? "" : sid,
+    updated_at: now,
+  };
+
+  if (convId) {
+    const existingConv = await readBinding(env, `p2b:conv:${convId}`);
+    if (existingConv && existingConv.owner === true && !isOwner) {
+      return { ok: false, status: 403, error: "Cannot overwrite an owner session binding." };
+    }
+  }
+  let skipUserKey = false;
+  if (pubKey) {
+    const existingUser = await readBinding(env, `p2b:user:${pubKey}`);
+    if (existingUser && existingUser.owner === true && !isOwner) {
+      if (!convId) {
+        return { ok: false, status: 403, error: "Cannot overwrite an owner session binding." };
+      }
+      skipUserKey = true;
+    }
+  }
+
+  if (convId) await writeBinding(env, `p2b:conv:${convId}`, record);
+  if (pubKey && !skipUserKey) await writeBinding(env, `p2b:user:${pubKey}`, record);
+  return { ok: true, owner: isOwner };
+}
+
+export async function resolveSessionScope(env, meta = {}) {
+  const convId = String(meta?.conversationId || meta?.conversation_id || "").trim();
+  const userId = String(meta?.userId || meta?.user_id || "").trim();
+
+  let binding = null;
+  if (convId) binding = await readBinding(env, `p2b:conv:${convId}`);
+  if (!binding && userId) binding = await readBinding(env, `p2b:user:${userId}`);
+
+  if (binding && typeof binding === "object") {
+    if (binding.owner === true) {
+      return { scope: "", isOwner: true, sid: "", matched: true };
+    }
+    if (typeof binding.scope === "string" && /^u:[^:]+:$/.test(binding.scope)) {
+      return {
+        scope: binding.scope,
+        isOwner: false,
+        sid: String(binding.sid || binding.scope.slice(2, -1)),
+        matched: true,
+      };
+    }
+  }
+
+  // Fail closed: unknown or unbound conversations NEVER fall back to owner scope ("").
+  const hash = await shortHash(convId || userId || "anon");
+  return {
+    scope: `u:p2b_${hash}:`,
+    isOwner: false,
+    sid: `p2b_${hash}`,
+    matched: false,
+  };
 }
 
 export async function remoteConfig(env) {
@@ -291,6 +446,37 @@ export async function remoteConfig(env) {
 
 export async function handleTool(env, name, params, meta) {
   if (name === "remote_config") return remoteConfig(env);
+  if (name === "render_mannequin") {
+    try {
+      if (!env._isOwner && env.CACHE) {
+        const sid = env._sid || "anon";
+        const day = new Date().toISOString().slice(0, 10);
+        const rlKey = `rl:render:${sid}:${day}`;
+        const used = Number((await env.CACHE.get(rlKey)) || 0) || 0;
+        if (used >= VISITOR_RENDER_DAILY_LIMIT) {
+          return { error: "Daily mannequin render limit reached (5 per day)." };
+        }
+        const profile = await loadProfile(env);
+        const render = await renderLook(
+          env,
+          await outfitPayload(env, profile),
+          Boolean(params?.force),
+        );
+        await env.CACHE.put(rlKey, String(used + 1), { expirationTtl: 86400 });
+        return { render };
+      }
+      const profile = await loadProfile(env);
+      const render = await renderLook(
+        env,
+        await outfitPayload(env, profile),
+        Boolean(params?.force),
+      );
+      return { render };
+    } catch (error) {
+      if (error instanceof RenderError) return { error: error.message };
+      throw error;
+    }
+  }
   const known = new Set(TOOLS.map((tool) => tool.name));
   if (!known.has(name)) return { error: `Unknown tool ${name}` };
   return executeTool(env, name, params || {}, await loadProfile(env));

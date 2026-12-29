@@ -44,5 +44,13 @@ export const api = {
   p2bProvision: (payload = {}) => request("/api/p2b/provision", { method: "POST", body: JSON.stringify(payload) }),
   p2bRefresh: () => request("/api/p2b/refresh", { method: "POST", body: "{}" }),
   p2bDisconnect: () => request("/api/p2b/disconnect", { method: "POST", body: "{}" }),
+  p2bSession: (conversationId, publicKey) =>
+    request("/api/p2b/session", {
+      method: "POST",
+      body: JSON.stringify({ conversation_id: String(conversationId), public_key: String(publicKey) }),
+    }),
+  ownerLogin: (password) =>
+    request("/api/owner/login", { method: "POST", body: JSON.stringify({ password }) }),
+  ownerLogout: () => request("/api/owner/logout", { method: "POST", body: "{}" }),
   renderLook: (force = false) => request("/api/render", { method: "POST", body: JSON.stringify({ force: !!force }) }),
 };

@@ -23,6 +23,22 @@ function vendorName(domain) {
   return state.vendors.find((vendor) => vendor.domain === domain)?.name || domain;
 }
 
+function isProductUrl(value) {
+  return /^https?:\/\/\S+/i.test(String(value || "").trim());
+}
+
+function syncSmartBarMode() {
+  const form = document.getElementById("search-form");
+  const input = document.getElementById("search-input");
+  const submit = document.getElementById("search-submit");
+  if (!input) return;
+  const urlMode = isProductUrl(input.value);
+  form?.classList.toggle("is-url-mode", urlMode);
+  if (submit && !importing) {
+    submit.textContent = urlMode ? "Import" : "Search";
+  }
+}
+
 function renderVendors() {
   const select = document.getElementById("search-vendor");
   if (!select) return;
@@ -31,10 +47,16 @@ function renderVendors() {
     '<option value="">All stores</option>' +
     state.vendors.map((vendor) => `<option value="${escapeHtml(vendor.domain)}">${escapeHtml(vendor.name)}</option>`).join("");
   select.value = current && state.vendors.some((v) => v.domain === current) ? current : "";
+  const total = state.vendors.length;
   const count = document.getElementById("wardrobe-count");
   if (count) {
-    const total = state.vendors.length;
     count.textContent = `${total} store${total === 1 ? "" : "s"}`;
+  }
+  const input = document.getElementById("search-input");
+  if (input) {
+    input.placeholder = total
+      ? `Search ${total} store${total === 1 ? "" : "s"} or paste a product link…`
+      : "Search stores or paste a product link…";
   }
 }
 
@@ -111,8 +133,12 @@ async function runSearch(event) {
   const vendor = document.getElementById("search-vendor")?.value || "";
   const query = (input?.value || "").trim();
   if (!query) {
-    toast("Type something to search.", true);
+    toast("Type a keyword or paste a product link.", true);
     input?.focus();
+    return;
+  }
+  if (isProductUrl(query)) {
+    await importProductUrl(query);
     return;
   }
   searchState.loading = true;
@@ -197,18 +223,16 @@ async function handleSaveResult(button) {
   }
 }
 
-async function importProduct(event) {
-  event.preventDefault();
+async function importProductUrl(rawUrl) {
   if (importing) return;
-  const input = document.getElementById("import-url");
-  const url = (input?.value || "").trim();
+  const url = String(rawUrl || "").trim();
   if (!url) {
     toast("Paste a product link first.", true);
     return;
   }
   importing = true;
-  const submit = event.target.querySelector("button");
-  const original = submit?.textContent;
+  const input = document.getElementById("search-input");
+  const submit = document.getElementById("search-submit");
   if (submit) {
     submit.disabled = true;
     submit.textContent = "Importing…";
@@ -222,10 +246,8 @@ async function importProduct(event) {
     toast(error.message, true);
   } finally {
     importing = false;
-    if (submit) {
-      submit.disabled = false;
-      submit.textContent = original;
-    }
+    if (submit) submit.disabled = false;
+    syncSmartBarMode();
   }
 }
 
@@ -233,8 +255,22 @@ export function initWardrobe() {
   renderVendors();
   renderSearch();
 
-  document.getElementById("search-form")?.addEventListener("submit", runSearch);
-  document.getElementById("import-form")?.addEventListener("submit", importProduct);
+  const searchForm = document.getElementById("search-form");
+  const searchInput = document.getElementById("search-input");
+  searchForm?.addEventListener("submit", runSearch);
+  searchInput?.addEventListener("input", syncSmartBarMode);
+  searchInput?.addEventListener("paste", (event) => {
+    const pasted = event.clipboardData?.getData("text")?.trim() || "";
+    if (!isProductUrl(pasted)) return;
+    const replacesAll =
+      !searchInput.value.trim() ||
+      (searchInput.selectionStart === 0 && searchInput.selectionEnd === searchInput.value.length);
+    if (!replacesAll) return;
+    event.preventDefault();
+    searchInput.value = pasted;
+    syncSmartBarMode();
+    importProductUrl(pasted);
+  });
 
   document.getElementById("search-results")?.addEventListener("click", (event) => {
     const save = event.target.closest("[data-save-result]");

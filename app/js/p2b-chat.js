@@ -8,6 +8,8 @@
  * chat.js refreshes app state whenever a new message lands.
  */
 
+import { api } from "./api.js";
+
 const SDK_URL = "https://esm.sh/alice-and-bot@1.0.94";
 const IDENTITY_KEY = "ensemble.p2b.identity.v1";
 const CONVO_KEY = "ensemble.p2b.conversation.v1";
@@ -17,6 +19,7 @@ let sdk = null;
 let credentials = null;
 let botKey = "";
 let conversationId = null;
+let boundConversationId = "";
 let startedKey = "";
 let startPromise = null;
 let pollTimer = null;
@@ -89,6 +92,30 @@ async function ensureIdentity() {
   return created;
 }
 
+function identityPublicKey() {
+  return String(credentials?.publicKey || credentials?.publicSignKey || "").trim();
+}
+
+async function bindSession(convId = conversationId) {
+  const id = String(convId || "").trim();
+  const publicKey = identityPublicKey();
+  if (!id || !publicKey) return false;
+  try {
+    await api.p2bSession(id, publicKey);
+    boundConversationId = id;
+    return true;
+  } catch (err) {
+    console.warn("Could not bind prompt2bot session", err);
+    return false;
+  }
+}
+
+export async function rebindSession() {
+  boundConversationId = "";
+  if (!conversationId || !credentials) return false;
+  return bindSession(conversationId);
+}
+
 async function createConversation() {
   const created = await sdk.createConversation(
     [credentials.publicSignKey, botKey],
@@ -100,6 +127,7 @@ async function createConversation() {
   }
   conversationId = created.conversationId;
   saveJson(CONVO_KEY, { botKey, id: conversationId });
+  await bindSession(conversationId);
   return conversationId;
 }
 
@@ -111,6 +139,7 @@ async function ensureConversation() {
   const stored = loadJson(CONVO_KEY);
   if (stored && stored.botKey === botKey && stored.id) {
     conversationId = stored.id;
+    await bindSession(conversationId);
     return conversationId;
   }
   const existing = await sdk.getConversations([credentials.publicSignKey, botKey]);
@@ -120,6 +149,7 @@ async function ensureConversation() {
   }
   conversationId = id;
   saveJson(CONVO_KEY, { botKey, id });
+  await bindSession(conversationId);
   return id;
 }
 
@@ -214,6 +244,9 @@ export async function send(text) {
   if (!content) return false;
   if (status !== "ready") throw new Error(error || "The prompt2bot chat is not connected yet.");
   if (!conversationId) await ensureConversation();
+  if (boundConversationId !== String(conversationId)) {
+    await bindSession(conversationId);
+  }
   await sdk.sendMessage({
     credentials,
     conversation: conversationId,
@@ -232,6 +265,7 @@ export function resetConversation() {
     /* ignore */
   }
   conversationId = null;
+  boundConversationId = "";
   forceNewConversation = true;
   thread = [];
   pendingSince = 0;
@@ -244,6 +278,7 @@ export function stop() {
   startedKey = "";
   startPromise = null;
   conversationId = null;
+  boundConversationId = "";
   thread = [];
   pendingSince = 0;
   pendingCount = 0;
