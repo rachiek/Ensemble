@@ -636,8 +636,8 @@ test("(d) Visitor rate limits (render & chat), owner unlimited, and owner-only 4
       assert.equal(body.error, "Owner sign-in required.");
     }
 
-    // Visitor /api/render: 5 allowed, 6th returns 429
-    for (let i = 0; i < 5; i += 1) {
+    // Visitor /api/render: 3 allowed (default free limit), 4th returns 429
+    for (let i = 0; i < 3; i += 1) {
       const r = await worker.fetch(
         new Request("https://ensemble.example.com/api/render", {
           method: "POST",
@@ -648,7 +648,7 @@ test("(d) Visitor rate limits (render & chat), owner unlimited, and owner-only 4
       );
       assert.equal(r.status, 200, `Visitor render ${i + 1} should succeed`);
     }
-    const r6 = await worker.fetch(
+    const r4 = await worker.fetch(
       new Request("https://ensemble.example.com/api/render", {
         method: "POST",
         headers: { "Content-Type": "application/json", Cookie: `ens_sid=${sid}` },
@@ -656,7 +656,7 @@ test("(d) Visitor rate limits (render & chat), owner unlimited, and owner-only 4
       }),
       env,
     );
-    assert.equal(r6.status, 429);
+    assert.equal(r4.status, 429);
 
     // Visitor render was stored under scoped KV key, leaving owner's render untouched
     const sig = await outfitSignature([sampleItem]);
@@ -683,8 +683,8 @@ test("(d) Visitor rate limits (render & chat), owner unlimited, and owner-only 4
       assert.equal(r.status, 200, `Owner render ${i + 1} should succeed`);
     }
 
-    // Visitor /api/chat: 20 allowed, 21st returns 429
-    for (let i = 0; i < 20; i += 1) {
+    // Visitor /api/chat: 25 allowed (default free limit), 26th returns 429
+    for (let i = 0; i < 25; i += 1) {
       const c = await worker.fetch(
         new Request("https://ensemble.example.com/api/chat", {
           method: "POST",
@@ -695,7 +695,7 @@ test("(d) Visitor rate limits (render & chat), owner unlimited, and owner-only 4
       );
       assert.equal(c.status, 200, `Visitor chat ${i + 1} should succeed`);
     }
-    const c21 = await worker.fetch(
+    const c26 = await worker.fetch(
       new Request("https://ensemble.example.com/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json", Cookie: `ens_sid=${sid}` },
@@ -703,7 +703,7 @@ test("(d) Visitor rate limits (render & chat), owner unlimited, and owner-only 4
       }),
       env,
     );
-    assert.equal(c21.status, 429);
+    assert.equal(c26.status, 429);
 
     // Save a look as visitor and verify extended GET /api/metrics
     const saveLook = await worker.fetch(
@@ -727,7 +727,7 @@ test("(d) Visitor rate limits (render & chat), owner unlimited, and owner-only 4
     assert.equal(metrics.last_click_at, 0);
     assert.equal(metrics.visitor_sessions_total, 1);
     assert.equal(metrics.looks_saved_total, 1);
-    assert.equal(metrics.renders_total, 11); // 5 visitor + 6 owner
+    assert.equal(metrics.renders_total, 9); // 3 visitor + 6 owner
     assert.equal(metrics.stores_count, COUNTRIES.IL.stores.length);
   } finally {
     globalThis.fetch = origFetch;

@@ -164,6 +164,7 @@ function renderViewToggle() {
 let renderBusy = false;
 let renderError = "";
 let renderRateLimited = false;
+let renderRateLimitReason = "";
 let lastOutfitKey = "";
 let lastLookbookKey = "";
 let lastLookbookNode = null;
@@ -208,7 +209,11 @@ function boardGridKey(outfit, items) {
       renderBusy,
       renderError,
       renderRateLimited,
+      renderRateLimitReason,
       Boolean(state.owner),
+      state.quota?.mannequins?.remaining ?? null,
+      state.quota?.mannequins?.limit ?? null,
+      Boolean(state.quota?.unlimited),
       imageSettings(),
     ]);
   }
@@ -409,16 +414,33 @@ function imageSettings() {
   return state.settings?.image || {};
 }
 
+function mannequinQuotaNote() {
+  const quota = state.quota;
+  if (!quota) return "";
+  if (quota.unlimited || state.owner) return "Unlimited previews · Owner";
+  const m = quota.mannequins;
+  if (!m || m.limit === null || m.limit === undefined) return "";
+  return `${m.remaining} of ${m.limit} daily preview${m.limit === 1 ? "" : "s"} remaining`;
+}
+
 function mannequinStatus(items) {
   if (renderBusy) return "Dressing the mannequin — usually 15–40 seconds.";
-  if (renderRateLimited) return "Daily guest render limit reached.";
+  if (renderRateLimited) {
+    return renderRateLimitReason === "global_limit"
+      ? "Today's site-wide mannequin cap is reached."
+      : "Daily mannequin preview limit reached.";
+  }
   if (renderError) return state.owner ? "Render failed — try again or check image settings." : "Render failed — try again in a moment.";
   const entry = state.outfit?.render;
   if (entry?.url) {
     return `AI render · ${entry.model || entry.provider || "studio"} · ${timeAgo(entry.created_at)}`;
   }
   const img = imageSettings();
-  if (img.ready) return `${items.length} piece${items.length === 1 ? "" : "s"} ready to render.`;
+  if (img.ready) {
+    const quotaText = mannequinQuotaNote();
+    const base = `${items.length} piece${items.length === 1 ? "" : "s"} ready to render.`;
+    return quotaText ? `${base} ${quotaText}.` : base;
+  }
   if (!state.owner) return "Mannequin renders are currently unavailable.";
   if (img.choice === "none") return "Mannequin renders are off.";
   if (!img.provider) return "Choose an image provider in Settings to render this look.";
@@ -460,14 +482,23 @@ function mannequinMarkup(outfit, items) {
   }
 
   if (renderRateLimited) {
+    const isGlobal = renderRateLimitReason === "global_limit";
+    const limitCount = state.quota?.mannequins?.limit ?? state.limits?.free_mannequins_per_day ?? 3;
+    const globalCount = state.quota?.mannequins?.global_limit ?? state.limits?.global_mannequins_per_day ?? 20;
+    const title = isGlobal
+      ? `Today's studio preview cap (${globalCount}/day) is full.`
+      : `You've used today's ${limitCount} mannequin preview${limitCount === 1 ? "" : "s"}.`;
     return `
       <div class="mannequin mannequin--setup">
         <div class="mannequin__stage">
           ${GHOST_SVG}
           <p class="mannequin__kicker">Daily limit reached</p>
-          <p class="mannequin__title">Today's guest renders are used up.</p>
+          <p class="mannequin__title">${escapeHtml(title)}</p>
           <p class="mannequin__hint">${escapeHtml(renderError)}</p>
-          <button type="button" class="btn btn--line btn--sm" data-board-view="cards">Back to cards</button>
+          <div class="mannequin__actions">
+            <button type="button" class="btn btn--oxblood btn--sm" data-open-plans>Join Plus waitlist</button>
+            <button type="button" class="btn btn--line btn--sm" data-board-view="cards">Back to cards</button>
+          </div>
         </div>
       </div>`;
   }
@@ -528,6 +559,7 @@ function mannequinMarkup(outfit, items) {
       </div>`;
   }
 
+  const quotaNote = mannequinQuotaNote();
   return `
     <div class="mannequin mannequin--setup">
       <div class="mannequin__stage">
@@ -536,6 +568,11 @@ function mannequinMarkup(outfit, items) {
         <p class="mannequin__title">One outfit, one photograph.</p>
         <p class="mannequin__hint">Dresses a studio mannequin in all ${items.length} piece${items.length === 1 ? "" : "s"} from your board. Cached until the look changes.</p>
         <button type="button" class="btn btn--primary btn--sm" data-generate-look>Generate the look</button>
+        ${
+          quotaNote
+            ? `<p class="mannequin__hint mannequin__hint--small">${escapeHtml(quotaNote)} · <button type="button" class="text-link" data-open-plans>See Plus plan</button></p>`
+            : ""
+        }
       </div>
     </div>`;
 }
@@ -549,22 +586,30 @@ async function generateLook(force = false) {
   renderBusy = true;
   renderError = "";
   renderRateLimited = false;
+  renderRateLimitReason = "";
   renderBoard();
   try {
     const result = await api.renderLook(force);
     patch({
       outfit: result.outfit,
       ...(result.settings ? { settings: result.settings } : {}),
+      ...(result.quota ? { quota: result.quota } : {}),
     });
     syncSavedLookRender(result.outfit?.render);
-    toast("Mannequin ready.");
+    toast(result.cached ? "Loaded cached mannequin." : "Mannequin ready.");
   } catch (error) {
     if (error.status === 429) {
       renderRateLimited = true;
+      renderRateLimitReason = error.data?.reason || "user_limit";
+      const limitCount =
+        error.data?.quota?.mannequins?.limit ??
+        state.quota?.mannequins?.limit ??
+        state.limits?.free_mannequins_per_day ??
+        3;
       renderError =
         error.message && !/^Request failed/i.test(error.message)
           ? error.message
-          : "You've reached today's guest render limit. Come back tomorrow, or sign in as owner in Settings for unlimited renders.";
+          : `You've reached today's ${limitCount} free mannequin previews. Come back tomorrow or join the Plus waitlist for 20/day.`;
       toast(renderError, true);
     } else {
       renderError = error.message;
@@ -574,7 +619,10 @@ async function generateLook(force = false) {
         true
       );
     }
-    if (error.data?.settings) patch({ settings: error.data.settings });
+    const extra = {};
+    if (error.data?.settings) extra.settings = error.data.settings;
+    if (error.data?.quota) extra.quota = error.data.quota;
+    if (Object.keys(extra).length) patch(extra);
   } finally {
     renderBusy = false;
     renderBoard();
@@ -628,6 +676,7 @@ export function renderBoard() {
     lastOutfitKey = outfitKey;
     renderError = "";
     renderRateLimited = false;
+    renderRateLimitReason = "";
   }
 
   renderLookbook();
@@ -859,6 +908,12 @@ export function initBoard() {
             detail: { tab: settingsBtn.dataset.openSettings || "engine" },
           }),
         );
+        return;
+      }
+      const plansBtn = event.target.closest("[data-open-plans]");
+      if (plansBtn) {
+        event.preventDefault();
+        document.dispatchEvent(new CustomEvent("ensemble:open-plans"));
         return;
       }
       const viewBtn = event.target.closest("[data-board-view]");

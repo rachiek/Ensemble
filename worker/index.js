@@ -10,24 +10,35 @@ import {
   COUNTRY_STORES,
   DEFAULT_PROFILE,
   IMAGE_MODELS,
+  addWaitlistEntry,
+  bumpDailyQuota,
+  checkDailyQuota,
   clickStoreName,
   clicksSummary,
+  clientIp,
+  hashIp,
   incrementMetric,
   initGuestProfile,
+  isValidEmail,
+  limitExceededMessage,
   loadChat,
   loadClicks,
+  loadLimits,
   loadLooks,
   loadMetricsMeta,
   loadOutfit,
   loadProfile,
   loadSaved,
   loadVendors,
+  loadWaitlist,
   loadWardrobe,
   normalizeCountry,
   normalizeVendor,
   publicSettings,
+  quotaSnapshot,
   recordClick,
   registryStore,
+  renderFor,
   saveChat,
   saveLooks,
   saveOutfit,
@@ -55,9 +66,6 @@ const VISITOR_COOKIE = "ens_sid";
 const VISITOR_COOKIE_MAX_AGE = 31536000;
 const OWNER_COOKIE = "ens_owner";
 const OWNER_COOKIE_MAX_AGE = 2592000;
-const VISITOR_RENDER_LIMIT = 5;
-const VISITOR_CHAT_LIMIT = 20;
-const RATE_LIMIT_TTL = 86400;
 
 const OWNER_ONLY_POST_PATHS = new Set([
   "/api/settings",
@@ -181,43 +189,20 @@ async function isOwnerRequest(request, env, cookies) {
   return verifyBasicAuth(request, env);
 }
 
-function scopeEnv(env, { scope = "", isOwner = false, sid = "", geoCountry = "" } = {}) {
+function scopeEnv(env, { scope = "", isOwner = false, sid = "", geoCountry = "", ipHash = "" } = {}) {
   const scoped = Object.create(env);
   scoped._scope = scope;
   scoped._isOwner = Boolean(isOwner);
   scoped._sid = sid;
   scoped._geoCountry = String(geoCountry || "").trim().toUpperCase();
+  scoped._ipHash = String(ipHash || "").trim();
   return scoped;
-}
-
-async function checkRateLimit(env, bucket, limit) {
-  if (env._isOwner) return { allowed: true };
-  const sid = env._sid || "anon";
-  const day = new Date().toISOString().slice(0, 10);
-  const key = `rl:${bucket}:${sid}:${day}`;
-  let used = 0;
-  try {
-    const raw = env.CACHE ? await env.CACHE.get(key) : null;
-    used = Number(raw || 0) || 0;
-  } catch {
-    used = 0;
-  }
-  return { allowed: used < limit, used, limit, key };
-}
-
-async function bumpRateLimit(env, rl) {
-  if (!rl || !rl.key || env._isOwner || !env.CACHE) return;
-  try {
-    await env.CACHE.put(rl.key, String((rl.used || 0) + 1), {
-      expirationTtl: RATE_LIMIT_TTL,
-    });
-  } catch {
-    // best effort
-  }
 }
 
 async function bootstrap(env, origin) {
   const profile = await loadProfile(env);
+  const limits = await loadLimits(env);
+  const quota = await quotaSnapshot(env, { profile, limits });
   return {
     owner: Boolean(env._isOwner),
     owner_auth_configured: Boolean(env.APP_PASSWORD),
@@ -228,6 +213,8 @@ async function bootstrap(env, origin) {
     looks: await looksPayload(env, profile),
     chat: await loadChat(env),
     settings: await publicSettings(env, origin),
+    limits,
+    quota,
     vendors: vendorsForCountry(await loadVendors(env), profile.country),
     countries: COUNTRY_OPTIONS,
     country_stores: COUNTRY_STORES,
@@ -488,6 +475,7 @@ async function handlePost(env, rawEnv, request, url, path, origin) {
 
     if (path === "/api/profile") {
       const patch = { ...body };
+      delete patch.tier;
       if ("budget_per_outfit" in patch && !("budget" in patch)) {
         patch.budget = patch.budget_per_outfit;
       }
@@ -728,11 +716,50 @@ async function handlePost(env, rawEnv, request, url, path, origin) {
       return json({ looks: await looksPayload(env, profile) });
     }
 
-    if (path === "/api/chat") {
-      const rl = await checkRateLimit(env, "chat", VISITOR_CHAT_LIMIT);
+    if (path === "/api/limits/chat") {
+      const profile = await loadProfile(env);
+      const rl = await checkDailyQuota(env, "chat", { profile });
       if (!rl.allowed) {
-        return fail(
-          `Daily stylist chat limit reached (${VISITOR_CHAT_LIMIT} messages per day). Try again tomorrow.`,
+        return json(
+          {
+            error: limitExceededMessage(rl),
+            reason: rl.reason,
+            bucket: "chat",
+            quota: await quotaSnapshot(env, { profile }),
+          },
+          429,
+        );
+      }
+      await bumpDailyQuota(env, rl);
+      return json({
+        ok: true,
+        quota: await quotaSnapshot(env, { profile }),
+      });
+    }
+
+    if (path === "/api/waitlist") {
+      const email = String(body.email || "").trim().toLowerCase();
+      if (!isValidEmail(email)) {
+        return fail("Enter a valid email address.", 400);
+      }
+      const profile = await loadProfile(env);
+      const country = body.country ? normalizeCountry(body.country) : profile.country;
+      const source = String(body.source || "plans_modal").trim().slice(0, 40) || "plans_modal";
+      const result = await addWaitlistEntry(env, { email, country, source });
+      return json(result);
+    }
+
+    if (path === "/api/chat") {
+      const profile = await loadProfile(env);
+      const rl = await checkDailyQuota(env, "chat", { profile });
+      if (!rl.allowed) {
+        return json(
+          {
+            error: limitExceededMessage(rl),
+            reason: rl.reason,
+            bucket: "chat",
+            quota: await quotaSnapshot(env, { profile }),
+          },
           429,
         );
       }
@@ -751,8 +778,8 @@ async function handlePost(env, rawEnv, request, url, path, origin) {
           actions: result.actions || [],
         });
         const saved = await saveChat(env, current.messages);
-        await bumpRateLimit(env, rl);
-        return json({ ...result, chat: saved });
+        await bumpDailyQuota(env, rl);
+        return json({ ...result, chat: saved, quota: await quotaSnapshot(env, { profile }) });
       } catch (error) {
         if (error instanceof stylist.LLMError) {
           return json(
@@ -801,8 +828,16 @@ async function handlePost(env, rawEnv, request, url, path, origin) {
           if (key in body.prompt2bot) patch.prompt2bot[key] = body.prompt2bot[key];
         }
       }
+      if (body.limits && typeof body.limits === "object") {
+        patch.limits = body.limits;
+      }
       await saveSettings(env, patch);
-      return json({ settings: await publicSettings(env, origin) });
+      const limits = await loadLimits(env);
+      return json({
+        settings: await publicSettings(env, origin),
+        limits,
+        quota: await quotaSnapshot(env, { limits }),
+      });
     }
 
     if (path === "/api/settings/test") {
@@ -861,21 +896,43 @@ async function handlePost(env, rawEnv, request, url, path, origin) {
     }
 
     if (path === "/api/render") {
-      const rl = await checkRateLimit(env, "render", VISITOR_RENDER_LIMIT);
+      const profile = await loadProfile(env);
+      const outfit = await outfitPayload(env, profile);
+      const force = Boolean(body.force);
+      const items = (outfit.items || []).filter((item) => item.id);
+      if (!force && items.length) {
+        const cached = await renderFor(env, items);
+        if (cached) {
+          return json({
+            render: cached,
+            cached: true,
+            outfit,
+            settings: await publicSettings(env, origin),
+            quota: await quotaSnapshot(env, { profile }),
+          });
+        }
+      }
+      const rl = await checkDailyQuota(env, "render", { profile });
       if (!rl.allowed) {
-        return fail(
-          `Daily mannequin render limit reached (${VISITOR_RENDER_LIMIT} per day). Try again tomorrow.`,
+        return json(
+          {
+            error: limitExceededMessage(rl),
+            reason: rl.reason,
+            bucket: "render",
+            quota: await quotaSnapshot(env, { profile }),
+          },
           429,
         );
       }
-      const profile = await loadProfile(env);
       try {
-        const entry = await generate(env, await outfitPayload(env, profile), Boolean(body.force));
-        await bumpRateLimit(env, rl);
+        const entry = await generate(env, outfit, force);
+        await bumpDailyQuota(env, rl);
         return json({
           render: entry,
+          cached: false,
           outfit: await outfitPayload(env, profile),
           settings: await publicSettings(env, origin),
+          quota: await quotaSnapshot(env, { profile }),
         });
       } catch (error) {
         if (error instanceof RenderError) {
@@ -956,8 +1013,19 @@ async function handleGet(env, request, url, origin) {
     });
   }
 
+  if (path === "/api/waitlist") {
+    if (!env._isOwner) return fail("Owner sign-in required.", 403);
+    const waitlist = await loadWaitlist(env);
+    return json({
+      count: waitlist.entries.length,
+      entries: waitlist.entries,
+    });
+  }
+
   if (path === "/api/state") {
     const profile = await loadProfile(env);
+    const limits = await loadLimits(env);
+    const quota = await quotaSnapshot(env, { profile, limits });
     return json({
       owner: Boolean(env._isOwner),
       owner_auth_configured: Boolean(env.APP_PASSWORD),
@@ -967,6 +1035,8 @@ async function handleGet(env, request, url, origin) {
       saved: await savedPayload(env, profile),
       looks: await looksPayload(env, profile),
       settings: await publicSettings(env, origin),
+      limits,
+      quota,
       vendors: vendorsForCountry(await loadVendors(env), profile.country),
       country_stores: COUNTRY_STORES,
     });
@@ -1068,11 +1138,13 @@ export default {
     const hasValidSid = /^[a-f0-9]{32}$/.test(existingSid);
     const sid = hasValidSid ? existingSid : randomSid();
     const geoCountry = String(request.cf?.country || "").trim().toUpperCase();
+    const ipHash = await hashIp(clientIp(request));
     const scopedEnv = scopeEnv(env, {
       scope: isOwner ? "" : `u:${sid}:`,
       isOwner,
       sid,
       geoCountry,
+      ipHash,
     });
 
     const isStaticAsset = /\.(js|css|svg|png|jpe?g|webp|ico|woff2?|map)$/i.test(path);

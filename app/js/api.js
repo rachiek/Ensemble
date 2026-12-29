@@ -57,4 +57,11 @@ export const api = {
     request("/api/owner/login", { method: "POST", body: JSON.stringify({ password }) }),
   ownerLogout: () => request("/api/owner/logout", { method: "POST", body: "{}" }),
   renderLook: (force = false) => request("/api/render", { method: "POST", body: JSON.stringify({ force: !!force }) }),
+  checkChatQuota: () => request("/api/limits/chat", { method: "POST", body: "{}" }),
+  joinWaitlist: (email, country = "", source = "plans_modal") =>
+    request("/api/waitlist", {
+      method: "POST",
+      body: JSON.stringify({ email, ...(country ? { country } : {}), source }),
+    }),
+  getWaitlist: () => request("/api/waitlist"),
 };

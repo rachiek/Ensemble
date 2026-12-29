@@ -4,14 +4,19 @@ import { generate as renderLook, RenderError } from "./render.js";
 import { bodyShape } from "./sizing.js";
 import { compactWardrobe, outfitPayload } from "./state.js";
 import {
+  bumpDailyQuota,
+  checkDailyQuota,
   countryName,
   doc,
+  limitExceededMessage,
   loadProfile,
   loadVendors,
   normalizeCountry,
   p2bConfig,
   preferredBase,
   putDoc,
+  quotaSnapshot,
+  renderFor,
   saveSettings,
   vendorsForCountry,
 } from "./store.js";
@@ -21,7 +26,6 @@ const API_URL = "https://api.prompt2bot.com/api";
 const TIMEOUT = 30000;
 const SIGNATURE_WINDOW_MS = 5 * 60 * 1000;
 const P2B_SESSION_TTL = 30 * 24 * 60 * 60;
-const VISITOR_RENDER_DAILY_LIMIT = 5;
 
 export class Prompt2BotError extends Error {}
 export class VerifyError extends Error {}
@@ -472,6 +476,7 @@ export async function bindSession(env, { conversationId = "", publicKey = "" } =
     scope,
     owner: isOwner,
     sid: isOwner ? "" : sid,
+    ip_hash: isOwner ? "" : String(env._ipHash || "").trim(),
     updated_at: now,
   };
 
@@ -507,13 +512,14 @@ export async function resolveSessionScope(env, meta = {}) {
 
   if (binding && typeof binding === "object") {
     if (binding.owner === true) {
-      return { scope: "", isOwner: true, sid: "", matched: true };
+      return { scope: "", isOwner: true, sid: "", ipHash: "", matched: true };
     }
     if (typeof binding.scope === "string" && /^u:[^:]+:$/.test(binding.scope)) {
       return {
         scope: binding.scope,
         isOwner: false,
         sid: String(binding.sid || binding.scope.slice(2, -1)),
+        ipHash: String(binding.ip_hash || "").trim(),
         matched: true,
       };
     }
@@ -525,6 +531,7 @@ export async function resolveSessionScope(env, meta = {}) {
     scope: `u:p2b_${hash}:`,
     isOwner: false,
     sid: `p2b_${hash}`,
+    ipHash: "",
     matched: false,
   };
 }
@@ -537,30 +544,32 @@ export async function handleTool(env, name, params, meta) {
   if (name === "remote_config") return remoteConfig(env);
   if (name === "render_mannequin") {
     try {
-      if (!env._isOwner && env.CACHE) {
-        const sid = env._sid || "anon";
-        const day = new Date().toISOString().slice(0, 10);
-        const rlKey = `rl:render:${sid}:${day}`;
-        const used = Number((await env.CACHE.get(rlKey)) || 0) || 0;
-        if (used >= VISITOR_RENDER_DAILY_LIMIT) {
-          return { error: "Daily mannequin render limit reached (5 per day)." };
-        }
-        const profile = await loadProfile(env);
-        const render = await renderLook(
-          env,
-          await outfitPayload(env, profile),
-          Boolean(params?.force),
-        );
-        await env.CACHE.put(rlKey, String(used + 1), { expirationTtl: 86400 });
-        return { render };
-      }
       const profile = await loadProfile(env);
-      const render = await renderLook(
-        env,
-        await outfitPayload(env, profile),
-        Boolean(params?.force),
-      );
-      return { render };
+      const outfit = await outfitPayload(env, profile);
+      const force = Boolean(params?.force);
+      const items = (outfit.items || []).filter((item) => item.id);
+      if (!force && items.length) {
+        const cached = await renderFor(env, items);
+        if (cached) {
+          return { render: cached, cached: true };
+        }
+      }
+      const rl = await checkDailyQuota(env, "render", { profile });
+      if (!rl.allowed) {
+        return {
+          error: limitExceededMessage(rl),
+          reason: rl.reason,
+          bucket: "render",
+          quota: await quotaSnapshot(env, { profile }),
+        };
+      }
+      const render = await renderLook(env, outfit, force);
+      await bumpDailyQuota(env, rl);
+      return {
+        render,
+        cached: false,
+        quota: await quotaSnapshot(env, { profile }),
+      };
     } catch (error) {
       if (error instanceof RenderError) return { error: error.message };
       throw error;

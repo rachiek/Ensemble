@@ -91,7 +91,10 @@
       </form>
       <div class="composer__foot">
         <p class="composer__hint"><span id="chat-engine">Ensemble</span> · Enter to send · Shift + Enter for a new line</p>
-        <button type="button" class="text-link composer__clear" id="btn-clear-chat">Clear chat</button>
+        <div class="composer__foot-actions">
+          <button type="button" class="text-link composer__plans" id="btn-open-plans">Plans</button>
+          <button type="button" class="text-link composer__clear" id="btn-clear-chat">Clear chat</button>
+        </div>
       </div>
     </div>
 
@@ -394,6 +397,19 @@
           </div>
           <p class="settings-note">Defaults to Israel · ₪. Changing country switches the connected shop catalog.</p>
         </div>
+
+        <div class="settings-divider"></div>
+
+        <div class="settings-section">
+          <span class="meta-label">Plan &amp; daily limits</span>
+          <div class="settings-plan-card" id="settings-plan-card">
+            <div class="settings-plan-card__info">
+              <strong id="settings-plan-tier">Free plan</strong>
+              <span id="settings-plan-quota">3 mannequin previews · 25 messages left today</span>
+            </div>
+            <button type="button" class="btn btn--line btn--sm" id="btn-settings-open-plans">Plans</button>
+          </div>
+        </div>
       </div>
 
       <!-- SHOPS PANEL -->
@@ -515,6 +531,41 @@
 
           <div class="settings-divider"></div>
 
+          <div class="settings-section" id="owner-limits-section">
+            <span class="meta-label">Daily shopper limits &amp; plans</span>
+            <p class="settings-note">Applies to all shoppers immediately. Owner sessions always stay unlimited, and cached mannequin renders are free.</p>
+            <div class="field-grid field-grid--two">
+              <label class="field"><span>Free mannequins / shopper / day</span>
+                <input id="limit-free-mannequins" type="number" min="0" max="10000" step="1" inputmode="numeric" value="3" />
+              </label>
+              <label class="field"><span>Free messages / shopper / day</span>
+                <input id="limit-free-messages" type="number" min="0" max="10000" step="1" inputmode="numeric" value="25" />
+              </label>
+              <label class="field"><span>Site-wide mannequins / day cap</span>
+                <input id="limit-global-mannequins" type="number" min="0" max="100000" step="1" inputmode="numeric" value="20" />
+              </label>
+              <label class="field"><span>Plus mannequins / shopper / day</span>
+                <input id="limit-plus-mannequins" type="number" min="0" max="10000" step="1" inputmode="numeric" value="20" />
+              </label>
+              <label class="field"><span>Plus messages / shopper / day</span>
+                <input id="limit-plus-messages" type="number" min="0" max="10000" step="1" inputmode="numeric" value="150" />
+              </label>
+            </div>
+            <p class="settings-note" id="owner-global-usage"></p>
+
+            <details class="owner-waitlist" id="owner-waitlist-details">
+              <summary class="owner-waitlist__summary">
+                <span>Plus waitlist</span>
+                <strong id="owner-waitlist-count">0</strong>
+              </summary>
+              <div class="owner-waitlist__list" id="owner-waitlist-list">
+                <p class="settings-note">No waitlist signups yet.</p>
+              </div>
+            </details>
+          </div>
+
+          <div class="settings-divider"></div>
+
           <div class="settings-actions">
             <button type="button" class="btn btn--line btn--sm" id="btn-test-key">Test connection</button>
             <button type="submit" class="btn btn--primary btn--sm">Save</button>
@@ -541,6 +592,66 @@
       <div class="owner-session-bar is-hidden" id="owner-session-bar">
         <span class="owner-session-bar__label">Signed in as owner</span>
         <button type="button" class="text-link text-link--danger" id="btn-owner-logout">Sign out (owner)</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- PLANS & WAITLIST MODAL -->
+<div class="modal" id="modal-plans" aria-hidden="true">
+  <div class="modal__backdrop" data-close-modal></div>
+  <div class="modal__card modal__card--wide plans-card" role="dialog" aria-modal="true" aria-labelledby="plans-title">
+    <div class="modal__head">
+      <div>
+        <p class="eyebrow">Plans &amp; daily limits</p>
+        <h2 id="plans-title">Style at your <em>pace.</em></h2>
+      </div>
+      <button class="icon-btn" data-close-modal aria-label="Close">×</button>
+    </div>
+
+    <div class="modal__body">
+      <div class="plan-usage" id="plans-usage-summary"></div>
+
+      <div class="plans-grid">
+        <article class="plan-card plan-card--free">
+          <div class="plan-card__head">
+            <span class="plan-badge plan-badge--current" id="plan-badge-free">Current plan</span>
+            <h3>Free</h3>
+            <p class="plan-price"><strong id="plan-free-price">₪0</strong> <span>forever</span></p>
+          </div>
+          <ul class="plan-features">
+            <li><strong id="plan-free-mannequins">3</strong> mannequin previews / day</li>
+            <li><strong id="plan-free-messages">25</strong> stylist messages / day</li>
+            <li>Live local &amp; US store search with personal sizing</li>
+            <li>Cached mannequin looks are always free</li>
+          </ul>
+        </article>
+
+        <article class="plan-card plan-card--plus">
+          <div class="plan-card__head">
+            <span class="plan-badge plan-badge--plus" id="plan-badge-plus">Coming soon</span>
+            <h3>Plus</h3>
+            <p class="plan-price"><strong id="plan-plus-price">₪29</strong> <span>/ month</span></p>
+          </div>
+          <ul class="plan-features">
+            <li><strong id="plan-plus-mannequins">20</strong> mannequin previews / day</li>
+            <li><strong id="plan-plus-messages">150</strong> stylist messages / day</li>
+            <li>Unlimited saved looks</li>
+            <li>Early access when Ensemble Plus opens</li>
+          </ul>
+        </article>
+      </div>
+
+      <div class="waitlist-box">
+        <div class="waitlist-box__copy">
+          <span class="meta-label">Plus waitlist</span>
+          <p>Want more daily mannequin previews and styling chats? Leave your email and we'll invite you first when Plus opens.</p>
+        </div>
+        <form id="waitlist-form" class="waitlist-form">
+          <input id="waitlist-email" type="email" required autocomplete="email" placeholder="you@example.com" aria-label="Email address for Plus waitlist" />
+          <button type="submit" class="btn btn--oxblood btn--sm" id="btn-waitlist-submit">Join Plus waitlist</button>
+        </form>
+        <p class="waitlist-status is-hidden" id="waitlist-status" role="status" aria-live="polite"></p>
       </div>
     </div>
   </div>

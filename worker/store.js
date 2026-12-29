@@ -26,6 +26,17 @@ export const DEFAULT_PROFILE = {
   onboarding_completed: false,
 };
 
+export const DEFAULT_LIMITS = {
+  free_mannequins_per_day: 3,
+  free_messages_per_day: 25,
+  plus_mannequins_per_day: 20,
+  plus_messages_per_day: 150,
+  global_mannequins_per_day: 20,
+  global_messages_per_day: 500,
+  plus_price_ils: 29,
+  plus_price_usd: 9,
+};
+
 export const DEFAULT_SETTINGS = {
   provider: "openai",
   model: "",
@@ -48,6 +59,7 @@ export const DEFAULT_SETTINGS = {
     configured_at: 0,
     last_error: "",
   },
+  limits: { ...DEFAULT_LIMITS },
 };
 
 export const IMAGE_MODELS = {
@@ -626,10 +638,18 @@ export async function loadProfile(env) {
     profile.country,
     extraStores,
   );
+  // Tier is server-controlled and never user-writable via /api/profile.
+  const storedTier = hasStored && stored.tier === "plus" ? "plus" : "free";
+  profile.tier = env?._isOwner ? "owner" : storedTier;
   return profile;
 }
 
 export async function saveProfile(env, patch) {
+  const storedBefore = await doc(env, "profile", null);
+  const preservedTier =
+    storedBefore && typeof storedBefore === "object" && storedBefore.tier === "plus"
+      ? "plus"
+      : "free";
   const profile = await loadProfile(env);
   const previousCountry = normalizeCountry(profile.country);
   const safePatch = patch && typeof patch === "object" ? patch : {};
@@ -641,6 +661,7 @@ export async function saveProfile(env, patch) {
     if (
       key === "country" ||
       key === "preferred_stores" ||
+      key === "tier" ||
       !Object.prototype.hasOwnProperty.call(DEFAULT_PROFILE, key)
     ) {
       continue;
@@ -683,12 +704,39 @@ export async function saveProfile(env, patch) {
   if (!("shoe_size_system" in safePatch) && profile.country !== previousCountry && !profile.shoe_size) {
     profile.shoe_size_system = defaultShoeSystem(profile.country);
   }
+  profile.tier = env?._isOwner ? "owner" : preservedTier;
   profile.updated_at = Math.floor(Date.now() / 1000);
-  await putDoc(env, "profile", profile);
+  const toStore = { ...profile, tier: preservedTier };
+  await putDoc(env, "profile", toStore);
   if (profile.country !== previousCountry) {
     await seedCountryVendors(env, profile.country);
   }
   return profile;
+}
+
+/** Server-only helper for upgrading/downgrading a shopper tier (e.g. payment webhook). */
+export async function setShopperTier(env, tier) {
+  const normalized = tier === "plus" ? "plus" : "free";
+  const profile = await loadProfile(env);
+  profile.tier = env?._isOwner ? "owner" : normalized;
+  profile.updated_at = Math.floor(Date.now() / 1000);
+  await putDoc(env, "profile", { ...profile, tier: normalized });
+  return profile;
+}
+
+export function normalizeLimits(raw) {
+  const out = { ...DEFAULT_LIMITS };
+  if (!raw || typeof raw !== "object") return out;
+  for (const [key, fallback] of Object.entries(DEFAULT_LIMITS)) {
+    if (!Object.prototype.hasOwnProperty.call(raw, key)) continue;
+    const n = Number(raw[key]);
+    if (Number.isFinite(n) && n >= 0) {
+      out[key] = Math.min(100000, Math.trunc(n));
+    } else {
+      out[key] = fallback;
+    }
+  }
+  return out;
 }
 
 export async function loadSettings(env) {
@@ -698,6 +746,7 @@ export async function loadSettings(env) {
     const rest = { ...stored };
     delete rest.image;
     delete rest.prompt2bot;
+    delete rest.limits;
     Object.assign(settings, rest);
     if (stored.image && typeof stored.image === "object") {
       Object.assign(settings.image, pick(stored.image, Object.keys(settings.image)));
@@ -708,6 +757,9 @@ export async function loadSettings(env) {
         pick(stored.prompt2bot, Object.keys(settings.prompt2bot)),
       );
     }
+    settings.limits = normalizeLimits(stored.limits);
+  } else {
+    settings.limits = { ...DEFAULT_LIMITS };
   }
   const secret = env.APP_SECRET || "";
   settings.api_key = await decrypt(settings.api_key, secret);
@@ -718,6 +770,11 @@ export async function loadSettings(env) {
     secret,
   );
   return settings;
+}
+
+export async function loadLimits(env, settings = null) {
+  const current = settings || (await loadSettings(env));
+  return normalizeLimits(current.limits);
 }
 
 export async function saveSettings(env, patch) {
@@ -767,6 +824,15 @@ export async function saveSettings(env, patch) {
     if (Object.prototype.hasOwnProperty.call(p2bPatch, "last_error")) {
       p2b.last_error = String(p2bPatch.last_error || "");
     }
+  }
+  const limitsPatch = patch.limits;
+  if (limitsPatch && typeof limitsPatch === "object") {
+    settings.limits = normalizeLimits({
+      ...normalizeLimits(settings.limits),
+      ...limitsPatch,
+    });
+  } else {
+    settings.limits = normalizeLimits(settings.limits);
   }
 
   const stored = clone(settings);
@@ -865,9 +931,11 @@ export async function publicSettings(env, origin = "") {
   const settings = await loadSettings(env);
   const image = await imageConfig(env, settings);
   const p2b = await p2bConfig(env, settings);
+  const limits = normalizeLimits(settings.limits);
   if (!env?._isOwner) {
     return {
       has_key: false,
+      limits,
       image: {
         ready: Boolean(image.ready),
       },
@@ -883,12 +951,15 @@ export async function publicSettings(env, origin = "") {
   const envKey = (CHAT_ENV_KEYS[settings.provider] || ["ENSEMBLE_API_KEY"]).some(
     (name) => Boolean(env[name]),
   );
+  const waitlist = await loadWaitlist(env);
   return {
     provider: settings.provider || "openai",
     model: settings.model || "",
     base_url: settings.base_url || "",
     has_key: Boolean(settings.api_key) || envKey,
     key_source: settings.api_key ? "settings" : envKey ? "environment" : "",
+    limits,
+    waitlist_count: waitlist.entries.length,
     image: {
       choice: image.choice,
       provider: image.provider,
@@ -1281,4 +1352,278 @@ export async function saveRender(env, items, entry) {
   }
   await putDoc(env, "renders", renders);
   return entry;
+}
+
+/* ---------------- daily shopper quotas & tiers ----------------
+ * Three counters per bucket ("render" | "chat") keyed by UTC YYYY-MM-DD with
+ * 86400s TTL (KV primary, unscoped D1 kv fallback when !env.CACHE):
+ *   - rl:<bucket>:sid:<sid>:<day>   (per-session tier cap)
+ *   - rl:<bucket>:ip:<hash>:<day>   (per-IP tier cap, blocks cookie-clear bypass)
+ *   - rl:<bucket>:global:<day>      (site-wide daily cap)
+ * Owner sessions (env._isOwner) always bypass all daily limits.
+ */
+export const RATE_LIMIT_TTL = 86400;
+
+export function utcDay(now = Date.now()) {
+  return new Date(now).toISOString().slice(0, 10);
+}
+
+export function clientIp(request) {
+  if (!request || !request.headers) return "";
+  const cf = String(request.headers.get("CF-Connecting-IP") || "").trim();
+  if (cf) return cf;
+  const xff = String(request.headers.get("X-Forwarded-For") || "").trim();
+  if (!xff) return "";
+  return xff.split(",")[0].trim();
+}
+
+export async function hashIp(ip) {
+  const cleaned = String(ip || "").trim().toLowerCase();
+  if (!cleaned) return "";
+  const digest = await crypto.subtle.digest("SHA-256", encoder.encode(cleaned));
+  return [...new Uint8Array(digest)]
+    .slice(0, 8)
+    .map((byte) => byte.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+async function readRateCounter(env, key) {
+  if (!key) return 0;
+  if (env.CACHE) {
+    try {
+      const raw = await env.CACHE.get(key);
+      return Number(raw || 0) || 0;
+    } catch {
+      return 0;
+    }
+  }
+  try {
+    const stored = await doc(env, key, null);
+    if (!stored || typeof stored !== "object") return 0;
+    if (stored.expires_at && Number(stored.expires_at) <= Math.floor(Date.now() / 1000)) {
+      return 0;
+    }
+    return Number(stored.count || 0) || 0;
+  } catch {
+    return 0;
+  }
+}
+
+async function writeRateCounter(env, key, value) {
+  if (!key) return;
+  const next = Math.max(0, Math.trunc(Number(value) || 0));
+  if (env.CACHE) {
+    try {
+      await env.CACHE.put(key, String(next), { expirationTtl: RATE_LIMIT_TTL });
+    } catch {
+      // best effort
+    }
+    return;
+  }
+  try {
+    await putDoc(env, key, {
+      count: next,
+      expires_at: Math.floor(Date.now() / 1000) + RATE_LIMIT_TTL,
+    });
+  } catch {
+    // best effort
+  }
+}
+
+export async function checkDailyQuota(env, bucket, { limits = null, profile = null, now = Date.now() } = {}) {
+  const resolvedLimits = limits ? normalizeLimits(limits) : await loadLimits(env);
+  const day = utcDay(now);
+  const globalKey = `rl:${bucket}:global:${day}`;
+  const isRender = bucket === "render";
+  const globalLimit = isRender
+    ? resolvedLimits.global_mannequins_per_day
+    : resolvedLimits.global_messages_per_day;
+
+  if (env?._isOwner) {
+    const globalUsed = await readRateCounter(env, globalKey);
+    return {
+      allowed: true,
+      unlimited: true,
+      tier: "owner",
+      reason: null,
+      bucket,
+      day,
+      sidKey: "",
+      ipKey: "",
+      globalKey,
+      sidUsed: 0,
+      ipUsed: 0,
+      userUsed: 0,
+      globalUsed,
+      userLimit: null,
+      globalLimit,
+      limits: resolvedLimits,
+    };
+  }
+
+  const resolvedProfile = profile || (await loadProfile(env));
+  const tier = resolvedProfile?.tier === "plus" ? "plus" : "free";
+  const userLimit = isRender
+    ? tier === "plus"
+      ? resolvedLimits.plus_mannequins_per_day
+      : resolvedLimits.free_mannequins_per_day
+    : tier === "plus"
+      ? resolvedLimits.plus_messages_per_day
+      : resolvedLimits.free_messages_per_day;
+
+  const sid = String(env?._sid || "anon").trim() || "anon";
+  const ipHash = String(env?._ipHash || "").trim();
+  const sidKey = `rl:${bucket}:sid:${sid}:${day}`;
+  const ipKey = ipHash ? `rl:${bucket}:ip:${ipHash}:${day}` : "";
+
+  const [sidUsed, ipUsed, globalUsed] = await Promise.all([
+    readRateCounter(env, sidKey),
+    ipKey ? readRateCounter(env, ipKey) : Promise.resolve(0),
+    readRateCounter(env, globalKey),
+  ]);
+
+  const userUsed = Math.max(sidUsed, ipUsed);
+  let allowed = true;
+  let reason = null;
+  if (userUsed >= userLimit) {
+    allowed = false;
+    reason = "user_limit";
+  } else if (globalUsed >= globalLimit) {
+    allowed = false;
+    reason = "global_limit";
+  }
+
+  return {
+    allowed,
+    unlimited: false,
+    tier,
+    reason,
+    bucket,
+    day,
+    sidKey,
+    ipKey,
+    globalKey,
+    sidUsed,
+    ipUsed,
+    userUsed,
+    globalUsed,
+    userLimit,
+    globalLimit,
+    limits: resolvedLimits,
+  };
+}
+
+export async function bumpDailyQuota(env, check) {
+  if (!check || check.unlimited || env?._isOwner) return;
+  const writes = [];
+  if (check.sidKey) writes.push(writeRateCounter(env, check.sidKey, (check.sidUsed || 0) + 1));
+  if (check.ipKey) writes.push(writeRateCounter(env, check.ipKey, (check.ipUsed || 0) + 1));
+  if (check.globalKey) writes.push(writeRateCounter(env, check.globalKey, (check.globalUsed || 0) + 1));
+  await Promise.all(writes);
+}
+
+export async function quotaSnapshot(env, { profile = null, limits = null } = {}) {
+  const resolvedLimits = limits ? normalizeLimits(limits) : await loadLimits(env);
+  const resolvedProfile = env?._isOwner ? null : profile || (await loadProfile(env));
+  const [renderCheck, chatCheck] = await Promise.all([
+    checkDailyQuota(env, "render", { limits: resolvedLimits, profile: resolvedProfile }),
+    checkDailyQuota(env, "chat", { limits: resolvedLimits, profile: resolvedProfile }),
+  ]);
+  const unlimited = Boolean(env?._isOwner);
+  return {
+    tier: unlimited ? "owner" : renderCheck.tier,
+    unlimited,
+    mannequins: {
+      used: renderCheck.userUsed,
+      limit: unlimited ? null : renderCheck.userLimit,
+      remaining: unlimited ? null : Math.max(0, renderCheck.userLimit - renderCheck.userUsed),
+      global_used: renderCheck.globalUsed,
+      global_limit: renderCheck.globalLimit,
+      global_remaining: Math.max(0, renderCheck.globalLimit - renderCheck.globalUsed),
+    },
+    messages: {
+      used: chatCheck.userUsed,
+      limit: unlimited ? null : chatCheck.userLimit,
+      remaining: unlimited ? null : Math.max(0, chatCheck.userLimit - chatCheck.userUsed),
+      global_used: chatCheck.globalUsed,
+      global_limit: chatCheck.globalLimit,
+      global_remaining: Math.max(0, chatCheck.globalLimit - chatCheck.globalUsed),
+    },
+    plans: {
+      free: {
+        mannequins_per_day: resolvedLimits.free_mannequins_per_day,
+        messages_per_day: resolvedLimits.free_messages_per_day,
+      },
+      plus: {
+        mannequins_per_day: resolvedLimits.plus_mannequins_per_day,
+        messages_per_day: resolvedLimits.plus_messages_per_day,
+        price_ils: resolvedLimits.plus_price_ils,
+        price_usd: resolvedLimits.plus_price_usd,
+      },
+    },
+  };
+}
+
+export function limitExceededMessage(check) {
+  if (!check) return "Daily limit reached. Try again tomorrow.";
+  const isRender = check.bucket === "render";
+  if (check.reason === "global_limit") {
+    if (isRender) {
+      return `Today's site-wide mannequin preview limit (${check.globalLimit} per day) has been reached. Try again tomorrow or join the Plus waitlist.`;
+    }
+    return `Today's site-wide stylist message limit (${check.globalLimit} per day) has been reached. Try again tomorrow.`;
+  }
+  const planName = check.tier === "plus" ? "Plus" : "Free";
+  if (isRender) {
+    return `Daily mannequin preview limit reached (${check.userLimit} per day on ${planName}). Try again tomorrow or join the Plus waitlist.`;
+  }
+  return `Daily stylist chat limit reached (${check.userLimit} messages per day on ${planName}). Try again tomorrow or join the Plus waitlist.`;
+}
+
+/* ---------------- Plus waitlist (unscoped D1 kv) ---------------- */
+const WAITLIST_KEY = "waitlist:plus";
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+export function isValidEmail(value) {
+  const cleaned = String(value || "").trim();
+  return cleaned.length >= 5 && cleaned.length <= 254 && EMAIL_RE.test(cleaned);
+}
+
+export async function loadWaitlist(env) {
+  const data = await doc(env, WAITLIST_KEY, { entries: [] });
+  if (!data || typeof data !== "object" || !Array.isArray(data.entries)) {
+    return { entries: [] };
+  }
+  const entries = [];
+  for (const row of data.entries) {
+    if (!row || typeof row !== "object" || !row.email) continue;
+    entries.push({
+      email: String(row.email).trim().toLowerCase(),
+      country: normalizeCountry(row.country || "IL"),
+      created_at: Number(row.created_at || 0) || 0,
+      source: String(row.source || "plans_modal").slice(0, 40),
+    });
+  }
+  return { entries };
+}
+
+export async function addWaitlistEntry(env, { email, country = "IL", source = "plans_modal" } = {}) {
+  const normalized = String(email || "").trim().toLowerCase();
+  if (!isValidEmail(normalized)) {
+    const err = new Error("Enter a valid email address.");
+    err.status = 400;
+    throw err;
+  }
+  const data = await loadWaitlist(env);
+  if (data.entries.some((entry) => entry.email === normalized)) {
+    return { ok: true, already_joined: true, count: data.entries.length };
+  }
+  data.entries.push({
+    email: normalized,
+    country: normalizeCountry(country || "IL"),
+    created_at: Math.floor(Date.now() / 1000),
+    source: String(source || "plans_modal").trim().slice(0, 40) || "plans_modal",
+  });
+  await putDoc(env, WAITLIST_KEY, data);
+  return { ok: true, already_joined: false, count: data.entries.length };
 }

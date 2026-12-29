@@ -19,6 +19,215 @@ let imageModels = {};
 let savingSettings = false;
 let savingPreferredStores = false;
 let activeTab = "shops";
+let waitlistSubmitting = false;
+let ownerWaitlistLoaded = false;
+
+function currentLimits() {
+  const fromQuotaFree = state.quota?.plans?.free;
+  const fromQuotaPlus = state.quota?.plans?.plus;
+  const raw = state.limits || state.settings?.limits || {};
+  return {
+    free_mannequins_per_day: Number(raw.free_mannequins_per_day ?? fromQuotaFree?.mannequins_per_day ?? 3),
+    free_messages_per_day: Number(raw.free_messages_per_day ?? fromQuotaFree?.messages_per_day ?? 25),
+    plus_mannequins_per_day: Number(raw.plus_mannequins_per_day ?? fromQuotaPlus?.mannequins_per_day ?? 20),
+    plus_messages_per_day: Number(raw.plus_messages_per_day ?? fromQuotaPlus?.messages_per_day ?? 150),
+    global_mannequins_per_day: Number(raw.global_mannequins_per_day ?? state.quota?.mannequins?.global_limit ?? 20),
+    global_messages_per_day: Number(raw.global_messages_per_day ?? state.quota?.messages?.global_limit ?? 500),
+    plus_price_ils: Number(raw.plus_price_ils ?? fromQuotaPlus?.price_ils ?? 29),
+    plus_price_usd: Number(raw.plus_price_usd ?? fromQuotaPlus?.price_usd ?? 9),
+  };
+}
+
+function renderSettingsPlanSummary() {
+  const tierEl = document.getElementById("settings-plan-tier");
+  const quotaEl = document.getElementById("settings-plan-quota");
+  if (!tierEl && !quotaEl) return;
+  const quota = state.quota;
+  const limits = currentLimits();
+  if (state.owner || quota?.unlimited) {
+    if (tierEl) tierEl.textContent = "Owner · Unlimited";
+    if (quotaEl) {
+      const globalUsed = quota?.mannequins?.global_used ?? 0;
+      const globalLimit = quota?.mannequins?.global_limit ?? limits.global_mannequins_per_day;
+      quotaEl.textContent = `Unlimited previews & messages · Studio today: ${globalUsed}/${globalLimit} mannequins`;
+    }
+    return;
+  }
+  const tier = quota?.tier === "plus" ? "Plus" : "Free";
+  if (tierEl) tierEl.textContent = `${tier} plan`;
+  if (quotaEl) {
+    const mRem = quota?.mannequins?.remaining ?? limits.free_mannequins_per_day;
+    const mLim = quota?.mannequins?.limit ?? limits.free_mannequins_per_day;
+    const cRem = quota?.messages?.remaining ?? limits.free_messages_per_day;
+    const cLim = quota?.messages?.limit ?? limits.free_messages_per_day;
+    quotaEl.textContent = `${mRem}/${mLim} mannequin previews · ${cRem}/${cLim} messages left today`;
+  }
+}
+
+function renderPlansModal() {
+  const limits = currentLimits();
+  const quota = state.quota;
+  const country = String(state.profile?.country || "IL").toUpperCase();
+  const currency = String(state.profile?.currency || (country === "US" ? "USD" : "ILS")).toUpperCase();
+  const useUsd = country === "US" || currency === "USD";
+
+  const freePriceEl = document.getElementById("plan-free-price");
+  const plusPriceEl = document.getElementById("plan-plus-price");
+  if (freePriceEl) freePriceEl.textContent = useUsd ? "$0" : "₪0";
+  if (plusPriceEl) {
+    plusPriceEl.textContent = useUsd ? `$${limits.plus_price_usd}` : `₪${limits.plus_price_ils}`;
+  }
+
+  const setNum = (id, value) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = String(value);
+  };
+  setNum("plan-free-mannequins", limits.free_mannequins_per_day);
+  setNum("plan-free-messages", limits.free_messages_per_day);
+  setNum("plan-plus-mannequins", limits.plus_mannequins_per_day);
+  setNum("plan-plus-messages", limits.plus_messages_per_day);
+
+  const freeBadge = document.getElementById("plan-badge-free");
+  const plusBadge = document.getElementById("plan-badge-plus");
+  if (quota?.tier === "plus") {
+    if (freeBadge) freeBadge.textContent = "Starter";
+    if (plusBadge) plusBadge.textContent = "Current plan";
+  } else {
+    if (freeBadge) freeBadge.textContent = state.owner ? "Shopper default" : "Current plan";
+    if (plusBadge) plusBadge.textContent = "Coming soon";
+  }
+
+  const usageEl = document.getElementById("plans-usage-summary");
+  if (usageEl) {
+    if (state.owner || quota?.unlimited) {
+      const globalUsed = quota?.mannequins?.global_used ?? 0;
+      const globalLimit = quota?.mannequins?.global_limit ?? limits.global_mannequins_per_day;
+      usageEl.textContent = `Signed in as owner (unlimited). Site-wide mannequins today: ${globalUsed} of ${globalLimit}.`;
+    } else if (quota) {
+      const mUsed = quota.mannequins?.used ?? 0;
+      const mLim = quota.mannequins?.limit ?? limits.free_mannequins_per_day;
+      const cUsed = quota.messages?.used ?? 0;
+      const cLim = quota.messages?.limit ?? limits.free_messages_per_day;
+      usageEl.textContent = `Today on Free: ${mUsed} / ${mLim} mannequin previews used · ${cUsed} / ${cLim} stylist messages used. Resets daily at midnight UTC.`;
+    } else {
+      usageEl.textContent = `Free includes ${limits.free_mannequins_per_day} mannequin previews and ${limits.free_messages_per_day} stylist messages per day.`;
+    }
+  }
+}
+
+export function openPlans() {
+  renderPlansModal();
+  openModal("modal-plans");
+}
+
+async function submitWaitlist(event) {
+  event.preventDefault();
+  if (waitlistSubmitting) return;
+  const input = document.getElementById("waitlist-email");
+  const button = document.getElementById("btn-waitlist-submit");
+  const statusEl = document.getElementById("waitlist-status");
+  const email = String(input?.value || "").trim();
+  if (!email) {
+    input?.focus();
+    return;
+  }
+  waitlistSubmitting = true;
+  if (button) {
+    button.disabled = true;
+    button.textContent = "Joining…";
+  }
+  if (statusEl) {
+    statusEl.className = "waitlist-status is-hidden";
+    statusEl.textContent = "";
+  }
+  try {
+    const result = await api.joinWaitlist(email, state.profile?.country || "IL", "plans_modal");
+    if (statusEl) {
+      statusEl.className = "waitlist-status is-ok";
+      statusEl.textContent = result.already_joined
+        ? "You're already on the Plus waitlist — we'll email you as soon as it opens."
+        : "You're on the Plus waitlist — we'll email you as soon as Plus opens.";
+    }
+    if (input) input.value = "";
+    toast(result.already_joined ? "Already on the Plus waitlist." : "Added to the Plus waitlist.");
+  } catch (error) {
+    if (statusEl) {
+      statusEl.className = "waitlist-status is-error";
+      statusEl.textContent = error.message || "Enter a valid email address.";
+    }
+    toast(error.message || "Could not join waitlist.", true);
+  } finally {
+    waitlistSubmitting = false;
+    if (button) {
+      button.disabled = false;
+      button.textContent = "Join Plus waitlist";
+    }
+  }
+}
+
+function fillLimitsSettings() {
+  if (!state.owner) return;
+  const limits = currentLimits();
+  const setVal = (id, value) => {
+    const el = document.getElementById(id);
+    if (el) el.value = String(value);
+  };
+  setVal("limit-free-mannequins", limits.free_mannequins_per_day);
+  setVal("limit-free-messages", limits.free_messages_per_day);
+  setVal("limit-global-mannequins", limits.global_mannequins_per_day);
+  setVal("limit-plus-mannequins", limits.plus_mannequins_per_day);
+  setVal("limit-plus-messages", limits.plus_messages_per_day);
+
+  const usageEl = document.getElementById("owner-global-usage");
+  if (usageEl) {
+    const mUsed = state.quota?.mannequins?.global_used ?? 0;
+    const mCap = state.quota?.mannequins?.global_limit ?? limits.global_mannequins_per_day;
+    const cUsed = state.quota?.messages?.global_used ?? 0;
+    usageEl.textContent = `Today site-wide: ${mUsed} / ${mCap} mannequins · ${cUsed} messages.`;
+  }
+
+  const countEl = document.getElementById("owner-waitlist-count");
+  if (countEl && state.settings?.waitlist_count !== undefined) {
+    countEl.textContent = String(state.settings.waitlist_count);
+  }
+}
+
+async function loadOwnerWaitlist() {
+  if (!state.owner) return;
+  const listEl = document.getElementById("owner-waitlist-list");
+  const countEl = document.getElementById("owner-waitlist-count");
+  try {
+    const data = await api.getWaitlist();
+    ownerWaitlistLoaded = true;
+    const entries = Array.isArray(data.entries) ? data.entries : [];
+    if (countEl) countEl.textContent = String(data.count ?? entries.length);
+    if (!listEl) return;
+    if (!entries.length) {
+      listEl.innerHTML = '<p class="settings-note">No waitlist signups yet.</p>';
+      return;
+    }
+    listEl.innerHTML = entries
+      .slice()
+      .reverse()
+      .map((entry) => {
+        const when = entry.created_at
+          ? new Date(entry.created_at * 1000).toLocaleDateString(undefined, {
+              month: "short",
+              day: "numeric",
+            })
+          : "";
+        return `<div class="owner-waitlist__row">
+          <span>${escapeHtml(entry.email)}</span>
+          <small>${escapeHtml(entry.country || "IL")}${when ? ` · ${escapeHtml(when)}` : ""}</small>
+        </div>`;
+      })
+      .join("");
+  } catch (error) {
+    if (listEl) {
+      listEl.innerHTML = `<p class="settings-note is-error">${escapeHtml(error.message || "Could not load waitlist.")}</p>`;
+    }
+  }
+}
 
 function syncCurrencySwitch() {
   const select = document.getElementById("currency-switch");
@@ -640,11 +849,16 @@ function fillSettings() {
   toggleBaseUrl();
   fillImageSettings(settings);
   fillP2bSettings(settings);
+  fillLimitsSettings();
+  renderSettingsPlanSummary();
 }
 
 export function openSettings(tab = "shops") {
   fillSettings();
   setSettingsTab(tab);
+  if (state.owner && !ownerWaitlistLoaded) {
+    loadOwnerWaitlist();
+  }
   openModal("modal-settings");
 }
 
@@ -680,6 +894,13 @@ async function saveSettings({ silent = false } = {}) {
         public_id: document.getElementById("p2b-public-id")?.value.trim() || "",
         base_url: document.getElementById("p2b-base-url")?.value.trim() || "",
       },
+      limits: {
+        free_mannequins_per_day: Number(document.getElementById("limit-free-mannequins")?.value ?? 3),
+        free_messages_per_day: Number(document.getElementById("limit-free-messages")?.value ?? 25),
+        global_mannequins_per_day: Number(document.getElementById("limit-global-mannequins")?.value ?? 20),
+        plus_mannequins_per_day: Number(document.getElementById("limit-plus-mannequins")?.value ?? 20),
+        plus_messages_per_day: Number(document.getElementById("limit-plus-messages")?.value ?? 150),
+      },
     };
     const key = document.getElementById("key-input")?.value.trim();
     if (key) payload.api_key = key;
@@ -688,9 +909,16 @@ async function saveSettings({ silent = false } = {}) {
     const p2bToken = document.getElementById("p2b-token")?.value.trim();
     if (p2bToken) payload.prompt2bot.api_token = p2bToken;
     const result = await api.saveSettings(payload);
-    patch({ settings: result.settings });
+    patch({
+      settings: result.settings,
+      ...(result.limits ? { limits: result.limits } : {}),
+      ...(result.quota ? { quota: result.quota } : {}),
+    });
     fillImageSettings(result.settings);
     fillP2bSettings(result.settings);
+    fillLimitsSettings();
+    renderSettingsPlanSummary();
+    renderPlansModal();
     const keyStatus = document.getElementById("key-status");
     if (keyStatus && result.settings.has_key) {
       keyStatus.textContent = "Key saved. It stays on this server and is only sent to your provider.";
@@ -840,14 +1068,30 @@ export function initSettings() {
     savePreferredStores([]);
   });
 
+  document.getElementById("btn-open-plans")?.addEventListener("click", openPlans);
+  document.getElementById("btn-settings-open-plans")?.addEventListener("click", () => {
+    closeModal("modal-settings");
+    openPlans();
+  });
+  document.addEventListener("ensemble:open-plans", openPlans);
+  document.getElementById("waitlist-form")?.addEventListener("submit", submitWaitlist);
+  document.getElementById("owner-waitlist-details")?.addEventListener("toggle", (event) => {
+    if (event.target.open && state.owner) loadOwnerWaitlist();
+  });
+
   syncCountrySwitch();
   syncCurrencySwitch();
   setSettingsTab("shops");
+  renderSettingsPlanSummary();
+  renderPlansModal();
 
   onChange(() => {
     syncCurrencySwitch();
     syncCountrySwitch();
     renderVendors();
+    renderSettingsPlanSummary();
+    renderPlansModal();
+    if (state.owner) fillLimitsSettings();
     setSettingsTab(activeTab);
   });
 }

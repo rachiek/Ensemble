@@ -18,6 +18,7 @@ let lastP2bKey = "";
 let syncing = false;
 let syncAgain = false;
 let syncTimers = [];
+let chatLimitNotice = "";
 let p2bState = p2bSnapshot();
 
 function clearSyncTimers() {
@@ -138,6 +139,19 @@ function noticeMarkup(title, text, retry = false) {
   </div>`;
 }
 
+function limitNoticeMarkup(text) {
+  return `<div class="msg msg--assistant msg--limit">
+    <span class="msg__avatar" aria-hidden="true">E</span>
+    <div class="msg__body">
+      <span class="msg__label">Daily limit</span>
+      <div class="msg__text" dir="auto">${escapeHtml(text)}</div>
+      <div class="msg__actions">
+        <button type="button" class="action-pill action-pill--accent" data-open-plans>See Plus plan</button>
+      </div>
+    </div>
+  </div>`;
+}
+
 function threadMessages() {
   if (p2bActive()) return p2bState.thread || [];
   if (p2bEnabled()) return [];
@@ -166,13 +180,16 @@ export function renderChat() {
       true,
     );
   }
+  if (chatLimitNotice) {
+    html += limitNoticeMarkup(chatLimitNotice);
+  }
   if (el.__lastMessagesHtml !== html) {
     el.__lastMessagesHtml = html;
     el.innerHTML = html;
   }
 
-  const signature = `${p2bState.status}:${messages.length}:${messages[messages.length - 1]?.id || ""}`;
-  if (intro) intro.classList.toggle("is-hidden", messages.length > 0 || (p2bEnabled() && !p2bReady()));
+  const signature = `${p2bState.status}:${messages.length}:${messages[messages.length - 1]?.id || ""}:${chatLimitNotice}`;
+  if (intro) intro.classList.toggle("is-hidden", messages.length > 0 || Boolean(chatLimitNotice) || (p2bEnabled() && !p2bReady()));
   renderPromptChips();
   updateEngineLabel();
 
@@ -324,6 +341,8 @@ async function syncBoard() {
       ...(data.looks ? { looks: data.looks } : {}),
       ...(data.vendors && !editingModal ? { vendors: data.vendors } : {}),
       ...(data.settings ? { settings: data.settings } : {}),
+      ...(data.limits ? { limits: data.limits } : {}),
+      ...(data.quota ? { quota: data.quota } : {}),
     };
     const updates = {};
     for (const [key, value] of Object.entries(candidate)) {
@@ -349,6 +368,10 @@ function openSettings(tab = "engine") {
   document.dispatchEvent(new CustomEvent("ensemble:open-settings", { detail: { tab } }));
 }
 
+function openPlans() {
+  document.dispatchEvent(new CustomEvent("ensemble:open-plans"));
+}
+
 async function sendWithP2b(content, input) {
   busy = true;
   const sendButton = document.getElementById("chat-send");
@@ -359,6 +382,9 @@ async function sendWithP2b(content, input) {
   }
   setTyping(true);
   try {
+    const quotaResult = await api.checkChatQuota();
+    if (quotaResult?.quota) patch({ quota: quotaResult.quota });
+    chatLimitNotice = "";
     await p2bSend(content);
     await syncBoard();
   } catch (error) {
@@ -366,8 +392,17 @@ async function sendWithP2b(content, input) {
       input.value = content;
       autoGrow(input);
     }
-    toast(error.message, true);
-    if (state.owner && /not connected|not ready/i.test(error.message)) openSettings("engine");
+    if (error.status === 429) {
+      if (error.data?.quota) patch({ quota: error.data.quota });
+      chatLimitNotice =
+        error.message ||
+        "You've reached today's stylist message limit. Come back tomorrow or join the Plus waitlist.";
+      renderChat();
+      toast(chatLimitNotice, true);
+    } else {
+      toast(error.message, true);
+      if (state.owner && /not connected|not ready/i.test(error.message)) openSettings("engine");
+    }
   } finally {
     busy = false;
     if (sendButton) sendButton.disabled = false;
@@ -419,6 +454,7 @@ async function sendMessage(text) {
 
   try {
     const result = await api.chat(content);
+    chatLimitNotice = "";
     patch({
       chat: result.chat,
       wardrobe: result.wardrobe,
@@ -426,11 +462,18 @@ async function sendMessage(text) {
       profile: result.profile,
       ...(result.saved ? { saved: result.saved } : {}),
       ...(result.vendors ? { vendors: result.vendors } : {}),
+      ...(result.quota ? { quota: result.quota } : {}),
     });
   } catch (error) {
     // Roll back the optimistic message so the thread matches the server.
     const messages = state.chat.messages;
     if (messages.length && messages[messages.length - 1].role === "user") messages.pop();
+    if (error.status === 429) {
+      if (error.data?.quota) patch({ quota: error.data.quota });
+      chatLimitNotice =
+        error.message ||
+        "You've reached today's stylist message limit. Come back tomorrow or join the Plus waitlist.";
+    }
     renderChat();
     if (input) {
       input.value = content;
@@ -488,6 +531,7 @@ export function initChat() {
   document.getElementById("messages")?.addEventListener("click", (event) => {
     const settingsBtn = event.target.closest("[data-open-settings]");
     if (settingsBtn) openSettings(settingsBtn.dataset.openSettings || "engine");
+    if (event.target.closest("[data-open-plans]")) openPlans();
     if (event.target.closest("[data-retry-chat]")) {
       p2bStart(state.settings?.prompt2bot || {});
     }
@@ -521,6 +565,7 @@ export function initChat() {
 
   document.addEventListener("ensemble:chat-reset", () => {
     clearSyncTimers();
+    chatLimitNotice = "";
     p2bReset();
     renderChat();
     toast("Started a new prompt2bot conversation.");
