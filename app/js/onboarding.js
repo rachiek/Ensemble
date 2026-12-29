@@ -1,6 +1,14 @@
 import { api } from "./api.js";
 import { closeModal, escapeHtml, openModal, round1, toast } from "./dom.js";
-import { beginProfileEdit, endProfileEdit, patch, state } from "./state.js";
+import {
+  applyDocumentLanguage,
+  getLanguage,
+  persistLanguageLocal,
+  t,
+  tCountry,
+  tUnit,
+} from "./i18n.js";
+import { beginProfileEdit, emit, endProfileEdit, onChange, patch, state } from "./state.js";
 
 const STORAGE_KEY = "ens_onboarding_done";
 const TOTAL_STEPS = 4;
@@ -41,11 +49,13 @@ const COUNTRY_META = {
 let step = 1;
 let budgetEdited = false;
 let shoeSystemTouched = false;
+let langTouched = false;
 let busy = false;
 let onDoneNavigate = null;
 
 const draft = {
   country: "IL",
+  language: "he",
   currency: "ILS",
   unit: "cm",
   gender: "neutral",
@@ -138,12 +148,36 @@ function renderShoeUI() {
   }
 }
 
+function renderLanguageUI() {
+  document.querySelectorAll("#modal-onboarding [data-ob-lang]").forEach((btn) => {
+    const active = btn.dataset.obLang === draft.language;
+    btn.classList.toggle("is-active", active);
+    btn.setAttribute("aria-pressed", active ? "true" : "false");
+  });
+}
+
+function selectLanguage(nextLang, { userTriggered = true } = {}) {
+  const code = nextLang === "en" ? "en" : "he";
+  if (userTriggered) langTouched = true;
+  draft.language = code;
+  persistLanguageLocal(code);
+  if (state.profile) {
+    state.profile = { ...state.profile, language: code };
+  }
+  applyDocumentLanguage(code);
+  renderLanguageUI();
+  renderMeasurementUnitsUI();
+  renderStoresUI();
+  emit();
+}
+
 function renderMeasurementUnitsUI() {
   const meta = metaFor(draft.country);
+  const unitLabel = tUnit(draft.unit);
   const unitHint = document.getElementById("ob-measure-unit-hint");
-  if (unitHint) unitHint.textContent = `in ${draft.unit}`;
+  if (unitHint) unitHint.textContent = t("ob.in_unit", { unit: unitLabel });
   document.querySelectorAll("#modal-onboarding [data-ob-unit]").forEach((el) => {
-    el.textContent = draft.unit;
+    el.textContent = unitLabel;
   });
   for (const input of measureInputs()) {
     const key = input.dataset.obMeasure;
@@ -201,27 +235,26 @@ function renderStoresUI() {
   const validSet = new Set(stores.map((s) => s.domain));
   draft.preferred_stores = draft.preferred_stores.filter((domain) => validSet.has(domain));
 
-  const meta = metaFor(draft.country);
   const total = stores.length;
   const selectedCount = draft.preferred_stores.length;
 
   const countryEl = document.getElementById("ob-stores-country");
-  if (countryEl) countryEl.textContent = meta.name;
+  if (countryEl) countryEl.textContent = tCountry(draft.country);
 
   const subEl = document.getElementById("ob-stores-sub");
   if (subEl) {
     subEl.textContent = total
-      ? `Pick your favorite stores — or skip to shop all ${total} stores.`
-      : "Pick your favorite stores — or skip to shop all local stores.";
+      ? t("ob.stores_sub_count", { count: total })
+      : t("ob.stores_sub_generic");
   }
 
   const countEl = document.getElementById("ob-stores-count");
   if (countEl) {
     countEl.textContent = selectedCount
-      ? `${selectedCount} selected`
+      ? t("ob.stores_selected", { count: selectedCount })
       : total
-        ? `All ${total} stores`
-        : "All stores";
+        ? t("ob.stores_all_count", { count: total })
+        : t("ob.stores_all");
   }
 
   const clearBtn = document.getElementById("ob-stores-clear");
@@ -309,6 +342,10 @@ function selectCountry(nextCountry) {
     if (budgetInput) budgetInput.value = String(nextMeta.defaultBudget);
   }
 
+  if (!langTouched) {
+    selectLanguage(code === "US" ? "en" : "he", { userTriggered: false });
+  }
+
   renderCountryUI();
   renderShoeUI();
   renderMeasurementUnitsUI();
@@ -322,6 +359,12 @@ function hydrateDraftFromProfile() {
   const meta = metaFor(country);
 
   draft.country = country;
+  draft.language =
+    source.language === "he" || source.language === "en"
+      ? source.language
+      : country === "US"
+        ? "en"
+        : "he";
   draft.currency = meta.currency;
   draft.unit = meta.unit;
   draft.gender = ["female", "male", "neutral"].includes(source.gender) ? source.gender : "neutral";
@@ -343,6 +386,7 @@ function hydrateDraftFromProfile() {
 
   budgetEdited = false;
   shoeSystemTouched = false;
+  langTouched = false;
   step = 1;
 
   const shoeInput = document.getElementById("ob-shoe-size");
@@ -354,6 +398,7 @@ function hydrateDraftFromProfile() {
   if (budgetInput) budgetInput.value = String(draft.budget);
 
   renderCountryUI();
+  renderLanguageUI();
   renderGenderUI();
   renderAgeUI();
   renderFitUI();
@@ -368,6 +413,7 @@ function hydrateDraftFromProfile() {
 function buildSubmitPayload() {
   const payload = {
     country: draft.country,
+    language: draft.language,
     currency: draft.currency,
     unit: draft.unit,
     gender: draft.gender,
@@ -414,7 +460,11 @@ async function skipOnboarding() {
   if (typeof onDoneNavigate === "function") onDoneNavigate();
   beginProfileEdit();
   try {
-    const result = await api.saveProfile({ onboarding_completed: true, preferred_stores: [] });
+    const result = await api.saveProfile({
+      onboarding_completed: true,
+      preferred_stores: [],
+      ...(langTouched ? { language: draft.language } : {}),
+    });
     patch({
       profile: result.profile,
       wardrobe: result.wardrobe,
@@ -434,10 +484,10 @@ async function completeOnboarding() {
   if (busy || !isOpen()) return;
   busy = true;
   const finishBtn = document.getElementById("ob-finish");
-  const originalLabel = finishBtn?.textContent || "Meet my stylist";
+  const originalLabel = finishBtn?.textContent || t("ob.finish");
   if (finishBtn) {
     finishBtn.disabled = true;
-    finishBtn.textContent = "Saving brief…";
+    finishBtn.textContent = t("ob.saving");
   }
 
   markDoneInStorage();
@@ -453,15 +503,15 @@ async function completeOnboarding() {
     });
     closeModal("modal-onboarding");
     if (typeof onDoneNavigate === "function") onDoneNavigate();
-    toast("Your stylist brief is ready.");
+    toast(t("ob.ready_toast"));
   } catch (error) {
-    toast(error.message || "Could not save your preferences.", true);
+    toast(error.message || t("ob.save_error_toast"), true);
   } finally {
     endProfileEdit();
     busy = false;
     if (finishBtn) {
       finishBtn.disabled = false;
-      finishBtn.textContent = originalLabel;
+      finishBtn.textContent = t("ob.finish") || originalLabel;
     }
   }
 }
@@ -488,6 +538,11 @@ export function initOnboarding({ openStylist } = {}) {
     const countryBtn = event.target.closest("[data-ob-country]");
     if (countryBtn) {
       selectCountry(countryBtn.dataset.obCountry);
+      return;
+    }
+    const langBtn = event.target.closest("[data-ob-lang]");
+    if (langBtn) {
+      selectLanguage(langBtn.dataset.obLang, { userTriggered: true });
       return;
     }
     const genderBtn = event.target.closest("[data-ob-gender]");
@@ -586,6 +641,17 @@ export function initOnboarding({ openStylist } = {}) {
     if (event.key === "Escape" && isOpen()) {
       event.preventDefault();
       skipOnboarding();
+    }
+  });
+
+  onChange(() => {
+    if (!isOpen()) return;
+    const currentLang = getLanguage();
+    if (currentLang !== draft.language) {
+      draft.language = currentLang;
+      renderLanguageUI();
+      renderMeasurementUnitsUI();
+      renderStoresUI();
     }
   });
 

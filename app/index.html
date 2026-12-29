@@ -6,8 +6,17 @@
 <title>Ensemble — AI Stylist</title>
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;1,9..40,400&display=swap" rel="stylesheet" />
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;1,9..40,400&family=Frank+Ruhl+Libre:wght@400;500;600;700&family=Heebo:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
 <link rel="stylesheet" href="/css/styles.css" />
+<script>
+  try {
+    var l = localStorage.getItem("ens_lang");
+    if (l === "he" || l === "en") {
+      document.documentElement.lang = l;
+      document.documentElement.dir = l === "he" ? "rtl" : "ltr";
+    }
+  } catch (e) {}
+</script>
 </head>
 <body>
 
@@ -18,23 +27,26 @@
     <span class="brand__mark" aria-hidden="true">E</span>
     <div class="brand__text">
       <h1>Ensemble</h1>
-      <p>AI stylist · private fitting room</p>
+      <p data-i18n="brand.subtitle">AI stylist · private fitting room</p>
     </div>
   </div>
 
-  <nav class="viewnav" aria-label="Views">
-    <button class="viewnav__btn is-active" data-view="stylist">Stylist</button>
-    <button class="viewnav__btn" data-view="wardrobe">Wardrobe</button>
-    <button class="viewnav__btn" data-view="saved">Saved <span class="viewnav__count" id="saved-nav-count" hidden>0</span></button>
+  <nav class="viewnav" aria-label="Views" data-i18n-aria="nav.views_aria">
+    <button class="viewnav__btn is-active" data-view="stylist" data-i18n="nav.stylist">Stylist</button>
+    <button class="viewnav__btn" data-view="wardrobe" data-i18n="nav.wardrobe">Wardrobe</button>
+    <button class="viewnav__btn" data-view="saved"><span data-i18n="nav.saved">Saved</span> <span class="viewnav__count" id="saved-nav-count" hidden>0</span></button>
   </nav>
 
   <div class="masthead__tools">
-    <button id="budget-chip" class="budget-chip" title="Set your per-outfit budget">
-      <span class="budget-chip__label">Budget</span>
+    <button id="btn-lang-toggle" type="button" class="lang-toggle" aria-label="Switch language" aria-pressed="false" title="Switch language (עברית / English)">
+      <span data-lang-opt="he">עב</span><span class="lang-toggle__sep" aria-hidden="true">/</span><span data-lang-opt="en" class="is-active">EN</span>
+    </button>
+    <button id="budget-chip" class="budget-chip" title="Set your per-outfit budget" data-i18n-title="header.budget_title">
+      <span class="budget-chip__label" data-i18n="header.budget_label">Budget</span>
       <span class="budget-chip__value" id="budget-chip-value">—</span>
     </button>
-    <button id="btn-profile" class="btn btn--line btn--profile" title="Measurements, fit &amp; style notes">Fit &amp; Sizes</button>
-    <button id="btn-settings" class="icon-btn" aria-label="Settings" title="Settings">
+    <button id="btn-profile" class="btn btn--line btn--profile" title="Measurements, fit &amp; style notes" data-i18n="header.fit_sizes" data-i18n-title="header.fit_sizes_title">Fit &amp; Sizes</button>
+    <button id="btn-settings" class="icon-btn" aria-label="Settings" title="Settings" data-i18n-aria="header.settings_title" data-i18n-title="header.settings_title">
       <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4">
         <circle cx="12" cy="12" r="3.2"/>
         <path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09A1.7 1.7 0 0 0 9 19.36a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.64 15a1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.64 9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.64a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.55 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.36 9v.09a1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1z"/>
@@ -51,9 +63,9 @@
     <div class="view is-active" id="view-stylist">
       <div class="chat-scroll" id="chat-scroll">
         <div class="chat-intro" id="chat-intro">
-          <p class="eyebrow">At your service</p>
-          <h2>“Tell me where you're going.<br /><em>I'll dress you for it.</em>”</h2>
-          <p class="chat-intro__body">
+          <p class="eyebrow" data-i18n="chat.eyebrow">At your service</p>
+          <h2 data-i18n-html="chat.headline_html">“Tell me where you're going.<br /><em>I'll dress you for it.</em>”</h2>
+          <p class="chat-intro__body" data-i18n="chat.intro_body">
             Real pieces from live Israeli &amp; global shops, sized to your measurements and styled to your budget.
           </p>
           <div class="prompt-chips" id="prompt-chips">
@@ -66,10 +78,10 @@
 
         <div id="model-banner" class="model-banner is-hidden">
           <div>
-            <strong>Connect a model to start styling.</strong>
-            <p>Add an API key or finish prompt2bot setup in Settings.</p>
+            <strong data-i18n="chat.model_banner_title">Connect a model to start styling.</strong>
+            <p data-i18n="chat.model_banner_body">Add an API key or finish prompt2bot setup in Settings.</p>
           </div>
-          <button class="btn btn--primary btn--sm" id="btn-banner-settings">Add key</button>
+          <button class="btn btn--primary btn--sm" id="btn-banner-settings" data-i18n="chat.model_banner_btn">Add key</button>
         </div>
 
         <div class="messages" id="messages" aria-live="polite"></div>
@@ -77,23 +89,23 @@
         <div class="typing is-hidden" id="typing" aria-hidden="true">
           <span class="typing__mark">E</span>
           <span class="typing__dots"><i></i><i></i><i></i></span>
-          <span class="typing__label" id="typing-label">reading the room</span>
+          <span class="typing__label" id="typing-label" data-i18n="chat.typing_0">reading the room</span>
         </div>
       </div>
 
       <form class="composer" id="composer" autocomplete="off">
-        <textarea id="chat-input" dir="auto" rows="1" placeholder="Ask for a look, a colour, a second opinion…" maxlength="1600"></textarea>
-        <button type="submit" id="chat-send" class="composer__send" aria-label="Send message">
+        <textarea id="chat-input" dir="auto" rows="1" placeholder="Ask for a look, a colour, a second opinion…" data-i18n-placeholder="chat.placeholder" maxlength="1600"></textarea>
+        <button type="submit" id="chat-send" class="composer__send" aria-label="Send message" data-i18n-aria="chat.send_aria">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
             <path d="M4 12h15M13 6l6 6-6 6"/>
           </svg>
         </button>
       </form>
       <div class="composer__foot">
-        <p class="composer__hint"><span id="chat-engine">Ensemble</span> · Enter to send · Shift + Enter for a new line</p>
+        <p class="composer__hint"><span id="chat-engine">Ensemble</span> <span data-i18n="chat.hint_suffix">· Enter to send · Shift + Enter for a new line</span></p>
         <div class="composer__foot-actions">
-          <button type="button" class="text-link composer__plans" id="btn-open-plans">Plans</button>
-          <button type="button" class="text-link composer__clear" id="btn-clear-chat">Clear chat</button>
+          <button type="button" class="text-link composer__plans" id="btn-open-plans" data-i18n="chat.plans_link">Plans</button>
+          <button type="button" class="text-link composer__clear" id="btn-clear-chat" data-i18n="chat.clear_link">Clear chat</button>
         </div>
       </div>
     </div>
@@ -102,8 +114,8 @@
       <div class="wardrobe-scroll">
         <div class="section-head">
           <div>
-            <p class="eyebrow">Live catalog</p>
-            <h2>Find a piece</h2>
+            <p class="eyebrow" data-i18n="wardrobe.eyebrow">Live catalog</p>
+            <h2 data-i18n="wardrobe.title">Find a piece</h2>
           </div>
           <span class="count-pill" id="wardrobe-count">0 stores</span>
         </div>
@@ -112,17 +124,17 @@
           <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
             <circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>
           </svg>
-          <input id="search-input" dir="auto" type="search" placeholder="Search stores or paste a product link…" />
-          <select id="search-vendor" aria-label="Store"><option value="">All stores</option></select>
-          <button type="submit" id="search-submit" class="btn btn--ink btn--sm">Search</button>
+          <input id="search-input" dir="auto" type="search" placeholder="Search stores or paste a product link…" data-i18n-placeholder="wardrobe.search_placeholder" />
+          <select id="search-vendor" aria-label="Store" data-i18n-aria="wardrobe.store_aria"><option value="">All stores</option></select>
+          <button type="submit" id="search-submit" class="btn btn--ink btn--sm" data-i18n="wardrobe.search_btn">Search</button>
         </form>
 
         <div id="search-status" class="search-status is-hidden"></div>
         <div id="search-results" class="result-grid"></div>
         <div id="search-empty" class="search-empty">
           <span aria-hidden="true">◇</span>
-          <p>Search the live rail or paste a link.</p>
-          <small>Type keywords to search connected shops, or paste any product URL to import it straight onto your look.</small>
+          <p data-i18n="wardrobe.empty_title">Search the live rail or paste a link.</p>
+          <small data-i18n="wardrobe.empty_body">Type keywords to search connected shops, or paste any product URL to import it straight onto your look.</small>
         </div>
       </div>
     </div>
@@ -131,29 +143,29 @@
       <div class="wardrobe-scroll">
         <div class="section-head">
           <div>
-            <p class="eyebrow">The shopping list</p>
-            <h2>Saved pieces</h2>
+            <p class="eyebrow" data-i18n="saved.eyebrow">The shopping list</p>
+            <h2 data-i18n="saved.title">Saved pieces</h2>
           </div>
           <span class="count-pill" id="saved-count">0 pieces</span>
         </div>
 
         <div id="saved-empty" class="empty-rail">
           <span aria-hidden="true">◇</span>
-          <p>Nothing saved yet.</p>
-          <small>Save pieces from your look or the Wardrobe and they'll collect here with a running total.</small>
+          <p data-i18n="saved.empty_title">Nothing saved yet.</p>
+          <small data-i18n="saved.empty_body">Save pieces from your look or the Wardrobe and they'll collect here with a running total.</small>
         </div>
 
         <div id="saved-list" class="saved-list"></div>
 
         <div class="saved-cart is-hidden" id="saved-cart">
           <div class="saved-cart__total">
-            <span class="meta-label">Total to buy</span>
+            <span class="meta-label" data-i18n="saved.total_label">Total to buy</span>
             <strong id="saved-total">—</strong>
           </div>
-          <button class="btn btn--ghost btn--sm" id="btn-clear-saved">Clear saved pieces</button>
+          <button class="btn btn--ghost btn--sm" id="btn-clear-saved" data-i18n="saved.clear_btn">Clear saved pieces</button>
         </div>
 
-        <p class="visitor-hint" id="visitor-hint">Saved to your private session</p>
+        <p class="visitor-hint" id="visitor-hint" data-i18n="saved.visitor_hint">Saved to your private session</p>
       </div>
     </div>
   </section>
@@ -162,27 +174,27 @@
   <section class="col col--look" id="col-look">
     <div class="look-head">
       <div>
-        <p class="eyebrow">The look</p>
+        <p class="eyebrow" data-i18n="board.eyebrow">The look</p>
         <h2 id="look-title">An unwritten edit</h2>
       </div>
       <div class="look-head__tools">
-        <div class="board-toggle" role="group" aria-label="Board view">
-          <button type="button" data-board-view="cards">Cards</button>
-          <button type="button" data-board-view="mannequin">Mannequin</button>
+        <div class="board-toggle" role="group" aria-label="Board view" data-i18n-aria="board.view_aria">
+          <button type="button" data-board-view="cards" data-i18n="board.view_cards">Cards</button>
+          <button type="button" data-board-view="mannequin" data-i18n="board.view_mannequin">Mannequin</button>
         </div>
         <div class="harmony harmony--empty" id="harmony">
           <span class="harmony__score" id="harmony-score">—</span>
-          <span class="harmony__label" id="harmony-label">colour story</span>
+          <span class="harmony__label" id="harmony-label" data-i18n="board.colour_story">colour story</span>
         </div>
       </div>
     </div>
 
     <div class="lookbook is-hidden" id="lookbook">
       <div class="lookbook__head">
-        <span class="meta-label">Saved looks</span>
-        <span class="lookbook__hint">Tap a look to load it</span>
+        <span class="meta-label" data-i18n="board.saved_looks">Saved looks</span>
+        <span class="lookbook__hint" data-i18n="board.saved_looks_hint">Tap a look to load it</span>
       </div>
-      <div class="lookbook__rail" id="lookbook-rail" aria-label="Saved looks"></div>
+      <div class="lookbook__rail" id="lookbook-rail" aria-label="Saved looks" data-i18n-aria="board.saved_looks"></div>
     </div>
 
     <div class="look-canvas" id="look-canvas">
@@ -190,8 +202,8 @@
         <div class="look-empty__art" aria-hidden="true">
           <i></i><i></i><i></i>
         </div>
-        <p class="look-empty__title">Your board is clear.</p>
-        <p class="look-empty__body">Ask the stylist for a look, or add pieces from the Wardrobe.<br />They'll be arranged here as cards.</p>
+        <p class="look-empty__title" data-i18n="board.empty_title">Your board is clear.</p>
+        <p class="look-empty__body" data-i18n-html="board.empty_body_html">Ask the stylist for a look, or add pieces from the Wardrobe.<br />They'll be arranged here as cards.</p>
       </div>
     </div>
 
@@ -199,15 +211,15 @@
       <div class="look-summary-bar">
         <div class="budget-block">
           <div class="budget-block__top">
-            <span class="meta-label">Outfit total</span>
-            <span class="budget-block__figures"><strong id="budget-total">—</strong><span id="budget-limit">no budget set</span></span>
+            <span class="meta-label" data-i18n="board.outfit_total">Outfit total</span>
+            <span class="budget-block__figures"><strong id="budget-total">—</strong><span id="budget-limit" data-i18n="board.no_budget_set">no budget set</span></span>
           </div>
           <div class="budget-track"><i id="budget-bar" style="width:0%"></i></div>
           <p class="budget-caption" id="budget-caption">No cap yet — set a budget.</p>
         </div>
 
         <div class="palette-row">
-          <span class="meta-label">Palette</span>
+          <span class="meta-label" data-i18n="board.palette">Palette</span>
           <div class="palette" id="palette"><span class="palette__empty">—</span></div>
         </div>
       </div>
@@ -216,25 +228,25 @@
 
       <details class="size-disclosure" id="size-block">
         <summary class="size-disclosure__summary">
-          <span class="meta-label">Size notes <span id="size-notes-count"></span></span>
+          <span class="meta-label"><span data-i18n="board.size_notes">Size notes</span> <span id="size-notes-count"></span></span>
           <span class="size-disclosure__chevron" aria-hidden="true"></span>
         </summary>
-        <div id="size-list" class="size-list"><p class="muted">Add pieces to see size matches from your measurements.</p></div>
+        <div id="size-list" class="size-list"><p class="muted" data-i18n="board.empty_sizes">Add pieces to see size matches from your measurements.</p></div>
       </details>
 
       <div class="look-actions">
-        <button class="btn btn--primary" id="btn-save-look" type="button">Save look</button>
-        <button class="btn btn--line" id="btn-clear-look" type="button">Clear</button>
+        <button class="btn btn--primary" id="btn-save-look" type="button" data-i18n="board.save_look">Save look</button>
+        <button class="btn btn--line" id="btn-clear-look" type="button" data-i18n="board.clear">Clear</button>
       </div>
     </div>
   </section>
 </main>
 
-<nav class="mobilenav" aria-label="Mobile navigation">
-  <button class="mobilenav__btn is-active" data-mobile="stylist">Stylist</button>
-  <button class="mobilenav__btn" data-mobile="look">Look</button>
-  <button class="mobilenav__btn" data-mobile="wardrobe">Wardrobe</button>
-  <button class="mobilenav__btn" data-mobile="saved">Saved</button>
+<nav class="mobilenav" aria-label="Mobile navigation" data-i18n-aria="nav.mobile_aria">
+  <button class="mobilenav__btn is-active" data-mobile="stylist" data-i18n="nav.stylist">Stylist</button>
+  <button class="mobilenav__btn" data-mobile="look" data-i18n="nav.look">Look</button>
+  <button class="mobilenav__btn" data-mobile="wardrobe" data-i18n="nav.wardrobe">Wardrobe</button>
+  <button class="mobilenav__btn" data-mobile="saved" data-i18n="nav.saved">Saved</button>
 </nav>
 
 <!-- PROFILE / FIT & SIZES MODAL -->
@@ -243,85 +255,85 @@
   <div class="modal__card modal__card--wide" role="dialog" aria-modal="true" aria-labelledby="profile-title">
     <div class="modal__head">
       <div>
-        <p class="eyebrow">Your fit</p>
-        <h2 id="profile-title">Fit &amp; sizes</h2>
+        <p class="eyebrow" data-i18n="profile.eyebrow">Your fit</p>
+        <h2 id="profile-title" data-i18n="profile.title">Fit &amp; sizes</h2>
       </div>
-      <button class="icon-btn" data-close-modal aria-label="Close">×</button>
+      <button class="icon-btn" data-close-modal aria-label="Close" data-i18n-aria="profile.close_aria">×</button>
     </div>
 
     <form id="profile-form" class="modal__body">
-      <div class="unit-toggle" role="group" aria-label="Units">
-        <button type="button" data-unit="cm" class="is-active">Centimetres</button>
-        <button type="button" data-unit="in">Inches</button>
+      <div class="unit-toggle" role="group" aria-label="Units" data-i18n-aria="profile.units_aria">
+        <button type="button" data-unit="cm" class="is-active" data-i18n="profile.unit_cm">Centimetres</button>
+        <button type="button" data-unit="in" data-i18n="profile.unit_in">Inches</button>
       </div>
 
       <div class="field-grid field-grid--three">
-        <label class="field"><span>Gender</span>
-          <select data-profile="gender" aria-label="Gender">
-            <option value="neutral">Unisex / any</option>
-            <option value="female">Women</option>
-            <option value="male">Men</option>
+        <label class="field"><span data-i18n="profile.gender">Gender</span>
+          <select data-profile="gender" aria-label="Gender" data-i18n-aria="profile.gender">
+            <option value="neutral" data-i18n="profile.gender_neutral">Unisex / any</option>
+            <option value="female" data-i18n="profile.gender_female">Women</option>
+            <option value="male" data-i18n="profile.gender_male">Men</option>
           </select>
         </label>
-        <label class="field"><span>Age range <em>optional</em></span>
-          <select data-profile="age_range" aria-label="Age range">
-            <option value="">Not specified</option>
+        <label class="field"><span><span data-i18n="profile.age_range">Age range</span> <em data-i18n="profile.optional">optional</em></span>
+          <select data-profile="age_range" aria-label="Age range" data-i18n-aria="profile.age_range">
+            <option value="" data-i18n="profile.not_specified">Not specified</option>
             <option value="18-24">18–24</option>
             <option value="25-34">25–34</option>
             <option value="35-44">35–44</option>
             <option value="45+">45+</option>
           </select>
         </label>
-        <label class="field"><span>Fit preference</span>
+        <label class="field"><span data-i18n="profile.fit_pref">Fit preference</span>
           <select data-profile="fit">
-            <option value="fitted">Close to the body</option>
-            <option value="regular">True to size</option>
-            <option value="relaxed">Relaxed</option>
-            <option value="oversized">Oversized</option>
+            <option value="fitted" data-i18n="profile.fit_fitted">Close to the body</option>
+            <option value="regular" data-i18n="profile.fit_regular">True to size</option>
+            <option value="relaxed" data-i18n="profile.fit_relaxed">Relaxed</option>
+            <option value="oversized" data-i18n="profile.fit_oversized">Oversized</option>
           </select>
         </label>
       </div>
 
       <div class="field field--block">
-        <span>Style vibe <em>optional · pick up to 2</em></span>
-        <div class="vibe-chips" id="profile-vibes" role="group" aria-label="Style vibe">
-          <button type="button" class="vibe-chip" data-profile-vibe="Everyday" aria-pressed="false">Everyday</button>
-          <button type="button" class="vibe-chip" data-profile-vibe="Smart" aria-pressed="false">Smart</button>
-          <button type="button" class="vibe-chip" data-profile-vibe="Night out" aria-pressed="false">Night out</button>
-          <button type="button" class="vibe-chip" data-profile-vibe="Minimalist" aria-pressed="false">Minimalist</button>
-          <button type="button" class="vibe-chip" data-profile-vibe="Streetwear" aria-pressed="false">Streetwear</button>
+        <span><span data-i18n="profile.style_vibe">Style vibe</span> <em data-i18n="profile.pick_up_to_2">optional · pick up to 2</em></span>
+        <div class="vibe-chips" id="profile-vibes" role="group" aria-label="Style vibe" data-i18n-aria="profile.style_vibe">
+          <button type="button" class="vibe-chip" data-profile-vibe="Everyday" data-i18n="vibe.Everyday" aria-pressed="false">Everyday</button>
+          <button type="button" class="vibe-chip" data-profile-vibe="Smart" data-i18n="vibe.Smart" aria-pressed="false">Smart</button>
+          <button type="button" class="vibe-chip" data-profile-vibe="Night out" data-i18n="vibe.Night out" aria-pressed="false">Night out</button>
+          <button type="button" class="vibe-chip" data-profile-vibe="Minimalist" data-i18n="vibe.Minimalist" aria-pressed="false">Minimalist</button>
+          <button type="button" class="vibe-chip" data-profile-vibe="Streetwear" data-i18n="vibe.Streetwear" aria-pressed="false">Streetwear</button>
         </div>
       </div>
 
       <div class="field field--block">
         <div class="field-label-row">
-          <span>Preferred stores · <span id="profile-stores-country">Israel</span> <em id="profile-stores-hint">optional · all stores</em></span>
-          <button type="button" class="text-link field-clear-btn is-hidden" id="profile-stores-clear">Clear</button>
+          <span><span data-i18n="profile.preferred_stores">Preferred stores</span> · <span id="profile-stores-country">Israel</span> <em id="profile-stores-hint">optional · all stores</em></span>
+          <button type="button" class="text-link field-clear-btn is-hidden" id="profile-stores-clear" data-i18n="profile.clear">Clear</button>
         </div>
-        <div class="vibe-chips store-chips" id="profile-stores" role="group" aria-label="Preferred stores"></div>
+        <div class="vibe-chips store-chips" id="profile-stores" role="group" aria-label="Preferred stores" data-i18n-aria="profile.preferred_stores"></div>
       </div>
 
       <div class="field-grid" id="measurement-fields">
-        <label class="field field--unit"><span>Height</span><input type="number" step="0.1" data-measure="height_cm" /><i class="unit">cm</i></label>
-        <label class="field field--unit"><span>Bust / chest</span><input type="number" step="0.1" data-measure="bust_cm" /><i class="unit">cm</i></label>
-        <label class="field field--unit"><span>Waist</span><input type="number" step="0.1" data-measure="waist_cm" /><i class="unit">cm</i></label>
-        <label class="field field--unit"><span>Hips</span><input type="number" step="0.1" data-measure="hips_cm" /><i class="unit">cm</i></label>
-        <label class="field field--unit"><span>Inseam</span><input type="number" step="0.1" data-measure="inseam_cm" /><i class="unit">cm</i></label>
-        <label class="field field--unit"><span>Shoulder</span><input type="number" step="0.1" data-measure="shoulder_cm" /><i class="unit">cm</i></label>
-        <label class="field field--unit"><span>Underbust</span><input type="number" step="0.1" data-measure="underbust_cm" /><i class="unit">cm</i></label>
-        <label class="field field--unit"><span>Shoe size</span><input type="text" inputmode="decimal" data-shoe-size placeholder="38" /><i class="unit" id="shoe-size-unit">EU</i></label>
+        <label class="field field--unit"><span data-i18n="profile.height">Height</span><input type="number" step="0.1" data-measure="height_cm" /><i class="unit">cm</i></label>
+        <label class="field field--unit"><span data-i18n="profile.bust">Bust / chest</span><input type="number" step="0.1" data-measure="bust_cm" /><i class="unit">cm</i></label>
+        <label class="field field--unit"><span data-i18n="profile.waist">Waist</span><input type="number" step="0.1" data-measure="waist_cm" /><i class="unit">cm</i></label>
+        <label class="field field--unit"><span data-i18n="profile.hips">Hips</span><input type="number" step="0.1" data-measure="hips_cm" /><i class="unit">cm</i></label>
+        <label class="field field--unit"><span data-i18n="profile.inseam">Inseam</span><input type="number" step="0.1" data-measure="inseam_cm" /><i class="unit">cm</i></label>
+        <label class="field field--unit"><span data-i18n="profile.shoulder">Shoulder</span><input type="number" step="0.1" data-measure="shoulder_cm" /><i class="unit">cm</i></label>
+        <label class="field field--unit"><span data-i18n="profile.underbust">Underbust</span><input type="number" step="0.1" data-measure="underbust_cm" /><i class="unit">cm</i></label>
+        <label class="field field--unit"><span data-i18n="profile.shoe_size">Shoe size</span><input type="text" inputmode="decimal" data-shoe-size placeholder="38" /><i class="unit" id="shoe-size-unit">EU</i></label>
       </div>
 
-      <label class="field field--block"><span>What you love <em>optional</em></span>
-        <textarea data-profile="style_notes" rows="3" placeholder="e.g. Minimal, but I like one sculptural piece. Muted colours. Nothing fussy."></textarea>
+      <label class="field field--block"><span><span data-i18n="profile.love_label">What you love</span> <em data-i18n="profile.optional">optional</em></span>
+        <textarea data-profile="style_notes" dir="auto" rows="3" placeholder="e.g. Minimal, but I like one sculptural piece. Muted colours. Nothing fussy." data-i18n-placeholder="profile.love_placeholder"></textarea>
       </label>
-      <label class="field field--block"><span>To avoid <em>optional</em></span>
-        <textarea data-profile="avoid" rows="2" placeholder="e.g. yellow, spaghetti straps, polyester"></textarea>
+      <label class="field field--block"><span><span data-i18n="profile.avoid_label">To avoid</span> <em data-i18n="profile.optional">optional</em></span>
+        <textarea data-profile="avoid" dir="auto" rows="2" placeholder="e.g. yellow, spaghetti straps, polyester" data-i18n-placeholder="profile.avoid_placeholder"></textarea>
       </label>
 
       <div class="modal__foot">
-        <a class="text-link" href="#" id="link-reset-profile">Reset to average</a>
-        <button type="submit" class="btn btn--primary">Save fit</button>
+        <a class="text-link" href="#" id="link-reset-profile" data-i18n="profile.reset_average">Reset to average</a>
+        <button type="submit" class="btn btn--primary" data-i18n="profile.save_fit">Save fit</button>
       </div>
     </form>
   </div>
@@ -333,22 +345,22 @@
   <div class="modal__card" role="dialog" aria-modal="true" aria-labelledby="budget-title">
     <div class="modal__head">
       <div>
-        <p class="eyebrow">The budget</p>
-        <h2 id="budget-title">Per-outfit budget</h2>
+        <p class="eyebrow" data-i18n="budget.eyebrow">The budget</p>
+        <h2 id="budget-title" data-i18n="budget.title">Per-outfit budget</h2>
       </div>
-      <button class="icon-btn" data-close-modal aria-label="Close">×</button>
+      <button class="icon-btn" data-close-modal aria-label="Close" data-i18n-aria="profile.close_aria">×</button>
     </div>
 
     <form id="budget-form" class="modal__body">
-      <label class="field field--block field--unit"><span>Spend per outfit</span>
+      <label class="field field--block field--unit"><span data-i18n="budget.spend_label">Spend per outfit</span>
         <input id="budget-amount" type="number" step="1" min="0" inputmode="numeric" />
         <i class="unit" id="budget-modal-unit">ILS</i>
       </label>
-      <p class="settings-note">Prices use your currency from Settings. Leave the amount empty to shop without a cap.</p>
+      <p class="settings-note" data-i18n="budget.note">Prices use your currency from Settings. Leave the amount empty to shop without a cap.</p>
 
       <div class="modal__foot">
-        <button type="button" class="text-link" id="btn-budget-clear">Clear budget</button>
-        <button type="submit" class="btn btn--primary">Save budget</button>
+        <button type="button" class="text-link" id="btn-budget-clear" data-i18n="budget.clear">Clear budget</button>
+        <button type="submit" class="btn btn--primary" data-i18n="budget.save">Save budget</button>
       </div>
     </form>
   </div>
@@ -363,29 +375,29 @@
         <p class="eyebrow" id="settings-eyebrow">Preferences</p>
         <h2 id="settings-title">Shops &amp; region</h2>
       </div>
-      <button class="icon-btn" data-close-modal aria-label="Close">×</button>
+      <button class="icon-btn" data-close-modal aria-label="Close" data-i18n-aria="profile.close_aria">×</button>
     </div>
 
     <div class="modal__body">
       <div class="settings-tabs is-hidden" id="settings-tabs" role="tablist" aria-label="Settings sections">
-        <button type="button" role="tab" aria-selected="true" class="settings-tabs__btn is-active" data-settings-tab="shops">Shops</button>
-        <button type="button" role="tab" aria-selected="false" class="settings-tabs__btn" data-settings-tab="engine">Stylist &amp; Mannequin</button>
-        <button type="button" role="tab" aria-selected="false" class="settings-tabs__btn" data-settings-tab="region">Region</button>
+        <button type="button" role="tab" aria-selected="true" class="settings-tabs__btn is-active" data-settings-tab="shops" data-i18n="settings.tab_shops">Shops</button>
+        <button type="button" role="tab" aria-selected="false" class="settings-tabs__btn" data-settings-tab="engine" data-i18n="settings.tab_engine">Stylist &amp; Mannequin</button>
+        <button type="button" role="tab" aria-selected="false" class="settings-tabs__btn" data-settings-tab="region" data-i18n="settings.tab_region">Region</button>
       </div>
 
       <!-- REGION PANEL -->
       <div class="settings-panel" id="settings-panel-region">
         <div class="settings-section">
-          <span class="meta-label">Region &amp; currency</span>
-          <div class="field-grid field-grid--two">
-            <label class="field"><span>Shopping country</span>
-              <select id="country-switch" aria-label="Shopping country">
-                <option value="IL">Israel</option>
-                <option value="US">United States</option>
+          <span class="meta-label" data-i18n="settings.region_label">Region &amp; currency</span>
+          <div class="field-grid field-grid--three">
+            <label class="field"><span data-i18n="settings.country_label">Shopping country</span>
+              <select id="country-switch" aria-label="Shopping country" data-i18n-aria="settings.country_label">
+                <option value="IL" data-i18n="country.IL">Israel</option>
+                <option value="US" data-i18n="country.US">United States</option>
               </select>
             </label>
-            <label class="field"><span>Display currency</span>
-              <select id="currency-switch" aria-label="Display currency">
+            <label class="field"><span data-i18n="settings.currency_label">Display currency</span>
+              <select id="currency-switch" aria-label="Display currency" data-i18n-aria="settings.currency_label">
                 <option value="ILS">ILS (₪)</option>
                 <option value="USD">USD ($)</option>
                 <option value="EUR">EUR (€)</option>
@@ -394,20 +406,26 @@
                 <option value="AUD">AUD (A$)</option>
               </select>
             </label>
+            <label class="field"><span data-i18n="settings.language_label">Language</span>
+              <select id="language-switch" aria-label="Language" data-i18n-aria="settings.language_label">
+                <option value="he" data-i18n="settings.lang_he">עברית (Hebrew)</option>
+                <option value="en" data-i18n="settings.lang_en">English</option>
+              </select>
+            </label>
           </div>
-          <p class="settings-note">Defaults to Israel · ₪. Changing country switches the connected shop catalog.</p>
+          <p class="settings-note" data-i18n="settings.region_note">Defaults to Israel · ₪. Changing country switches the connected shop catalog.</p>
         </div>
 
         <div class="settings-divider"></div>
 
         <div class="settings-section">
-          <span class="meta-label">Plan &amp; daily limits</span>
+          <span class="meta-label" data-i18n="settings.plan_label">Plan &amp; daily limits</span>
           <div class="settings-plan-card" id="settings-plan-card">
             <div class="settings-plan-card__info">
               <strong id="settings-plan-tier">Free plan</strong>
               <span id="settings-plan-quota">3 mannequin previews · 25 messages left today</span>
             </div>
-            <button type="button" class="btn btn--line btn--sm" id="btn-settings-open-plans">Plans</button>
+            <button type="button" class="btn btn--line btn--sm" id="btn-settings-open-plans" data-i18n="settings.plans_btn">Plans</button>
           </div>
         </div>
       </div>
@@ -416,24 +434,24 @@
       <div class="settings-panel" id="settings-panel-shops">
         <div class="settings-section">
           <div class="field-label-row">
-            <span class="meta-label">Preferred stores · <span id="settings-preferred-country">Israel</span></span>
-            <button type="button" class="text-link field-clear-btn is-hidden" id="settings-preferred-clear">Clear</button>
+            <span class="meta-label"><span data-i18n="settings.preferred_stores">Preferred stores</span> · <span id="settings-preferred-country">Israel</span></span>
+            <button type="button" class="text-link field-clear-btn is-hidden" id="settings-preferred-clear" data-i18n="profile.clear">Clear</button>
           </div>
-          <div id="settings-preferred-stores" class="vibe-chips store-chips" role="group" aria-label="Preferred stores"></div>
+          <div id="settings-preferred-stores" class="vibe-chips store-chips" role="group" aria-label="Preferred stores" data-i18n-aria="settings.preferred_stores"></div>
           <p class="settings-note" id="settings-preferred-note">Searching all stores. Pick favorites to prioritize them first.</p>
         </div>
 
         <div class="settings-divider"></div>
 
         <div class="settings-section">
-          <span class="meta-label">Connected shops · <span id="vendor-country-label">Israel</span></span>
+          <span class="meta-label"><span data-i18n="settings.connected_shops">Connected shops</span> · <span id="vendor-country-label">Israel</span></span>
           <div id="vendor-list" class="vendor-list"></div>
           <div id="vendor-form" class="vendor-form">
-            <input id="vendor-domain" type="text" placeholder="shop.example.com" />
-            <input id="vendor-name" type="text" placeholder="Name (optional)" />
-            <button type="button" class="btn btn--line btn--sm" id="btn-add-vendor">Add</button>
+            <input id="vendor-domain" type="text" dir="ltr" placeholder="shop.example.com" data-i18n-placeholder="settings.vendor_domain_placeholder" />
+            <input id="vendor-name" type="text" dir="auto" placeholder="Name (optional)" data-i18n-placeholder="settings.vendor_name_placeholder" />
+            <button type="button" class="btn btn--line btn--sm" id="btn-add-vendor" data-i18n="settings.add_btn">Add</button>
           </div>
-          <p class="settings-note">Add any Shopify store with a public product feed to include it in search.</p>
+          <p class="settings-note" data-i18n="settings.shopify_note">Add any Shopify store with a public product feed to include it in search.</p>
         </div>
       </div>
 
@@ -580,18 +598,18 @@
 
       <!-- OWNER SIGN IN (visitors only) -->
       <details class="owner-login" id="owner-login-section">
-        <summary class="owner-login__summary">Owner sign in</summary>
+        <summary class="owner-login__summary" data-i18n="settings.owner_signin">Owner sign in</summary>
         <form id="owner-login-form" class="owner-login__form">
-          <input id="owner-password" type="password" autocomplete="current-password" placeholder="Owner password" aria-label="Owner password" />
-          <button type="submit" class="btn btn--primary btn--sm" id="btn-owner-login">Sign in</button>
+          <input id="owner-password" type="password" autocomplete="current-password" placeholder="Owner password" data-i18n-placeholder="settings.owner_password_placeholder" aria-label="Owner password" data-i18n-aria="settings.owner_password_placeholder" />
+          <button type="submit" class="btn btn--primary btn--sm" id="btn-owner-login" data-i18n="settings.signin_btn">Sign in</button>
         </form>
         <p class="settings-note is-error is-hidden" id="owner-login-error"></p>
       </details>
 
       <!-- OWNER SIGN OUT BAR (owner only) -->
       <div class="owner-session-bar is-hidden" id="owner-session-bar">
-        <span class="owner-session-bar__label">Signed in as owner</span>
-        <button type="button" class="text-link text-link--danger" id="btn-owner-logout">Sign out (owner)</button>
+        <span class="owner-session-bar__label" data-i18n="settings.signed_in_owner">Signed in as owner</span>
+        <button type="button" class="text-link text-link--danger" id="btn-owner-logout" data-i18n="settings.signout_owner">Sign out (owner)</button>
       </div>
     </div>
   </div>
@@ -603,10 +621,10 @@
   <div class="modal__card modal__card--wide plans-card" role="dialog" aria-modal="true" aria-labelledby="plans-title">
     <div class="modal__head">
       <div>
-        <p class="eyebrow">Plans &amp; daily limits</p>
-        <h2 id="plans-title">Style at your <em>pace.</em></h2>
+        <p class="eyebrow" data-i18n="plans.eyebrow">Plans &amp; daily limits</p>
+        <h2 id="plans-title" data-i18n-html="plans.title_html">Style at your <em>pace.</em></h2>
       </div>
-      <button class="icon-btn" data-close-modal aria-label="Close">×</button>
+      <button class="icon-btn" data-close-modal aria-label="Close" data-i18n-aria="profile.close_aria">×</button>
     </div>
 
     <div class="modal__body">
@@ -616,40 +634,40 @@
         <article class="plan-card plan-card--free">
           <div class="plan-card__head">
             <span class="plan-badge plan-badge--current" id="plan-badge-free">Current plan</span>
-            <h3>Free</h3>
-            <p class="plan-price"><strong id="plan-free-price">₪0</strong> <span>forever</span></p>
+            <h3 data-i18n="plans.free_name">Free</h3>
+            <p class="plan-price"><strong id="plan-free-price">₪0</strong> <span data-i18n="plans.forever">forever</span></p>
           </div>
           <ul class="plan-features">
-            <li><strong id="plan-free-mannequins">3</strong> mannequin previews / day</li>
-            <li><strong id="plan-free-messages">25</strong> stylist messages / day</li>
-            <li>Live local &amp; US store search with personal sizing</li>
-            <li>Cached mannequin looks are always free</li>
+            <li><strong id="plan-free-mannequins">3</strong> <span data-i18n="plans.mannequins_per_day">mannequin previews / day</span></li>
+            <li><strong id="plan-free-messages">25</strong> <span data-i18n="plans.messages_per_day">stylist messages / day</span></li>
+            <li data-i18n="plans.free_feat_3">Live local &amp; US store search with personal sizing</li>
+            <li data-i18n="plans.free_feat_4">Cached mannequin looks are always free</li>
           </ul>
         </article>
 
         <article class="plan-card plan-card--plus">
           <div class="plan-card__head">
             <span class="plan-badge plan-badge--plus" id="plan-badge-plus">Coming soon</span>
-            <h3>Plus</h3>
-            <p class="plan-price"><strong id="plan-plus-price">₪29</strong> <span>/ month</span></p>
+            <h3 data-i18n="plans.plus_name">Plus</h3>
+            <p class="plan-price"><strong id="plan-plus-price">₪29</strong> <span data-i18n="plans.per_month">/ month</span></p>
           </div>
           <ul class="plan-features">
-            <li><strong id="plan-plus-mannequins">20</strong> mannequin previews / day</li>
-            <li><strong id="plan-plus-messages">150</strong> stylist messages / day</li>
-            <li>Unlimited saved looks</li>
-            <li>Early access when Ensemble Plus opens</li>
+            <li><strong id="plan-plus-mannequins">20</strong> <span data-i18n="plans.mannequins_per_day">mannequin previews / day</span></li>
+            <li><strong id="plan-plus-messages">150</strong> <span data-i18n="plans.messages_per_day">stylist messages / day</span></li>
+            <li data-i18n="plans.plus_feat_3">Unlimited saved looks</li>
+            <li data-i18n="plans.plus_feat_4">Early access when Ensemble Plus opens</li>
           </ul>
         </article>
       </div>
 
       <div class="waitlist-box">
         <div class="waitlist-box__copy">
-          <span class="meta-label">Plus waitlist</span>
-          <p>Want more daily mannequin previews and styling chats? Leave your email and we'll invite you first when Plus opens.</p>
+          <span class="meta-label" data-i18n="plans.waitlist_label">Plus waitlist</span>
+          <p data-i18n="plans.waitlist_body">Want more daily mannequin previews and styling chats? Leave your email and we'll invite you first when Plus opens.</p>
         </div>
         <form id="waitlist-form" class="waitlist-form">
-          <input id="waitlist-email" type="email" required autocomplete="email" placeholder="you@example.com" aria-label="Email address for Plus waitlist" />
-          <button type="submit" class="btn btn--oxblood btn--sm" id="btn-waitlist-submit">Join Plus waitlist</button>
+          <input id="waitlist-email" type="email" dir="ltr" required autocomplete="email" placeholder="you@example.com" data-i18n-placeholder="plans.waitlist_placeholder" aria-label="Email address for Plus waitlist" />
+          <button type="submit" class="btn btn--oxblood btn--sm" id="btn-waitlist-submit" data-i18n="plans.waitlist_btn">Join Plus waitlist</button>
         </form>
         <p class="waitlist-status is-hidden" id="waitlist-status" role="status" aria-live="polite"></p>
       </div>
@@ -664,55 +682,61 @@
 
     <div class="ob-topbar">
       <ol class="ob-steps" aria-label="Onboarding steps">
-        <li><button type="button" class="ob-step is-active" data-ob-jump="1"><span>01</span> Where &amp; who</button></li>
-        <li><button type="button" class="ob-step" data-ob-jump="2"><span>02</span> Quick fit</button></li>
-        <li><button type="button" class="ob-step" data-ob-jump="3"><span>03</span> Budget &amp; vibe</button></li>
-        <li><button type="button" class="ob-step" data-ob-jump="4"><span>04</span> Stores</button></li>
+        <li><button type="button" class="ob-step is-active" data-ob-jump="1"><span>01</span> <em data-i18n="ob.step_1_nav">Where &amp; who</em></button></li>
+        <li><button type="button" class="ob-step" data-ob-jump="2"><span>02</span> <em data-i18n="ob.step_2_nav">Quick fit</em></button></li>
+        <li><button type="button" class="ob-step" data-ob-jump="3"><span>03</span> <em data-i18n="ob.step_3_nav">Budget &amp; vibe</em></button></li>
+        <li><button type="button" class="ob-step" data-ob-jump="4"><span>04</span> <em data-i18n="ob.step_4_nav">Stores</em></button></li>
       </ol>
-      <button type="button" class="icon-btn ob-close" data-ob-skip aria-label="Skip onboarding">×</button>
+      <button type="button" class="icon-btn ob-close" data-ob-skip aria-label="Skip onboarding" data-i18n-aria="ob.skip_aria">×</button>
     </div>
 
     <div class="ob-body">
       <!-- STEP 1: WHERE & WHO -->
       <section class="ob-pane is-active" data-ob-step="1" aria-label="Step 1: Where and who">
         <div class="ob-head">
-          <p class="eyebrow">Step 1 of 4 · Where &amp; who</p>
-          <h2 id="ob-title">Welcome to the <em>fitting room.</em></h2>
-          <p class="ob-sub">A few quick picks so your stylist pulls the right shops, currency and cuts — ~25 seconds, private to your session.</p>
+          <p class="eyebrow" data-i18n="ob.step1_eyebrow">Step 1 of 4 · Where &amp; who</p>
+          <h2 id="ob-title" data-i18n-html="ob.step1_title_html">Welcome to the <em>fitting room.</em></h2>
+          <p class="ob-sub" data-i18n="ob.step1_sub">A few quick picks so your stylist pulls the right shops, currency and cuts — ~25 seconds, private to your session.</p>
         </div>
 
         <div class="ob-group">
-          <span class="ob-label">Where are you shopping?</span>
+          <div class="ob-label-row ob-country-lang-row">
+            <span class="ob-label" data-i18n="ob.where_label">Where are you shopping?</span>
+            <div class="ob-inline-toggle ob-lang-toggle" role="group" aria-label="Language" data-i18n-aria="ob.language_label">
+              <button type="button" data-ob-lang="he" aria-pressed="false">עברית</button>
+              <button type="button" data-ob-lang="en" class="is-active" aria-pressed="true">English</button>
+            </div>
+          </div>
           <div class="ob-country-grid" role="group" aria-label="Shopping country">
             <button type="button" class="ob-country" data-ob-country="IL" aria-pressed="true">
               <span class="ob-country__mark" aria-hidden="true">₪</span>
               <span class="ob-country__info">
-                <strong>Israel</strong>
-                <small>ILS · Israeli &amp; local shops</small>
+                <strong data-i18n="ob.country_il_name">Israel</strong>
+                <small data-i18n="ob.country_il_sub">ILS · Israeli &amp; local shops</small>
               </span>
             </button>
             <button type="button" class="ob-country" data-ob-country="US" aria-pressed="false">
               <span class="ob-country__mark" aria-hidden="true">$</span>
               <span class="ob-country__info">
-                <strong>United States</strong>
-                <small>USD · US shops</small>
+                <strong data-i18n="ob.country_us_name">United States</strong>
+                <small data-i18n="ob.country_us_sub">USD · US shops</small>
               </span>
             </button>
           </div>
         </div>
 
         <div class="ob-group">
-          <span class="ob-label">Shopping for</span>
-          <div class="ob-seg" role="group" aria-label="Gender">
-            <button type="button" class="ob-seg__btn" data-ob-gender="female" aria-pressed="false">Women</button>
-            <button type="button" class="ob-seg__btn" data-ob-gender="male" aria-pressed="false">Men</button>
-            <button type="button" class="ob-seg__btn" data-ob-gender="neutral" aria-pressed="true">Unisex</button>
+          <span class="ob-label" data-i18n="ob.shopping_for">Shopping for</span>
+          <div class="ob-seg" role="group" aria-label="Gender" data-i18n-aria="profile.gender">
+            <button type="button" class="ob-seg__btn" data-ob-gender="female" data-i18n="ob.gender_female" aria-pressed="false">Women</button>
+            <button type="button" class="ob-seg__btn" data-ob-gender="male" data-i18n="ob.gender_male" aria-pressed="false">Men</button>
+            <button type="button" class="ob-seg__btn" data-ob-gender="neutral" data-i18n="ob.gender_neutral" aria-pressed="true">Unisex</button>
           </div>
         </div>
 
         <div class="ob-group">
-          <span class="ob-label">Age range <em>optional</em></span>
-          <div class="ob-chips" role="group" aria-label="Age range">
+          <span class="ob-label"><span data-i18n="ob.age_range">Age range</span> <em data-i18n="profile.optional">optional</em></span>
+          <div class="ob-chips" role="group" aria-label="Age range" data-i18n-aria="ob.age_range">
             <button type="button" class="ob-chip" data-ob-age="18-24" aria-pressed="false">18–24</button>
             <button type="button" class="ob-chip" data-ob-age="25-34" aria-pressed="false">25–34</button>
             <button type="button" class="ob-chip" data-ob-age="35-44" aria-pressed="false">35–44</button>
@@ -724,22 +748,22 @@
       <!-- STEP 2: QUICK FIT -->
       <section class="ob-pane" data-ob-step="2" aria-label="Step 2: Quick fit" hidden>
         <div class="ob-head">
-          <p class="eyebrow">Step 2 of 4 · Quick fit</p>
-          <h2>Dial in <em>your fit.</em></h2>
-          <p class="ob-sub">Everything here is optional — fill in what you know, skip what you don't.</p>
+          <p class="eyebrow" data-i18n="ob.step2_eyebrow">Step 2 of 4 · Quick fit</p>
+          <h2 data-i18n-html="ob.step2_title_html">Dial in <em>your fit.</em></h2>
+          <p class="ob-sub" data-i18n="ob.step2_sub">Everything here is optional — fill in what you know, skip what you don't.</p>
         </div>
 
         <div class="ob-group">
-          <span class="ob-label">Fit preference</span>
-          <div class="ob-seg" role="group" aria-label="Fit preference">
-            <button type="button" class="ob-seg__btn" data-ob-fit="fitted" aria-pressed="false">Fitted</button>
-            <button type="button" class="ob-seg__btn" data-ob-fit="regular" aria-pressed="true">Regular</button>
-            <button type="button" class="ob-seg__btn" data-ob-fit="relaxed" aria-pressed="false">Relaxed</button>
+          <span class="ob-label" data-i18n="ob.fit_label">Fit preference</span>
+          <div class="ob-seg" role="group" aria-label="Fit preference" data-i18n-aria="ob.fit_label">
+            <button type="button" class="ob-seg__btn" data-ob-fit="fitted" data-i18n="ob.fit_fitted" aria-pressed="false">Fitted</button>
+            <button type="button" class="ob-seg__btn" data-ob-fit="regular" data-i18n="ob.fit_regular" aria-pressed="true">Regular</button>
+            <button type="button" class="ob-seg__btn" data-ob-fit="relaxed" data-i18n="ob.fit_relaxed" aria-pressed="false">Relaxed</button>
           </div>
         </div>
 
         <div class="ob-group">
-          <label class="ob-label" for="ob-shoe-size">Shoe size <em>optional</em></label>
+          <label class="ob-label" for="ob-shoe-size"><span data-i18n="ob.shoe_size">Shoe size</span> <em data-i18n="profile.optional">optional</em></label>
           <div class="ob-shoe-row">
             <input id="ob-shoe-size" class="ob-input" type="text" inputmode="decimal" placeholder="38" autocomplete="off" />
             <div class="ob-inline-toggle" role="group" aria-label="Shoe size system">
@@ -751,14 +775,14 @@
 
         <div class="ob-group">
           <div class="ob-label-row">
-            <span class="ob-label">Measurements <em>optional</em></span>
+            <span class="ob-label"><span data-i18n="ob.measurements">Measurements</span> <em data-i18n="profile.optional">optional</em></span>
             <span class="ob-unit-note" id="ob-measure-unit-hint">in cm</span>
           </div>
           <div class="field-grid ob-measure-grid">
-            <label class="field field--unit"><span>Height</span><input type="number" step="0.1" min="0" inputmode="decimal" data-ob-measure="height_cm" placeholder="168" /><i class="unit" data-ob-unit>cm</i></label>
-            <label class="field field--unit"><span>Chest / bust</span><input type="number" step="0.1" min="0" inputmode="decimal" data-ob-measure="bust_cm" placeholder="88" /><i class="unit" data-ob-unit>cm</i></label>
-            <label class="field field--unit"><span>Waist</span><input type="number" step="0.1" min="0" inputmode="decimal" data-ob-measure="waist_cm" placeholder="68" /><i class="unit" data-ob-unit>cm</i></label>
-            <label class="field field--unit"><span>Hips</span><input type="number" step="0.1" min="0" inputmode="decimal" data-ob-measure="hips_cm" placeholder="96" /><i class="unit" data-ob-unit>cm</i></label>
+            <label class="field field--unit"><span data-i18n="profile.height">Height</span><input type="number" step="0.1" min="0" inputmode="decimal" data-ob-measure="height_cm" placeholder="168" /><i class="unit" data-ob-unit>cm</i></label>
+            <label class="field field--unit"><span data-i18n="profile.bust">Chest / bust</span><input type="number" step="0.1" min="0" inputmode="decimal" data-ob-measure="bust_cm" placeholder="88" /><i class="unit" data-ob-unit>cm</i></label>
+            <label class="field field--unit"><span data-i18n="profile.waist">Waist</span><input type="number" step="0.1" min="0" inputmode="decimal" data-ob-measure="waist_cm" placeholder="68" /><i class="unit" data-ob-unit>cm</i></label>
+            <label class="field field--unit"><span data-i18n="profile.hips">Hips</span><input type="number" step="0.1" min="0" inputmode="decimal" data-ob-measure="hips_cm" placeholder="96" /><i class="unit" data-ob-unit>cm</i></label>
           </div>
         </div>
       </section>
@@ -766,13 +790,13 @@
       <!-- STEP 3: BUDGET & VIBE -->
       <section class="ob-pane" data-ob-step="3" aria-label="Step 3: Budget and vibe" hidden>
         <div class="ob-head">
-          <p class="eyebrow">Step 3 of 4 · Budget &amp; vibe</p>
-          <h2>Set the <em>tone &amp; spend.</em></h2>
-          <p class="ob-sub">Your stylist will build complete looks under this cap and match your aesthetic.</p>
+          <p class="eyebrow" data-i18n="ob.step3_eyebrow">Step 3 of 4 · Budget &amp; vibe</p>
+          <h2 data-i18n-html="ob.step3_title_html">Set the <em>tone &amp; spend.</em></h2>
+          <p class="ob-sub" data-i18n="ob.step3_sub">Your stylist will build complete looks under this cap and match your aesthetic.</p>
         </div>
 
         <div class="ob-group">
-          <label class="ob-label" for="ob-budget-input">Per-outfit budget</label>
+          <label class="ob-label" for="ob-budget-input" data-i18n="ob.budget_label">Per-outfit budget</label>
           <div class="ob-budget-box">
             <span class="ob-budget-box__sym" id="ob-budget-symbol" aria-hidden="true">₪</span>
             <input id="ob-budget-input" type="number" min="0" step="1" inputmode="numeric" value="500" />
@@ -783,15 +807,15 @@
 
         <div class="ob-group">
           <div class="ob-label-row">
-            <span class="ob-label">Style vibe <em>optional · pick 1–2</em></span>
+            <span class="ob-label"><span data-i18n="ob.vibe_label">Style vibe</span> <em data-i18n="ob.pick_1_2">optional · pick 1–2</em></span>
             <span class="ob-unit-note" id="ob-vibe-count">0 / 2</span>
           </div>
-          <div class="ob-chips ob-chips--vibe" role="group" aria-label="Style vibes">
-            <button type="button" class="ob-chip" data-ob-vibe="Everyday" aria-pressed="false">Everyday</button>
-            <button type="button" class="ob-chip" data-ob-vibe="Smart" aria-pressed="false">Smart</button>
-            <button type="button" class="ob-chip" data-ob-vibe="Night out" aria-pressed="false">Night out</button>
-            <button type="button" class="ob-chip" data-ob-vibe="Minimalist" aria-pressed="false">Minimalist</button>
-            <button type="button" class="ob-chip" data-ob-vibe="Streetwear" aria-pressed="false">Streetwear</button>
+          <div class="ob-chips ob-chips--vibe" role="group" aria-label="Style vibes" data-i18n-aria="ob.vibe_label">
+            <button type="button" class="ob-chip" data-ob-vibe="Everyday" data-i18n="vibe.Everyday" aria-pressed="false">Everyday</button>
+            <button type="button" class="ob-chip" data-ob-vibe="Smart" data-i18n="vibe.Smart" aria-pressed="false">Smart</button>
+            <button type="button" class="ob-chip" data-ob-vibe="Night out" data-i18n="vibe.Night out" aria-pressed="false">Night out</button>
+            <button type="button" class="ob-chip" data-ob-vibe="Minimalist" data-i18n="vibe.Minimalist" aria-pressed="false">Minimalist</button>
+            <button type="button" class="ob-chip" data-ob-vibe="Streetwear" data-i18n="vibe.Streetwear" aria-pressed="false">Streetwear</button>
           </div>
         </div>
       </section>
@@ -799,33 +823,33 @@
       <!-- STEP 4: FAVORITE STORES -->
       <section class="ob-pane" data-ob-step="4" aria-label="Step 4: Favorite stores" hidden>
         <div class="ob-head">
-          <p class="eyebrow">Step 4 of 4 · Favorite stores</p>
-          <h2>Pick your <em>favorite stores.</em></h2>
+          <p class="eyebrow" data-i18n="ob.step4_eyebrow">Step 4 of 4 · Favorite stores</p>
+          <h2 data-i18n-html="ob.step4_title_html">Pick your <em>favorite stores.</em></h2>
           <p class="ob-sub" id="ob-stores-sub">Pick your favorite stores — or skip to shop all 13 stores.</p>
         </div>
 
         <div class="ob-group">
           <div class="ob-label-row">
-            <span class="ob-label">Favorite stores · <span id="ob-stores-country">Israel</span> <em>optional</em></span>
+            <span class="ob-label"><span data-i18n="ob.stores_label">Favorite stores</span> · <span id="ob-stores-country">Israel</span> <em data-i18n="profile.optional">optional</em></span>
             <span class="ob-stores-meta">
               <span class="ob-unit-note" id="ob-stores-count">All 13 stores</span>
-              <button type="button" class="text-link ob-stores-clear is-hidden" id="ob-stores-clear">Clear</button>
+              <button type="button" class="text-link ob-stores-clear is-hidden" id="ob-stores-clear" data-i18n="profile.clear">Clear</button>
             </span>
           </div>
-          <div class="ob-chips ob-chips--stores" id="ob-stores-list" role="group" aria-label="Favorite stores"></div>
-          <p class="ob-stores-note">Your stylist and search will prioritize these first, and fall back to other local shops if nothing matches.</p>
+          <div class="ob-chips ob-chips--stores" id="ob-stores-list" role="group" aria-label="Favorite stores" data-i18n-aria="ob.stores_label"></div>
+          <p class="ob-stores-note" data-i18n="ob.stores_note">Your stylist and search will prioritize these first, and fall back to other local shops if nothing matches.</p>
         </div>
       </section>
     </div>
 
     <div class="ob-foot">
       <div class="ob-foot__left">
-        <button type="button" class="btn btn--ghost btn--sm is-hidden" id="ob-back">← Back</button>
-        <button type="button" class="text-link ob-skip-link" id="ob-skip" data-ob-skip>Skip for now</button>
+        <button type="button" class="btn btn--ghost btn--sm is-hidden" id="ob-back" data-i18n="ob.back">← Back</button>
+        <button type="button" class="text-link ob-skip-link" id="ob-skip" data-ob-skip data-i18n="ob.skip">Skip for now</button>
       </div>
       <div class="ob-foot__right">
-        <button type="button" class="btn btn--primary" id="ob-next">Continue →</button>
-        <button type="button" class="btn btn--oxblood is-hidden" id="ob-finish">Meet my stylist</button>
+        <button type="button" class="btn btn--primary" id="ob-next" data-i18n="ob.next">Continue →</button>
+        <button type="button" class="btn btn--oxblood is-hidden" id="ob-finish" data-i18n="ob.finish">Meet my stylist</button>
       </div>
     </div>
   </div>
@@ -835,7 +859,7 @@
 
 <div class="loader" id="loader">
   <span class="loader__mark">E</span>
-  <p>Opening the fitting room…</p>
+  <p data-i18n="loader.opening">Opening the fitting room…</p>
 </div>
 
 <script type="module" src="/js/main.js"></script>

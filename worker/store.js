@@ -17,6 +17,7 @@ export const DEFAULT_PROFILE = {
   age_range: "",
   fit: "regular",
   country: "IL",
+  language: "he",
   budget: 500,
   currency: "ILS",
   style_vibes: [],
@@ -559,17 +560,29 @@ export function normalizeShoeSystem(value, country = "IL") {
   return SHOE_SYSTEMS.has(code) ? code : defaultShoeSystem(country);
 }
 
+export function defaultLanguageForCountry(country = "IL") {
+  return normalizeCountry(country) === "US" ? "en" : "he";
+}
+
+export function normalizeLanguage(value, country = "IL") {
+  const code = String(value || "").trim().toLowerCase();
+  if (code === "he" || code === "en") return code;
+  return defaultLanguageForCountry(country);
+}
+
 export function defaultProfileForCountry(country = "IL") {
   const code = normalizeCountry(country, "IL");
   const profile = clone(DEFAULT_PROFILE);
   if (code === "US") {
     profile.country = "US";
+    profile.language = "en";
     profile.currency = "USD";
     profile.budget = 150;
     profile.unit = "in";
     profile.shoe_size_system = "US";
   } else {
     profile.country = "IL";
+    profile.language = "he";
     profile.currency = "ILS";
     profile.budget = 500;
     profile.unit = "cm";
@@ -620,6 +633,7 @@ export async function loadProfile(env) {
     profile.onboarding_completed = false;
   }
   profile.country = normalizeCountry(profile.country, fallbackCountry);
+  profile.language = normalizeLanguage(profile.language, profile.country);
   profile.shoe_size = profile.shoe_size === null || profile.shoe_size === undefined
     ? ""
     : String(profile.shoe_size).trim();
@@ -670,6 +684,8 @@ export async function saveProfile(env, patch) {
       profile[key] = value === null || value === undefined ? "" : String(value).trim();
     } else if (key === "shoe_size_system") {
       profile[key] = normalizeShoeSystem(value, profile.country);
+    } else if (key === "language") {
+      profile[key] = normalizeLanguage(value, profile.country);
     } else if (key === "age") {
       const n = Number(value);
       profile[key] = value === null || value === "" || !Number.isFinite(n) || n <= 0 ? null : Math.round(n);
@@ -704,6 +720,15 @@ export async function saveProfile(env, patch) {
   if (!("shoe_size_system" in safePatch) && profile.country !== previousCountry && !profile.shoe_size) {
     profile.shoe_size_system = defaultShoeSystem(profile.country);
   }
+  const hadExplicitLanguage = Boolean(
+    storedBefore &&
+      typeof storedBefore === "object" &&
+      (storedBefore.language === "he" || storedBefore.language === "en"),
+  );
+  if (!("language" in safePatch) && profile.country !== previousCountry && !hadExplicitLanguage) {
+    profile.language = defaultLanguageForCountry(profile.country);
+  }
+  profile.language = normalizeLanguage(profile.language, profile.country);
   profile.tier = env?._isOwner ? "owner" : preservedTier;
   profile.updated_at = Math.floor(Date.now() / 1000);
   const toStore = { ...profile, tier: preservedTier };
@@ -1564,20 +1589,33 @@ export async function quotaSnapshot(env, { profile = null, limits = null } = {})
   };
 }
 
-export function limitExceededMessage(check) {
-  if (!check) return "Daily limit reached. Try again tomorrow.";
+export function limitExceededMessage(check, lang = "en") {
+  const isHe = String(lang || "").toLowerCase() === "he";
+  if (!check) {
+    return isHe
+      ? "הגעת למכסה היומית. נסה שוב מחר."
+      : "Daily limit reached. Try again tomorrow.";
+  }
   const isRender = check.bucket === "render";
   if (check.reason === "global_limit") {
     if (isRender) {
-      return `Today's site-wide mannequin preview limit (${check.globalLimit} per day) has been reached. Try again tomorrow or join the Plus waitlist.`;
+      return isHe
+        ? `המכסה היומית של תצוגות הבובה באתר (${check.globalLimit} ביום) הגיעה למקסימום. נסה שוב מחר או הצטרף לרשימת ההמתנה ל-Plus.`
+        : `Today's site-wide mannequin preview limit (${check.globalLimit} per day) has been reached. Try again tomorrow or join the Plus waitlist.`;
     }
-    return `Today's site-wide stylist message limit (${check.globalLimit} per day) has been reached. Try again tomorrow.`;
+    return isHe
+      ? `המכסה היומית של הודעות הסטייליסט באתר (${check.globalLimit} ביום) הגיעה למקסימום. נסה שוב מחר.`
+      : `Today's site-wide stylist message limit (${check.globalLimit} per day) has been reached. Try again tomorrow.`;
   }
-  const planName = check.tier === "plus" ? "Plus" : "Free";
+  const planName = check.tier === "plus" ? "Plus" : isHe ? "Free" : "Free";
   if (isRender) {
-    return `Daily mannequin preview limit reached (${check.userLimit} per day on ${planName}). Try again tomorrow or join the Plus waitlist.`;
+    return isHe
+      ? `הגעת למכסה היומית של תצוגות הבובה (${check.userLimit} ביום בתוכנית ${planName}). נסה שוב מחר או הצטרף לרשימת ההמתנה ל-Plus.`
+      : `Daily mannequin preview limit reached (${check.userLimit} per day on ${planName}). Try again tomorrow or join the Plus waitlist.`;
   }
-  return `Daily stylist chat limit reached (${check.userLimit} messages per day on ${planName}). Try again tomorrow or join the Plus waitlist.`;
+  return isHe
+    ? `הגעת למכסה היומית של הודעות הסטייליסט (${check.userLimit} הודעות ביום בתוכנית ${planName}). נסה שוב מחר או הצטרף לרשימת ההמתנה ל-Plus.`
+    : `Daily stylist chat limit reached (${check.userLimit} messages per day on ${planName}). Try again tomorrow or join the Plus waitlist.`;
 }
 
 /* ---------------- Plus waitlist (unscoped D1 kv) ---------------- */

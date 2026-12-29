@@ -1,5 +1,6 @@
 import { api } from "./api.js";
 import { escapeHtml, formatMessage, toast, truncate } from "./dom.js";
+import { getLanguage, t } from "./i18n.js";
 import { onChange, patch, profileEditState, state } from "./state.js";
 import {
   refresh as p2bRefresh,
@@ -35,13 +36,15 @@ function sameJson(a, b) {
   }
 }
 
-const TYPING_LABELS = [
-  "reading the room",
-  "pulling pieces",
-  "balancing textures",
-  "checking the budget",
-  "laying out the look",
-];
+function typingLabels() {
+  return [
+    t("chat.typing_0"),
+    t("chat.typing_1"),
+    t("chat.typing_2"),
+    t("chat.typing_3"),
+    t("chat.typing_4"),
+  ];
+}
 
 function p2bEnabled() {
   return Boolean(state.settings?.prompt2bot?.enabled);
@@ -59,13 +62,23 @@ function actionPills(actions) {
   if (!Array.isArray(actions) || !actions.length) return "";
   const pills = actions
     .map((action) => {
-      if (action.type === "search") return `<span class="action-pill">Searched “${escapeHtml(truncate(action.query, 30))}”</span>`;
+      if (action.type === "search") {
+        return `<span class="action-pill">${escapeHtml(
+          t("chat.action_searched", { query: truncate(action.query, 30) }),
+        )}</span>`;
+      }
       if (action.type === "add") {
         const count = Array.isArray(action.items) ? action.items.length : 0;
-        return `<span class="action-pill">${count} piece${count === 1 ? "" : "s"} saved</span>`;
+        const label =
+          count === 1 ? t("chat.action_added_one") : t("chat.action_added_many", { count });
+        return `<span class="action-pill">${escapeHtml(label)}</span>`;
       }
-      if (action.type === "outfit") return '<span class="action-pill">Look updated</span>';
-      if (action.type === "profile") return '<span class="action-pill">Brief updated</span>';
+      if (action.type === "outfit") {
+        return `<span class="action-pill">${escapeHtml(t("chat.action_outfit"))}</span>`;
+      }
+      if (action.type === "profile") {
+        return `<span class="action-pill">${escapeHtml(t("chat.action_profile"))}</span>`;
+      }
       return "";
     })
     .filter(Boolean);
@@ -105,7 +118,7 @@ function messageMarkup(message) {
   if (isUser) {
     return `<div class="msg msg--user">
       <div class="msg__body">
-        <span class="msg__label">You</span>
+        <span class="msg__label">${escapeHtml(t("chat.you"))}</span>
         <div class="msg__text" dir="auto">${formatMessage(message.content)}</div>
       </div>
     </div>`;
@@ -124,8 +137,10 @@ function messageMarkup(message) {
 
 function noticeMarkup(title, text, retry = false) {
   const actions = [
-    state.owner ? '<button type="button" class="action-pill" data-open-settings="engine">Open settings</button>' : "",
-    retry ? '<button type="button" class="action-pill" data-retry-chat>Retry</button>' : "",
+    state.owner
+      ? `<button type="button" class="action-pill" data-open-settings="engine">${escapeHtml(t("chat.open_settings"))}</button>`
+      : "",
+    retry ? `<button type="button" class="action-pill" data-retry-chat>${escapeHtml(t("chat.retry"))}</button>` : "",
   ]
     .filter(Boolean)
     .join("");
@@ -143,10 +158,10 @@ function limitNoticeMarkup(text) {
   return `<div class="msg msg--assistant msg--limit">
     <span class="msg__avatar" aria-hidden="true">E</span>
     <div class="msg__body">
-      <span class="msg__label">Daily limit</span>
+      <span class="msg__label">${escapeHtml(t("chat.daily_limit_label"))}</span>
       <div class="msg__text" dir="auto">${escapeHtml(text)}</div>
       <div class="msg__actions">
-        <button type="button" class="action-pill action-pill--accent" data-open-plans>See Plus plan</button>
+        <button type="button" class="action-pill action-pill--accent" data-open-plans>${escapeHtml(t("chat.see_plus"))}</button>
       </div>
     </div>
   </div>`;
@@ -168,15 +183,13 @@ export function renderChat() {
   let html = messages.map(messageMarkup).join("");
   if (p2bEnabled() && !p2bReady()) {
     html += noticeMarkup(
-      "Stylist",
-      state.owner
-        ? "Finish the prompt2bot connection in Settings: add the bot ID and publish the tools."
-        : "The stylist is getting ready — please check back in a moment.",
+      t("chat.stylist_label"),
+      state.owner ? t("chat.p2b_owner_setup") : t("chat.p2b_visitor_wait"),
     );
   } else if (p2bEnabled() && p2bState.status === "error") {
     html += noticeMarkup(
-      "Stylist",
-      p2bState.error || "Could not connect to the stylist right now. Try again in a moment.",
+      t("chat.stylist_label"),
+      p2bState.error || t("chat.p2b_error"),
       true,
     );
   }
@@ -206,23 +219,24 @@ function updateEngineLabel() {
   const el = document.getElementById("chat-engine");
   if (!el) return;
   if (p2bReady()) el.textContent = state.settings?.prompt2bot?.bot_name || "Ensemble AI";
-  else if (p2bEnabled()) el.textContent = "Stylist · setup needed";
+  else if (p2bEnabled()) el.textContent = t("chat.p2b_setup_needed");
   else el.textContent = "Ensemble";
 }
 
-function setTyping(show, labels = TYPING_LABELS) {
+function setTyping(show, labels = null) {
   const el = document.getElementById("typing");
   if (!el) return;
+  const activeLabels = Array.isArray(labels) && labels.length ? labels : typingLabels();
   el.classList.toggle("is-hidden", !show);
   el.setAttribute("aria-hidden", show ? "false" : "true");
   clearInterval(typingTimer);
   if (show) {
     let index = 0;
     const label = document.getElementById("typing-label");
-    if (label) label.textContent = labels[0];
+    if (label) label.textContent = activeLabels[0];
     typingTimer = setInterval(() => {
-      index = (index + 1) % labels.length;
-      if (label) label.textContent = labels[index];
+      index = (index + 1) % activeLabels.length;
+      if (label) label.textContent = activeLabels[index];
     }, 2200);
     const scroll = document.getElementById("chat-scroll");
     if (scroll) scroll.scrollTop = scroll.scrollHeight;
@@ -231,7 +245,7 @@ function setTyping(show, labels = TYPING_LABELS) {
 
 function updateTyping() {
   if (p2bEnabled() && p2bState.status === "loading") {
-    setTyping(true, ["connecting to prompt2bot", "opening the encrypted thread"]);
+    setTyping(true, [t("chat.typing_p2b_0"), t("chat.typing_p2b_1")]);
     return;
   }
   if (p2bActive() && p2bState.waiting) {
@@ -249,42 +263,82 @@ function autoGrow(textarea) {
 }
 
 const PROMPT_CHIPS_BY_MARKET = {
-  IL: [
-    {
-      label: "Tel Aviv night out · ₪450",
-      prompt: "Build me a Tel Aviv night-out outfit under ₪450 — effortless, sharp, not overdone.",
-    },
-    {
-      label: "Effortless brunch · ₪350",
-      prompt: "Put together an effortless Friday brunch look in breathable fabrics under ₪350.",
-    },
-    {
-      label: "Smart-casual office · ₪500",
-      prompt: "I need a smart-casual office outfit — polished, modern and comfortable under ₪500.",
-    },
-    {
-      label: "Weekend casual · ₪350",
-      prompt: "Make me an easy weekend casual look mixing textures with one standout piece under ₪350.",
-    },
-  ],
-  US: [
-    {
-      label: "Night out · $150",
-      prompt: "Build me a night-out outfit under $150 — effortless, sharp, not overdone.",
-    },
-    {
-      label: "Weekend brunch · $120",
-      prompt: "Put together an effortless weekend brunch look in breathable fabrics under $120.",
-    },
-    {
-      label: "Smart-casual office · $180",
-      prompt: "I need a smart-casual office outfit — polished, modern and comfortable under $180.",
-    },
-    {
-      label: "Effortless weekend · $120",
-      prompt: "Make me an easy weekend casual look mixing textures with one standout piece under $120.",
-    },
-  ],
+  en: {
+    IL: [
+      {
+        label: "Tel Aviv night out · ₪450",
+        prompt: "Build me a Tel Aviv night-out outfit under ₪450 — effortless, sharp, not overdone.",
+      },
+      {
+        label: "Effortless brunch · ₪350",
+        prompt: "Put together an effortless Friday brunch look in breathable fabrics under ₪350.",
+      },
+      {
+        label: "Smart-casual office · ₪500",
+        prompt: "I need a smart-casual office outfit — polished, modern and comfortable under ₪500.",
+      },
+      {
+        label: "Weekend casual · ₪350",
+        prompt: "Make me an easy weekend casual look mixing textures with one standout piece under ₪350.",
+      },
+    ],
+    US: [
+      {
+        label: "Night out · $150",
+        prompt: "Build me a night-out outfit under $150 — effortless, sharp, not overdone.",
+      },
+      {
+        label: "Weekend brunch · $120",
+        prompt: "Put together an effortless weekend brunch look in breathable fabrics under $120.",
+      },
+      {
+        label: "Smart-casual office · $180",
+        prompt: "I need a smart-casual office outfit — polished, modern and comfortable under $180.",
+      },
+      {
+        label: "Effortless weekend · $120",
+        prompt: "Make me an easy weekend casual look mixing textures with one standout piece under $120.",
+      },
+    ],
+  },
+  he: {
+    IL: [
+      {
+        label: "יציאה בתל אביב · ₪450",
+        prompt: "תרכיב לי לוק ליציאה בערב בתל אביב עד ₪450 — קליל, מדויק ולא מוגזם.",
+      },
+      {
+        label: "בראנץ׳ של שישי · ₪350",
+        prompt: "בנה לי לוק קליל לבראנץ׳ של שישי בבדים נושמים עד ₪350.",
+      },
+      {
+        label: "סמארט-קז׳ואל למשרד · ₪500",
+        prompt: "אני צריכה לוק סמארט-קז׳ואל למשרד — מוקפד, מודרני ונוח עד ₪500.",
+      },
+      {
+        label: "קז׳ואל לסופ״ש · ₪350",
+        prompt: "תעשה לי לוק קז׳ואל נוח לסופ״ש עם שילוב טקסטורות ופריט אחד בולט עד ₪350.",
+      },
+    ],
+    US: [
+      {
+        label: "יציאה בערב · $150",
+        prompt: "תרכיב לי לוק ליציאה בערב עד $150 — קליל, מדויק ולא מוגזם.",
+      },
+      {
+        label: "בראנץ׳ בסופ״ש · $120",
+        prompt: "בנה לי לוק קליל לבראנץ׳ בסופ״ש בבדים נושמים עד $120.",
+      },
+      {
+        label: "סמארט-קז׳ואל למשרד · $180",
+        prompt: "אני צריכה לוק סמארט-קז׳ואל למשרד — מוקפד, מודרני ונוח עד $180.",
+      },
+      {
+        label: "קז׳ואל לסופ״ש · $120",
+        prompt: "תעשה לי לוק קז׳ואל נוח לסופ״ש עם שילוב טקסטורות ופריט אחד בולט עד $120.",
+      },
+    ],
+  },
 };
 
 let lastPromptMarket = "";
@@ -295,9 +349,12 @@ function renderPromptChips() {
   const currency = String(state.profile?.currency || "ILS").toUpperCase();
   const country = String(state.profile?.country || "IL").toUpperCase();
   const market = currency === "USD" || (country === "US" && currency !== "ILS") ? "US" : "IL";
-  if (market === lastPromptMarket) return;
-  lastPromptMarket = market;
-  const chips = PROMPT_CHIPS_BY_MARKET[market] || PROMPT_CHIPS_BY_MARKET.IL;
+  const lang = getLanguage();
+  const key = `${lang}:${market}`;
+  if (key === lastPromptMarket) return;
+  lastPromptMarket = key;
+  const byLang = PROMPT_CHIPS_BY_MARKET[lang] || PROMPT_CHIPS_BY_MARKET.en;
+  const chips = byLang[market] || byLang.IL;
   wrap.innerHTML = chips
     .map(
       (item) =>
@@ -394,9 +451,7 @@ async function sendWithP2b(content, input) {
     }
     if (error.status === 429) {
       if (error.data?.quota) patch({ quota: error.data.quota });
-      chatLimitNotice =
-        error.message ||
-        "You've reached today's stylist message limit. Come back tomorrow or join the Plus waitlist.";
+      chatLimitNotice = error.message || t("chat.limit_fallback");
       renderChat();
       toast(chatLimitNotice, true);
     } else {
@@ -418,21 +473,16 @@ async function sendMessage(text) {
 
   if (p2bEnabled()) {
     if (!p2bReady()) {
-      toast(
-        state.owner
-          ? "Finish the prompt2bot connection in Settings first."
-          : "The stylist isn't ready yet — please try again shortly.",
-        true,
-      );
+      toast(state.owner ? t("chat.p2b_owner_toast") : t("chat.p2b_visitor_toast"), true);
       if (state.owner) openSettings("engine");
       return;
     }
     if (p2bState.status === "loading") {
-      toast("Connecting to the stylist — one moment…");
+      toast(t("chat.p2b_connecting"));
       return;
     }
     if (p2bState.status !== "ready") {
-      toast("Reconnecting to the stylist…", true);
+      toast(t("chat.p2b_reconnecting"), true);
       p2bStart(state.settings?.prompt2bot || {});
       return;
     }
@@ -470,9 +520,7 @@ async function sendMessage(text) {
     if (messages.length && messages[messages.length - 1].role === "user") messages.pop();
     if (error.status === 429) {
       if (error.data?.quota) patch({ quota: error.data.quota });
-      chatLimitNotice =
-        error.message ||
-        "You've reached today's stylist message limit. Come back tomorrow or join the Plus waitlist.";
+      chatLimitNotice = error.message || t("chat.limit_fallback");
     }
     renderChat();
     if (input) {
@@ -568,7 +616,7 @@ export function initChat() {
     chatLimitNotice = "";
     p2bReset();
     renderChat();
-    toast("Started a new prompt2bot conversation.");
+    toast(t("chat.p2b_reset_toast"));
   });
 
   onChange(() => {

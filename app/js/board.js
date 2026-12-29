@@ -1,9 +1,12 @@
 import { api } from "./api.js";
 import { cartHref } from "./buy.js";
 import { escapeHtml, imageTag, toast } from "./dom.js";
+import { getLanguage, t } from "./i18n.js";
 import { money, onChange, patch, state } from "./state.js";
 
-const EMPTY_SIZES = '<p class="muted">Add pieces to see size matches from your measurements.</p>';
+function emptySizesMarkup() {
+  return `<p class="muted">${escapeHtml(t("board.empty_sizes"))}</p>`;
+}
 
 function paletteSwatches(outfit) {
   const swatches = outfit.palette?.swatches || [];
@@ -31,7 +34,7 @@ function harmonyMarkup(outfit) {
   const wrap = document.getElementById("harmony");
   if (!scoreEl || !labelEl || !wrap) return;
 
-  const key = JSON.stringify([palette?.score || 0, palette?.label || ""]);
+  const key = JSON.stringify([getLanguage(), palette?.score || 0, palette?.label || ""]);
   if (scoreEl === lastHarmonyNode && key === lastHarmonyKey) return;
   lastHarmonyNode = scoreEl;
   lastHarmonyKey = key;
@@ -40,7 +43,7 @@ function harmonyMarkup(outfit) {
     wrap.classList.add("harmony--empty");
     scoreEl.textContent = "—";
     scoreEl.style.background = "";
-    labelEl.textContent = "colour story";
+    labelEl.textContent = t("board.colour_story");
     return;
   }
 
@@ -61,25 +64,25 @@ function cardMarkup(item, index) {
     rec && sizePrice > 0 && Math.abs(sizePrice - Number(item.price || 0)) >= 0.01;
   const sizeTitle = [
     rec?.note || "",
-    sizeDiffers ? `Size ${rec.size} at store: ${money(sizePrice, outfitCurrency())}` : "",
-    isFrom ? "Price varies by size" : "",
+    sizeDiffers ? t("board.size_price_store", { size: rec.size, price: money(sizePrice, outfitCurrency()) }) : "",
+    isFrom ? t("board.price_varies") : "",
   ]
     .filter(Boolean)
     .join(" · ");
   const pillText = rec
-    ? rec.recommended === null || /^one size$/i.test(String(rec.size || ""))
+    ? rec.recommended === null || /^(one size|מידה אחת)$/i.test(String(rec.size || ""))
       ? rec.size
-      : `Size ${rec.size}`
-    : "Size —";
+      : t("board.size_prefix", { size: rec.size })
+    : t("board.size_empty");
   const sizePill = rec
     ? `<span class="size-pill ${low ? "size-pill--low" : ""}" title="${escapeHtml(sizeTitle)}">${escapeHtml(
         pillText
       )}</span>`
-    : `<span class="size-pill" title="This piece has no size data">Size —</span>`;
+    : `<span class="size-pill" title="${escapeHtml(t("board.no_size_data"))}">${escapeHtml(t("board.size_empty"))}</span>`;
   const image = imageTag(item.image, item.title);
   const linkedImage = item.url
-    ? `<a class="look-card__link" href="${escapeHtml(item.url)}" target="_blank" rel="noopener noreferrer" aria-label="Shop ${escapeHtml(
-        item.title
+    ? `<a class="look-card__link" href="${escapeHtml(item.url)}" target="_blank" rel="noopener noreferrer" aria-label="${escapeHtml(
+        t("buy.shop_aria", { title: item.title })
       )}">${image}</a>`
     : image;
   const cart = cartHref(item, rec?.size || "");
@@ -87,20 +90,20 @@ function cardMarkup(item, index) {
   const shopAction = item.url
     ? `<a class="look-card__action look-card__action--shop"${track} data-buy-kind="shop" href="${escapeHtml(
         item.url
-      )}" target="_blank" rel="noopener noreferrer">Shop <span aria-hidden="true">↗</span></a>`
+      )}" target="_blank" rel="noopener noreferrer">${escapeHtml(t("buy.shop"))} <span aria-hidden="true">↗</span></a>`
     : "";
   const cartAction = cart
     ? `<a class="look-card__action look-card__action--cart"${track} data-buy-kind="cart" href="${escapeHtml(
         cart
-      )}" target="_blank" rel="noopener noreferrer" title="${
-        rec?.size ? `Add size ${escapeHtml(rec.size)} to cart` : "Add to cart"
-      }">Cart</a>`
+      )}" target="_blank" rel="noopener noreferrer" title="${escapeHtml(
+        rec?.size ? t("buy.add_size_board_cart_title", { size: rec.size }) : t("buy.add_to_cart")
+      )}">${escapeHtml(t("buy.cart"))}</a>`
     : "";
   return `
     <article class="look-card" style="--i:${index}" data-card="${escapeHtml(item.id)}">
       <div class="look-card__media">
         <div class="look-card__img">${linkedImage}</div>
-        <button class="look-card__remove" data-remove="${escapeHtml(item.id)}" title="Remove from board" aria-label="Remove ${escapeHtml(
+        <button class="look-card__remove" data-remove="${escapeHtml(item.id)}" title="${escapeHtml(t("board.remove_from_board"))}" aria-label="${escapeHtml(t("board.remove_from_board"))}: ${escapeHtml(
           item.title
         )}">×</button>
       </div>
@@ -111,16 +114,16 @@ function cardMarkup(item, index) {
         </div>
         <h3 class="look-card__title" dir="auto">${escapeHtml(item.title)}</h3>
         <div class="look-card__price-row">
-          <button type="button" class="look-card__price look-card__price--edit${item.price_overridden ? " is-overridden" : ""}" data-edit-price="${escapeHtml(item.id)}" data-price="${escapeHtml(String(item.price ?? 0))}" data-currency="${escapeHtml(outfitCurrency())}" title="Edit price if it differs in store">${isFrom ? "<small>from</small> " : ""}${money(item.price, outfitCurrency())}</button>
+          <button type="button" class="look-card__price look-card__price--edit${item.price_overridden ? " is-overridden" : ""}" data-edit-price="${escapeHtml(item.id)}" data-price="${escapeHtml(String(item.price ?? 0))}" data-currency="${escapeHtml(outfitCurrency())}" title="${escapeHtml(t("board.edit_price_title"))}">${isFrom ? `<small>${escapeHtml(t("wardrobe.from"))}</small> ` : ""}${money(item.price, outfitCurrency())}</button>
         </div>
         <div class="look-card__actions">
           ${shopAction}
           ${cartAction}
           <button type="button" class="look-card__action look-card__action--save ${saved ? "is-saved" : ""}" data-save-board="${escapeHtml(
             item.id
-          )}" aria-pressed="${saved ? "true" : "false"}" title="${
-            saved ? "Remove from saved pieces" : "Save this piece"
-          }">${saved ? "Saved" : "Save"}</button>
+          )}" aria-pressed="${saved ? "true" : "false"}" title="${escapeHtml(
+            saved ? t("wardrobe.remove_saved_title") : t("board.save_piece_title")
+          )}">${escapeHtml(saved ? t("board.saved") : t("board.save"))}</button>
         </div>
       </div>
     </article>`;
@@ -199,9 +202,11 @@ function profileBoardFingerprint() {
 }
 
 function boardGridKey(outfit, items) {
+  const lang = getLanguage();
   if (boardView === "mannequin") {
     return JSON.stringify([
       "mannequin",
+      lang,
       items.length,
       outfit.item_ids || [],
       outfit.render || null,
@@ -219,6 +224,7 @@ function boardGridKey(outfit, items) {
   }
   return JSON.stringify([
     "cards",
+    lang,
     outfitCurrency(),
     profileBoardFingerprint(),
     items.map((item) => ({
@@ -246,8 +252,8 @@ function syncSavedCardButtons(grid) {
     const isSaved = savedIds.has(id);
     btn.classList.toggle("is-saved", isSaved);
     btn.setAttribute("aria-pressed", isSaved ? "true" : "false");
-    btn.title = isSaved ? "Remove from saved pieces" : "Save this piece";
-    const nextLabel = isSaved ? "Saved" : "Save";
+    btn.title = isSaved ? t("wardrobe.remove_saved_title") : t("board.save_piece_title");
+    const nextLabel = isSaved ? t("board.saved") : t("board.save");
     if (btn.textContent !== nextLabel) btn.textContent = nextLabel;
   });
 }
@@ -267,9 +273,10 @@ function activeSavedLook() {
 }
 
 function lookTileMarkup(look, activeId) {
-  const title = escapeHtml(look.title || "Untitled look");
+  const rawTitle = look.title || t("board.untitled_look");
+  const title = escapeHtml(rawTitle);
   const image = look.render?.url
-    ? `<img src="${escapeHtml(look.render.url)}" alt="${title} on a mannequin" loading="lazy" />`
+    ? `<img src="${escapeHtml(look.render.url)}" alt="${title}" loading="lazy" />`
     : look.covers?.length
       ? `<span class="look-tile__collage look-tile__collage--${Math.min(look.covers.length, 4)}">${look.covers
           .slice(0, 4)
@@ -281,17 +288,20 @@ function lookTileMarkup(look, activeId) {
       : `<span class="look-tile__empty" aria-hidden="true">${escapeHtml(
           (look.title || "?").trim().slice(0, 1).toUpperCase()
         )}</span>`;
-  const pieces = `${look.piece_count} piece${look.piece_count === 1 ? "" : "s"}`;
-  const badge = look.render?.url ? `<span class="look-tile__badge">AI look</span>` : "";
-  const missing = look.missing_count ? ` · ${look.missing_count} removed` : "";
+  const pieces =
+    look.piece_count === 1
+      ? t("board.piece_one")
+      : t("board.piece_many", { count: look.piece_count });
+  const badge = look.render?.url ? `<span class="look-tile__badge">${escapeHtml(t("board.ai_look_badge"))}</span>` : "";
+  const missing = look.missing_count ? t("board.removed_suffix", { count: look.missing_count }) : "";
   return `
     <div class="look-tile${look.id === activeId ? " is-active" : ""}" data-look-id="${escapeHtml(look.id)}">
-      <button type="button" class="look-tile__open" data-load-look="${escapeHtml(look.id)}" title="Put ${title} back on the board">
+      <button type="button" class="look-tile__open" data-load-look="${escapeHtml(look.id)}" title="${escapeHtml(t("board.put_back_title", { title: rawTitle }))}">
         <span class="look-tile__frame">${image}${badge}</span>
         <span class="look-tile__name" dir="auto">${title}</span>
-        <span class="look-tile__meta">${pieces}${missing}</span>
+        <span class="look-tile__meta">${escapeHtml(pieces)}${escapeHtml(missing)}</span>
       </button>
-      <button type="button" class="look-tile__delete" data-delete-look="${escapeHtml(look.id)}" aria-label="Delete saved look ${title}" title="Delete saved look">×</button>
+      <button type="button" class="look-tile__delete" data-delete-look="${escapeHtml(look.id)}" aria-label="${escapeHtml(t("board.delete_look_title"))}: ${title}" title="${escapeHtml(t("board.delete_look_title"))}">×</button>
     </div>`;
 }
 
@@ -301,7 +311,7 @@ function renderLookbook() {
   if (!box || !rail) return;
   const looks = state.looks?.items || [];
   const activeId = activeSavedLook()?.id || "";
-  const key = JSON.stringify([activeId, looks]);
+  const key = JSON.stringify([getLanguage(), activeId, looks]);
   if (rail === lastLookbookNode && key === lastLookbookKey) return;
   lastLookbookNode = rail;
   lastLookbookKey = key;
@@ -339,13 +349,13 @@ function syncSavedLookRender(render) {
 
 async function saveLook() {
   if (!(state.outfit?.items || []).length) {
-    toast("Add pieces to the board before saving a look.", true);
+    toast(t("board.save_empty_toast"), true);
     return;
   }
   const active = activeSavedLook();
   const count = state.looks?.items?.length || 0;
-  const fallback = active?.title || state.outfit?.title || `Look ${count + 1}`;
-  const raw = window.prompt("Name this look — you can jump back to it any time.", fallback);
+  const fallback = active?.title || state.outfit?.title || t("board.look_num", { num: count + 1 });
+  const raw = window.prompt(t("board.save_prompt"), fallback);
   if (raw === null) return;
   const title = String(raw).trim().slice(0, 60);
   try {
@@ -359,7 +369,11 @@ async function saveLook() {
     });
     const saved = (result.looks?.items || []).find((look) => look.id === result.saved_look_id);
     const label = saved?.title || title || fallback;
-    toast(result.created === false ? `Updated "${label}".` : `Saved "${label}" to your looks.`);
+    toast(
+      result.created === false
+        ? t("board.look_updated_toast", { label })
+        : t("board.look_saved_toast", { label }),
+    );
   } catch (error) {
     toast(error.message, true);
   }
@@ -374,7 +388,7 @@ async function loadLook(lookId) {
       outfit: result.outfit,
       ...(result.looks ? { looks: result.looks } : {}),
     });
-    toast(`Back to "${look?.title || "your saved look"}".`);
+    toast(t("board.look_loaded_toast", { label: look?.title || t("board.your_saved_look") }));
   } catch (error) {
     toast(error.message, true);
   }
@@ -382,12 +396,12 @@ async function loadLook(lookId) {
 
 async function deleteLook(lookId) {
   const look = (state.looks?.items || []).find((entry) => entry.id === lookId);
-  const label = look?.title || "this look";
-  if (!window.confirm(`Remove "${label}" from saved looks? Your board will stay as it is.`)) return;
+  const label = look?.title || t("board.this_look");
+  if (!window.confirm(t("board.delete_look_confirm", { label }))) return;
   try {
     const result = await api.deleteLook(lookId);
     patch({ looks: result.looks });
-    toast("Removed from saved looks.");
+    toast(t("board.look_deleted_toast"));
   } catch (error) {
     toast(error.message, true);
   }
@@ -404,10 +418,10 @@ function timeAgo(seconds) {
   const stamp = Number(seconds || 0);
   if (!stamp) return "";
   const diff = Math.max(0, Math.round(Date.now() / 1000) - stamp);
-  if (diff < 75) return "just now";
-  if (diff < 3600) return `${Math.max(1, Math.round(diff / 60))} min ago`;
-  if (diff < 86400) return `${Math.round(diff / 3600)} h ago`;
-  return `${Math.round(diff / 86400)} d ago`;
+  if (diff < 75) return t("time.just_now");
+  if (diff < 3600) return t("time.min_ago", { n: Math.max(1, Math.round(diff / 60)) });
+  if (diff < 86400) return t("time.h_ago", { n: Math.round(diff / 3600) });
+  return t("time.d_ago", { n: Math.round(diff / 86400) });
 }
 
 function imageSettings() {
@@ -417,54 +431,62 @@ function imageSettings() {
 function mannequinQuotaNote() {
   const quota = state.quota;
   if (!quota) return "";
-  if (quota.unlimited || state.owner) return "Unlimited previews · Owner";
+  if (quota.unlimited || state.owner) return t("mannequin.unlimited_owner");
   const m = quota.mannequins;
   if (!m || m.limit === null || m.limit === undefined) return "";
-  return `${m.remaining} of ${m.limit} daily preview${m.limit === 1 ? "" : "s"} remaining`;
+  return m.limit === 1
+    ? t("mannequin.remaining_one", { remaining: m.remaining })
+    : t("mannequin.remaining_many", { remaining: m.remaining, limit: m.limit });
 }
 
 function mannequinStatus(items) {
-  if (renderBusy) return "Dressing the mannequin — usually 15–40 seconds.";
+  if (renderBusy) return t("mannequin.status_busy");
   if (renderRateLimited) {
     return renderRateLimitReason === "global_limit"
-      ? "Today's site-wide mannequin cap is reached."
-      : "Daily mannequin preview limit reached.";
+      ? t("mannequin.status_global_limit")
+      : t("mannequin.status_user_limit");
   }
-  if (renderError) return state.owner ? "Render failed — try again or check image settings." : "Render failed — try again in a moment.";
+  if (renderError) return state.owner ? t("mannequin.status_error_owner") : t("mannequin.status_error_visitor");
   const entry = state.outfit?.render;
   if (entry?.url) {
-    return `AI render · ${entry.model || entry.provider || "studio"} · ${timeAgo(entry.created_at)}`;
+    return t("mannequin.status_render", {
+      model: entry.model || entry.provider || "studio",
+      ago: timeAgo(entry.created_at),
+    });
   }
   const img = imageSettings();
   if (img.ready) {
     const quotaText = mannequinQuotaNote();
-    const base = `${items.length} piece${items.length === 1 ? "" : "s"} ready to render.`;
+    const base =
+      items.length === 1
+        ? t("mannequin.status_ready_one")
+        : t("mannequin.status_ready_many", { count: items.length });
     return quotaText ? `${base} ${quotaText}.` : base;
   }
-  if (!state.owner) return "Mannequin renders are currently unavailable.";
-  if (img.choice === "none") return "Mannequin renders are off.";
-  if (!img.provider) return "Choose an image provider in Settings to render this look.";
-  return "Add an image key in Settings to render this look.";
+  if (!state.owner) return t("mannequin.status_unavailable");
+  if (img.choice === "none") return t("mannequin.status_off");
+  if (!img.provider) return t("mannequin.status_no_provider");
+  return t("mannequin.status_no_key");
 }
 
 function mannequinMarkup(outfit, items) {
   const entry = outfit.render;
   const image = imageSettings();
   const busyVeil = renderBusy
-    ? `<div class="mannequin__veil"><span class="mannequin__spinner" aria-hidden="true"></span><span>Redressing…</span></div>`
+    ? `<div class="mannequin__veil"><span class="mannequin__spinner" aria-hidden="true"></span><span>${escapeHtml(t("mannequin.redressing"))}</span></div>`
     : "";
 
   if (entry?.url) {
     return `
       <div class="mannequin mannequin--image" aria-busy="${renderBusy}">
         <figure class="mannequin__frame">
-          <img src="${escapeHtml(entry.url)}" alt="The outfit rendered on a mannequin" />
-          <span class="mannequin__badge">AI render</span>
+          <img src="${escapeHtml(entry.url)}" alt="${escapeHtml(t("board.view_mannequin"))}" />
+          <span class="mannequin__badge">${escapeHtml(t("mannequin.badge"))}</span>
           ${busyVeil}
           <div class="mannequin__tools">
-            <button type="button" class="mannequin__tool" data-save-look>Save look</button>
-            <button type="button" class="mannequin__tool" data-generate-look="force">Regenerate</button>
-            <a class="mannequin__tool" href="${escapeHtml(entry.url)}" download="ensemble-look.png">Download</a>
+            <button type="button" class="mannequin__tool" data-save-look>${escapeHtml(t("board.save_look"))}</button>
+            <button type="button" class="mannequin__tool" data-generate-look="force">${escapeHtml(t("mannequin.regenerate"))}</button>
+            <a class="mannequin__tool" href="${escapeHtml(entry.url)}" download="ensemble-look.png">${escapeHtml(t("mannequin.download"))}</a>
           </div>
         </figure>
         ${renderError ? `<p class="mannequin__error">${escapeHtml(renderError)}</p>` : ""}
@@ -486,18 +508,21 @@ function mannequinMarkup(outfit, items) {
     const limitCount = state.quota?.mannequins?.limit ?? state.limits?.free_mannequins_per_day ?? 3;
     const globalCount = state.quota?.mannequins?.global_limit ?? state.limits?.global_mannequins_per_day ?? 20;
     const title = isGlobal
-      ? `Today's studio preview cap (${globalCount}/day) is full.`
-      : `You've used today's ${limitCount} mannequin preview${limitCount === 1 ? "" : "s"}.`;
+      ? t("mannequin.limit_global_title", { count: globalCount })
+      : limitCount === 1
+        ? t("mannequin.limit_user_title_one")
+        : t("mannequin.limit_user_title_many", { count: limitCount });
+    const waitlistLabel = t("mannequin.join_waitlist") || "Join Plus waitlist";
     return `
       <div class="mannequin mannequin--setup">
         <div class="mannequin__stage">
           ${GHOST_SVG}
-          <p class="mannequin__kicker">Daily limit reached</p>
+          <p class="mannequin__kicker">${escapeHtml(t("mannequin.limit_kicker"))}</p>
           <p class="mannequin__title">${escapeHtml(title)}</p>
           <p class="mannequin__hint">${escapeHtml(renderError)}</p>
           <div class="mannequin__actions">
-            <button type="button" class="btn btn--oxblood btn--sm" data-open-plans>Join Plus waitlist</button>
-            <button type="button" class="btn btn--line btn--sm" data-board-view="cards">Back to cards</button>
+            <button type="button" class="btn btn--oxblood btn--sm" data-open-plans>${escapeHtml(waitlistLabel)}</button>
+            <button type="button" class="btn btn--line btn--sm" data-board-view="cards">${escapeHtml(t("mannequin.back_to_cards"))}</button>
           </div>
         </div>
       </div>`;
@@ -508,11 +533,11 @@ function mannequinMarkup(outfit, items) {
       <div class="mannequin mannequin--setup">
         <div class="mannequin__stage">
           ${GHOST_SVG}
-          <p class="mannequin__kicker">Render failed</p>
-          <p class="mannequin__title">The mannequin didn't come back.</p>
+          <p class="mannequin__kicker">${escapeHtml(t("mannequin.error_kicker"))}</p>
+          <p class="mannequin__title">${escapeHtml(t("mannequin.error_title"))}</p>
           <p class="mannequin__error">${escapeHtml(renderError)}</p>
-          <button type="button" class="btn btn--primary btn--sm" data-generate-look>Try again</button>
-          ${state.owner ? '<button type="button" class="text-link" data-open-settings="engine">Check image settings</button>' : ""}
+          <button type="button" class="btn btn--primary btn--sm" data-generate-look>${escapeHtml(t("mannequin.try_again"))}</button>
+          ${state.owner ? `<button type="button" class="text-link" data-open-settings="engine">${escapeHtml(t("mannequin.check_image_settings"))}</button>` : ""}
         </div>
       </div>`;
   }
@@ -523,10 +548,10 @@ function mannequinMarkup(outfit, items) {
         <div class="mannequin mannequin--setup">
           <div class="mannequin__stage">
             ${GHOST_SVG}
-            <p class="mannequin__kicker">The whole outfit, together</p>
-            <p class="mannequin__title">Mannequin renders aren't active right now.</p>
-            <p class="mannequin__hint">Switch back to Cards to review every piece, price and size recommendation.</p>
-            <button type="button" class="btn btn--line btn--sm" data-board-view="cards">View cards</button>
+            <p class="mannequin__kicker">${escapeHtml(t("mannequin.kicker"))}</p>
+            <p class="mannequin__title">${escapeHtml(t("mannequin.inactive_title"))}</p>
+            <p class="mannequin__hint">${escapeHtml(t("mannequin.inactive_hint"))}</p>
+            <button type="button" class="btn btn--line btn--sm" data-board-view="cards">${escapeHtml(t("mannequin.view_cards"))}</button>
           </div>
         </div>`;
     }
@@ -550,7 +575,7 @@ function mannequinMarkup(outfit, items) {
       <div class="mannequin mannequin--setup">
         <div class="mannequin__stage">
           ${GHOST_SVG}
-          <p class="mannequin__kicker">The whole outfit, together</p>
+          <p class="mannequin__kicker">${escapeHtml(t("mannequin.kicker"))}</p>
           <p class="mannequin__title">${title}</p>
           <p class="mannequin__hint">${hint}</p>
           <button type="button" class="btn btn--primary btn--sm" data-open-settings="engine">${action}</button>
@@ -560,17 +585,21 @@ function mannequinMarkup(outfit, items) {
   }
 
   const quotaNote = mannequinQuotaNote();
+  const readyHint =
+    items.length === 1
+      ? t("mannequin.ready_hint_one")
+      : t("mannequin.ready_hint_many", { count: items.length });
   return `
     <div class="mannequin mannequin--setup">
       <div class="mannequin__stage">
         ${GHOST_SVG}
-        <p class="mannequin__kicker">The whole outfit, together</p>
-        <p class="mannequin__title">One outfit, one photograph.</p>
-        <p class="mannequin__hint">Dresses a studio mannequin in all ${items.length} piece${items.length === 1 ? "" : "s"} from your board. Cached until the look changes.</p>
-        <button type="button" class="btn btn--primary btn--sm" data-generate-look>Generate the look</button>
+        <p class="mannequin__kicker">${escapeHtml(t("mannequin.kicker"))}</p>
+        <p class="mannequin__title">${escapeHtml(t("mannequin.ready_title"))}</p>
+        <p class="mannequin__hint">${escapeHtml(readyHint)}</p>
+        <button type="button" class="btn btn--primary btn--sm" data-generate-look>${escapeHtml(t("mannequin.generate_btn"))}</button>
         ${
           quotaNote
-            ? `<p class="mannequin__hint mannequin__hint--small">${escapeHtml(quotaNote)} · <button type="button" class="text-link" data-open-plans>See Plus plan</button></p>`
+            ? `<p class="mannequin__hint mannequin__hint--small">${escapeHtml(quotaNote)} · <button type="button" class="text-link" data-open-plans>${escapeHtml(t("chat.see_plus"))}</button></p>`
             : ""
         }
       </div>
@@ -580,7 +609,7 @@ function mannequinMarkup(outfit, items) {
 async function generateLook(force = false) {
   if (renderBusy) return;
   if (!(state.outfit?.items || []).length) {
-    toast("Add a piece to the board first.", true);
+    toast(t("mannequin.add_first_toast"), true);
     return;
   }
   renderBusy = true;
@@ -596,7 +625,7 @@ async function generateLook(force = false) {
       ...(result.quota ? { quota: result.quota } : {}),
     });
     syncSavedLookRender(result.outfit?.render);
-    toast(result.cached ? "Loaded cached mannequin." : "Mannequin ready.");
+    toast(result.cached ? t("mannequin.cached_toast") : t("mannequin.ready_toast"));
   } catch (error) {
     if (error.status === 429) {
       renderRateLimited = true;
@@ -609,14 +638,15 @@ async function generateLook(force = false) {
       renderError =
         error.message && !/^Request failed/i.test(error.message)
           ? error.message
-          : `You've reached today's ${limitCount} free mannequin previews. Come back tomorrow or join the Plus waitlist for 20/day.`;
+          : t("mannequin.limit_fallback", { count: limitCount });
       toast(renderError, true);
     } else {
       renderError = error.message;
       toast(
-        (state.outfit?.render?.url ? "Couldn't refresh the render." : "Couldn't render the look.") +
-          " The reason is on the board.",
-        true
+        state.outfit?.render?.url
+          ? t("mannequin.refresh_failed_toast")
+          : t("mannequin.render_failed_toast"),
+        true,
       );
     }
     const extra = {};
@@ -654,7 +684,9 @@ export function renderBoard() {
 
   const titleEl = document.getElementById("look-title");
   if (titleEl) {
-    titleEl.textContent = outfit.title || (outfit.items?.length ? "The current edit" : "An unwritten edit");
+    titleEl.textContent =
+      outfit.title ||
+      (outfit.items?.length ? t("board.default_active_title") : t("board.default_empty_title"));
   }
 
   const canvas = document.getElementById("look-canvas");
@@ -739,7 +771,11 @@ export function renderBoard() {
   const totalEl = document.getElementById("budget-total");
   if (totalEl) totalEl.textContent = money(total, currency);
   const limitEl = document.getElementById("budget-limit");
-  if (limitEl) limitEl.textContent = budget ? `of ${money(budget, currency)}` : "no budget set";
+  if (limitEl) {
+    limitEl.textContent = budget
+      ? t("board.of_budget", { budget: money(budget, currency) })
+      : t("board.no_budget_set");
+  }
 
   const bar = document.getElementById("budget-bar");
   if (bar) bar.style.width = `${budget ? Math.min(100, (total / budget) * 100) : 0}%`;
@@ -749,16 +785,16 @@ export function renderBoard() {
 
   const caption = document.getElementById("budget-caption");
   if (caption) {
-    const captionKey = JSON.stringify([budget, total, Boolean(outfit.over_budget), currency]);
+    const captionKey = JSON.stringify([getLanguage(), budget, total, Boolean(outfit.over_budget), currency]);
     if (caption !== lastBudgetCaptionNode || captionKey !== lastBudgetCaptionKey) {
       lastBudgetCaptionNode = caption;
       lastBudgetCaptionKey = captionKey;
       if (!budget) {
-        caption.innerHTML = `No cap yet — <button type="button" class="text-link" data-open-budget>set a budget</button>.`;
+        caption.innerHTML = t("board.budget_no_cap_html");
       } else if (outfit.over_budget) {
-        caption.textContent = `Over by ${money(total - budget, currency)} — ask the stylist to swap something.`;
+        caption.textContent = t("board.budget_over", { amount: money(total - budget, currency) });
       } else {
-        caption.textContent = `${money(budget - total, currency)} remaining — room for an accessory.`;
+        caption.textContent = t("board.budget_remaining", { amount: money(budget - total, currency) });
       }
     }
   }
@@ -770,7 +806,7 @@ export function renderBoard() {
     if (sizeCountEl) {
       sizeCountEl.textContent = sizes.length ? `(${sizes.length})` : "";
     }
-    const sizesKey = JSON.stringify(sizes);
+    const sizesKey = JSON.stringify([getLanguage(), sizes]);
     if (sizesEl !== lastSizesNode || sizesKey !== lastSizesKey) {
       lastSizesNode = sizesEl;
       lastSizesKey = sizesKey;
@@ -782,12 +818,12 @@ export function renderBoard() {
               <span class="size-row__title" dir="auto" title="${escapeHtml(row.title)}">${escapeHtml(row.title)}</span>
               <span class="size-row__size ${low ? "low" : ""}">${escapeHtml(row.size)}</span>
               <span class="size-row__note">${escapeHtml(row.note || "")}${
-                row.alternate ? ` · also consider ${escapeHtml(row.alternate)}` : ""
+                row.alternate ? escapeHtml(t("board.also_consider", { alt: row.alternate })) : ""
               }</span>
             </div>`;
             })
             .join("")
-        : EMPTY_SIZES;
+        : emptySizesMarkup();
     }
   }
 
@@ -812,7 +848,7 @@ async function toggleSaved(itemId) {
       ? await api.saved({ action: "remove", id: itemId })
       : await api.saved({ action: "add", id: itemId });
     patch({ saved: result.saved });
-    toast(saved ? "Removed from saved pieces." : "Saved for your shopping list.");
+    toast(saved ? t("saved.removed_toast") : t("saved.saved_toast"));
   } catch (error) {
     toast(error.message, true);
   }
@@ -822,13 +858,13 @@ export async function addToBoard(itemId, { silent = false } = {}) {
   const current = state.outfit?.item_ids || [];
   if (current.includes(itemId)) return false;
   if (current.length >= 8) {
-    toast("The board holds eight pieces — clear one first.", true);
+    toast(t("board.board_full_toast"), true);
     return false;
   }
   try {
     const result = await api.setOutfit([...current, itemId]);
     patch({ outfit: result.outfit });
-    if (!silent) toast("Added to the board.");
+    if (!silent) toast(t("board.added_toast"));
     return true;
   } catch (error) {
     toast(error.message, true);
@@ -851,7 +887,7 @@ async function clearBoard() {
   try {
     const result = await api.setOutfit([]);
     patch({ outfit: result.outfit });
-    toast("Board cleared.");
+    toast(t("board.cleared_toast"));
   } catch (error) {
     toast(error.message, true);
   }
@@ -860,15 +896,12 @@ async function clearBoard() {
 export async function editCardPrice(button) {
   const id = button.dataset.editPrice;
   const currency = button.dataset.currency || outfitCurrency();
-  const raw = window.prompt(
-    `Price you see in your store app (${currency}).\nLeave empty to go back to the live price.`,
-    button.dataset.price || "",
-  );
+  const raw = window.prompt(t("board.edit_price_prompt", { currency }), button.dataset.price || "");
   if (raw === null) return;
   const trimmed = String(raw).trim();
   const value = trimmed === "" ? 0 : Number(trimmed.replace(",", "."));
   if (!Number.isFinite(value) || value < 0) {
-    toast("Enter a valid price.", true);
+    toast(t("board.invalid_price_toast"), true);
     return;
   }
   try {
@@ -878,7 +911,11 @@ export async function editCardPrice(button) {
       ...(result.outfit ? { outfit: result.outfit } : {}),
       ...(result.saved ? { saved: result.saved } : {}),
     });
-    toast(value > 0 ? `Price set to ${money(value, currency)} — totals updated.` : "Live price restored.");
+    toast(
+      value > 0
+        ? t("board.price_set_toast", { price: money(value, currency) })
+        : t("board.price_restored_toast"),
+    );
   } catch (error) {
     toast(error.message, true);
   }

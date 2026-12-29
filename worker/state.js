@@ -130,7 +130,7 @@ export async function outfitPayload(env, profile) {
 
   const total = money(items.reduce((sum, item) => sum + Number(item.price || 0), 0));
   const budget = money(profile.budget || 0);
-  const palette = evaluatePalette(items);
+  const palette = evaluatePalette(items, profile.language);
   const sizes = [];
   for (const item of items) {
     const recommendation = item.size_recommendation;

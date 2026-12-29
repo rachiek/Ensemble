@@ -104,7 +104,8 @@ function hueGap(a, b) {
   return Math.min(gap, 360 - gap);
 }
 
-export function evaluatePalette(items) {
+export function evaluatePalette(items, lang = "en") {
+  const isHe = String(lang || "").toLowerCase() === "he";
   const colours = [];
   for (const item of items) {
     const colour = (item.colors || [])[0];
@@ -113,8 +114,8 @@ export function evaluatePalette(items) {
   if (!colours.length) {
     return {
       score: 0,
-      label: "No palette yet",
-      notes: "Add pieces to see the colour story.",
+      label: isHe ? "עדיין בלי פלטת צבעים" : "No palette yet",
+      notes: isHe ? "הוסף פריטים כדי לראות את סיפור הצבעים." : "Add pieces to see the colour story.",
       swatches: [],
     };
   }
@@ -130,13 +131,17 @@ export function evaluatePalette(items) {
   let notes;
 
   if (nonNeutral.length <= 1) {
-    label = neutrals ? "Neutral with an accent" : "Tonal";
+    label = neutrals
+      ? isHe ? "ניטרלי עם נגיעת צבע" : "Neutral with an accent"
+      : isHe ? "טונאלי" : "Tonal";
     score = 84 + Math.min(8, Math.trunc(contrast * 22));
     if (nonNeutral.length === 0) {
-      label = "Monochrome neutrals";
+      label = isHe ? "מונוכרום ניטרלי" : "Monochrome neutrals";
       score = 80 + Math.min(12, Math.trunc(contrast * 30));
     }
-    notes = "Quiet base colours let cut and texture do the talking.";
+    notes = isHe
+      ? "גווני בסיס שקטים נותנים לגזרה ולטקסטורה לדבר."
+      : "Quiet base colours let cut and texture do the talking.";
   } else {
     let maxGap = 0;
     for (let i = 0; i < hues.length; i += 1) {
@@ -145,38 +150,50 @@ export function evaluatePalette(items) {
       }
     }
     if (maxGap < 16) {
-      label = "Monochrome family";
+      label = isHe ? "משפחת צבע מונוכרומית" : "Monochrome family";
       score = 93;
-      notes = "One hue carried through the look — vary shade and finish to keep it dimensional.";
+      notes = isHe
+        ? "גוון אחד שמוביל את כל הלוק — שחקו עם גוונים וטקסטורות כדי לשמור על עומק."
+        : "One hue carried through the look — vary shade and finish to keep it dimensional.";
     } else if (maxGap < 48) {
-      label = "Analogous blend";
+      label = isHe ? "הרמוניה של צבעים שכנים" : "Analogous blend";
       score = 89;
-      notes = "Neighbouring hues on the colour wheel; an easy, expensive-looking harmony.";
+      notes = isHe
+        ? "גוונים קרובים על גלגל הצבעים — שילוב קליל שנראה יוקרתי."
+        : "Neighbouring hues on the colour wheel; an easy, expensive-looking harmony.";
     } else if (maxGap < 110) {
-      label = "Balanced contrast";
+      label = isHe ? "ניגודיות מאוזנת" : "Balanced contrast";
       score = 76;
-      notes = "Distinct hues held together by the neutral pieces.";
+      notes = isHe
+        ? "גוונים מובחנים שמתחברים יחד בזכות הפריטים הניטרליים."
+        : "Distinct hues held together by the neutral pieces.";
     } else if (maxGap < 160) {
-      label = "Split contrast";
+      label = isHe ? "ניגודיות מפוצלת" : "Split contrast";
       score = 80;
-      notes = "Unexpected but workable — keep the third piece quiet.";
+      notes = isHe
+        ? "שילוב מפתיע אבל עובד מצוין — שמרו על הפריט השלישי רגוע."
+        : "Unexpected but workable — keep the third piece quiet.";
     } else {
-      label = "Complementary pairing";
+      label = isHe ? "זוג צבעים משלימים" : "Complementary pairing";
       score = 86;
-      notes = "Opposite hues create lift; let one colour lead and the other accent.";
+      notes = isHe
+        ? "גוונים מנוגדים יוצרים אנרגיה — תנו לצבע אחד להוביל ולשני להאיר."
+        : "Opposite hues create lift; let one colour lead and the other accent.";
     }
   }
 
   if (contrast > 0.5) {
     score += 3;
-    notes += " Strong light-to-dark range.";
+    notes += isHe ? " טווח בהיר-כהה מרשים." : " Strong light-to-dark range.";
   }
 
   const sheen = items.filter((item) => item.sheen).length;
   const matte = items.filter((item) => item.matte).length;
   if (sheen && matte) {
     score += 4;
-    notes += " Mixing a sheen piece with matte texture adds depth.";
+    notes += isHe
+      ? " שילוב של בד עם ברק לצד טקסטורה מאט מוסיף עומק."
+      : " Mixing a sheen piece with matte texture adds depth.";
   }
 
   return {

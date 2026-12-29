@@ -2,6 +2,14 @@ import { api } from "./api.js";
 import { initBoard } from "./board.js";
 import { initChat } from "./chat.js";
 import { initOverlays, toast } from "./dom.js";
+import {
+  applyDocumentLanguage,
+  getLanguage,
+  initEarlyLanguage,
+  persistLanguageLocal,
+  switchLanguage,
+  t,
+} from "./i18n.js";
 import { initOnboarding } from "./onboarding.js";
 import { initProfile } from "./profile.js";
 import { initSaved } from "./saved.js";
@@ -74,12 +82,22 @@ function initNavigation() {
 }
 
 async function boot() {
+  initEarlyLanguage();
   initOverlays();
   initNavigation();
+
+  document.getElementById("btn-lang-toggle")?.addEventListener("click", () => {
+    const next = getLanguage() === "he" ? "en" : "he";
+    switchLanguage(next);
+  });
 
   try {
     const data = await api.bootstrap();
     hydrate(data);
+    if (data.profile?.language) {
+      persistLanguageLocal(data.profile.language);
+    }
+    applyDocumentLanguage(data.profile?.language);
 
     initBoard();
     initChat();
@@ -88,15 +106,18 @@ async function boot() {
     initProfile();
     initSettings();
 
-    onChange(updateModelBanner);
+    onChange(() => {
+      updateModelBanner();
+      applyDocumentLanguage();
+    });
     updateModelBanner();
     document.body.dataset.mobile = "stylist";
     setView("stylist");
     initOnboarding({ openStylist });
   } catch (error) {
     const loader = document.getElementById("loader");
-    if (loader) loader.querySelector("p").textContent = "The fitting room could not open.";
-    toast(error.message || "Could not reach the server.", true);
+    if (loader) loader.querySelector("p").textContent = t("loader.failed");
+    toast(error.message || t("loader.server_error"), true);
     console.error(error);
     return;
   }

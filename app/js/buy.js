@@ -1,4 +1,5 @@
 import { escapeHtml } from "./dom.js";
+import { t } from "./i18n.js";
 
 /**
  * The shop's cart URL for one item. Shopify shops get a one-click permalink;
@@ -20,12 +21,14 @@ export function buyMarkup(item, size = "", { compact = false } = {}) {
   const url = item?.url || "";
   if (!url) return "";
   const cart = cartHref(item, size);
-  const cartTitle = size ? `Add size ${escapeHtml(size)} to the shop's cart` : "Add to the shop's cart";
+  const cartTitle = size
+    ? t("buy.add_size_cart_title", { size: escapeHtml(size) })
+    : t("buy.add_cart_title");
   // data-buy-* lets the delegated listener below count outbound clicks.
   const track = item.id ? ` data-buy-item="${escapeHtml(item.id)}"` : "";
   return `<div class="buy-row${compact ? " buy-row--compact" : ""}">
-    <a class="buy-link"${track} data-buy-kind="shop" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">Shop <span aria-hidden="true">↗</span></a>
-    ${cart ? `<a class="buy-link buy-link--cart"${track} data-buy-kind="cart" href="${escapeHtml(cart)}" target="_blank" rel="noopener noreferrer" title="${cartTitle}">Add to cart</a>` : ""}
+    <a class="buy-link"${track} data-buy-kind="shop" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(t("buy.shop"))} <span aria-hidden="true">↗</span></a>
+    ${cart ? `<a class="buy-link buy-link--cart"${track} data-buy-kind="cart" href="${escapeHtml(cart)}" target="_blank" rel="noopener noreferrer" title="${escapeHtml(cartTitle)}">${escapeHtml(t("buy.add_to_cart"))}</a>` : ""}
   </div>`;
 }
 

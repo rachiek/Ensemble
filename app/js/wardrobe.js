@@ -2,6 +2,7 @@ import { api } from "./api.js";
 import { addToBoard } from "./board.js";
 import { buyMarkup } from "./buy.js";
 import { escapeHtml, imageTag, toast, truncate } from "./dom.js";
+import { getLanguage, t, tCategory } from "./i18n.js";
 import { money, onChange, patch, state } from "./state.js";
 
 const searchState = {
@@ -55,7 +56,7 @@ function syncSmartBarMode() {
   const urlMode = isProductUrl(input.value);
   form?.classList.toggle("is-url-mode", urlMode);
   if (submit && !importing) {
-    submit.textContent = urlMode ? "Import" : "Search";
+    submit.textContent = urlMode ? t("wardrobe.import_btn") : t("wardrobe.search_btn");
   }
 }
 
@@ -65,15 +66,22 @@ function renderVendors() {
   const current = select.value;
   const preferred = activePreferredDomains();
   const total = state.vendors.length;
+  const isHe = getLanguage() === "he";
 
   const options = [];
   if (preferred.length > 0) {
     options.push(
-      `<option value="">My preferred stores (${preferred.length})</option>`,
+      isHe
+        ? `<option value="">${escapeHtml(t("wardrobe.preferred_stores_opt", { count: preferred.length }))}</option>`
+        : `<option value="">My preferred stores (${preferred.length})</option>`,
     );
-    options.push(`<option value="all">All stores (${total})</option>`);
+    options.push(
+      isHe
+        ? `<option value="all">${escapeHtml(t("wardrobe.all_stores_count", { count: total }))}</option>`
+        : `<option value="all">All stores (${total})</option>`,
+    );
   } else {
-    options.push('<option value="">All stores</option>');
+    options.push(`<option value="">${escapeHtml(t("wardrobe.all_stores"))}</option>`);
   }
   for (const vendor of state.vendors) {
     options.push(
@@ -94,17 +102,25 @@ function renderVendors() {
   if (count) {
     count.textContent =
       preferred.length > 0
-        ? `${preferred.length} preferred · ${total} stores`
-        : `${total} store${total === 1 ? "" : "s"}`;
+        ? t("wardrobe.count_preferred", { preferred: preferred.length, total })
+        : total === 1
+          ? t("wardrobe.count_stores_one")
+          : t("wardrobe.count_stores_many", { count: total });
   }
   const input = document.getElementById("search-input");
   if (input) {
     if (preferred.length > 0 && select.value === "") {
-      input.placeholder = `Search ${preferred.length} preferred store${preferred.length === 1 ? "" : "s"} or paste a product link…`;
+      input.placeholder =
+        preferred.length === 1
+          ? t("wardrobe.search_preferred_placeholder_one")
+          : t("wardrobe.search_preferred_placeholder_many", { count: preferred.length });
+    } else if (total) {
+      input.placeholder =
+        total === 1
+          ? t("wardrobe.search_all_placeholder_one")
+          : t("wardrobe.search_all_placeholder_many", { count: total });
     } else {
-      input.placeholder = total
-        ? `Search ${total} store${total === 1 ? "" : "s"} or paste a product link…`
-        : "Search stores or paste a product link…";
+      input.placeholder = t("wardrobe.search_placeholder");
     }
   }
 }
@@ -112,11 +128,11 @@ function renderVendors() {
 function cardMarkup(item) {
   const onBoard = onBoardIds().has(item.id);
   const saved = savedIds().has(item.id);
-  const badge = item.category && item.category !== "other" ? item.category : "";
+  const badge = tCategory(item.category);
   const image = imageTag(item.image, item.title);
   const linkedImage = item.url
-    ? `<a class="result-card__link" href="${escapeHtml(item.url)}" target="_blank" rel="noopener noreferrer" aria-label="Shop ${escapeHtml(
-        item.title
+    ? `<a class="result-card__link" href="${escapeHtml(item.url)}" target="_blank" rel="noopener noreferrer" aria-label="${escapeHtml(
+        t("buy.shop_aria", { title: item.title }),
       )}">${image}</a>`
     : image;
   return `
@@ -126,20 +142,20 @@ function cardMarkup(item) {
         ${badge ? `<span class="result-card__badge">${escapeHtml(badge)}</span>` : ""}
         <button class="result-card__add ${onBoard ? "is-added" : ""}" data-add-result="${escapeHtml(
           item.id
-        )}" data-url="${escapeHtml(item.url)}" title="${
-          onBoard ? "Already on the board" : "Add to the look"
-        }" aria-label="Add ${escapeHtml(item.title)} to the look">${onBoard ? "✓" : "+"}</button>
+        )}" data-url="${escapeHtml(item.url)}" title="${escapeHtml(
+          onBoard ? t("wardrobe.already_on_board") : t("wardrobe.add_to_look")
+        )}" aria-label="${escapeHtml(t("wardrobe.add_to_look"))}: ${escapeHtml(item.title)}">${onBoard ? "✓" : "+"}</button>
       </div>
       <div class="result-card__meta">
         <span class="result-card__vendor">${escapeHtml(item.vendor || vendorName(item.domain))}</span>
         <p class="result-card__title" dir="auto">${escapeHtml(item.title)}</p>
         <div class="result-card__row">
-          <span class="result-card__price">${item.price_is_from ? "<small>from</small> " : ""}${money(item.price, item.currency || state.profile?.currency)}</span>
+          <span class="result-card__price">${item.price_is_from ? `<small>${escapeHtml(t("wardrobe.from"))}</small> ` : ""}${money(item.price, item.currency || state.profile?.currency)}</span>
           <button type="button" class="result-card__save ${saved ? "is-saved" : ""}" data-save-result="${escapeHtml(
             item.id
-          )}" data-url="${escapeHtml(item.url)}" aria-pressed="${saved ? "true" : "false"}" title="${
-            saved ? "Remove from saved pieces" : "Save this piece to buy"
-          }">${saved ? "Saved" : "Save"}</button>
+          )}" data-url="${escapeHtml(item.url)}" aria-pressed="${saved ? "true" : "false"}" title="${escapeHtml(
+            saved ? t("wardrobe.remove_saved_title") : t("wardrobe.save_to_buy_title")
+          )}">${escapeHtml(saved ? t("board.saved") : t("board.save"))}</button>
         </div>
         ${buyMarkup(item, item.size_recommendation?.size || "", { compact: true })}
       </div>
@@ -157,7 +173,7 @@ function renderSearch() {
 
   if (searchState.loading) {
     statusEl.classList.remove("is-hidden");
-    statusEl.textContent = "Searching the live rail…";
+    statusEl.textContent = t("wardrobe.searching");
     return;
   }
   if (!searchState.query) {
@@ -167,25 +183,26 @@ function renderSearch() {
   }
   statusEl.classList.remove("is-hidden");
   if (!searchState.results.length) {
-    statusEl.textContent = "Nothing matched in the connected shops. Try a broader term or paste a product link.";
+    statusEl.textContent = t("wardrobe.no_results");
     return;
   }
   const shops = new Set(searchState.results.map((item) => item.vendor));
+  const count = searchState.results.length;
   if (searchState.preferredFallback) {
-    statusEl.textContent = `No matches in your preferred stores — showing ${searchState.results.length} piece${
-      searchState.results.length === 1 ? "" : "s"
-    } across ${shops.size} other local store${shops.size === 1 ? "" : "s"} · prices live`;
+    statusEl.textContent =
+      count === 1
+        ? t("wardrobe.results_fallback_one", { shops: shops.size })
+        : t("wardrobe.results_fallback_many", { count, shops: shops.size });
     return;
   }
   if (searchState.preferredUsed) {
-    statusEl.textContent = `${searchState.results.length} piece${
-      searchState.results.length === 1 ? "" : "s"
-    } from your preferred stores (${shops.size} store${shops.size === 1 ? "" : "s"}) · prices live`;
+    statusEl.textContent =
+      count === 1
+        ? t("wardrobe.results_preferred_one", { shops: shops.size })
+        : t("wardrobe.results_preferred_many", { count, shops: shops.size });
     return;
   }
-  statusEl.textContent = `${searchState.results.length} pieces across ${shops.size} store${
-    shops.size === 1 ? "" : "s"
-  } · prices live`;
+  statusEl.textContent = t("wardrobe.results_all", { count, shops: shops.size });
 }
 
 async function executeSearch(query, vendor, { keepExisting = false } = {}) {
@@ -227,7 +244,7 @@ async function runSearch(event) {
   const vendor = document.getElementById("search-vendor")?.value || "";
   const query = (input?.value || "").trim();
   if (!query) {
-    toast("Type a keyword or paste a product link.", true);
+    toast(t("wardrobe.type_keyword_toast"), true);
     input?.focus();
     return;
   }
@@ -270,7 +287,7 @@ async function handleAddResult(button) {
   const url = button.dataset.url;
   if (!id || button.dataset.busy) return;
   if (onBoardIds().has(id)) {
-    toast("Already on the board.");
+    toast(t("wardrobe.already_on_board_toast"));
     return;
   }
 
@@ -285,7 +302,11 @@ async function handleAddResult(button) {
   try {
     const item = await importIntoWardrobe(url);
     const added = await addToBoard(item.id);
-    toast(added ? `${truncate(item.title, 32)} added to the look.` : "Piece added to your wardrobe.");
+    toast(
+      added
+        ? t("wardrobe.added_to_look_toast", { title: truncate(item.title, 32) })
+        : t("wardrobe.added_to_wardrobe_toast"),
+    );
   } catch (error) {
     toast(error.message, true);
   } finally {
@@ -306,7 +327,7 @@ async function handleSaveResult(button) {
     if (savedIds().has(id)) {
       const result = await api.saved({ action: "remove", id });
       patch({ saved: result.saved });
-      toast("Removed from saved pieces.");
+      toast(t("saved.removed_toast"));
       return;
     }
     let itemId = id;
@@ -316,7 +337,7 @@ async function handleSaveResult(button) {
     }
     const result = await api.saved({ action: "add", id: itemId });
     patch({ saved: result.saved });
-    toast("Saved for your shopping list.");
+    toast(t("saved.saved_toast"));
   } catch (error) {
     toast(error.message, true);
   } finally {
@@ -329,7 +350,7 @@ async function importProductUrl(rawUrl) {
   if (importing) return;
   const url = String(rawUrl || "").trim();
   if (!url) {
-    toast("Paste a product link first.", true);
+    toast(t("wardrobe.paste_link_toast"), true);
     return;
   }
   importing = true;
@@ -337,12 +358,16 @@ async function importProductUrl(rawUrl) {
   const submit = document.getElementById("search-submit");
   if (submit) {
     submit.disabled = true;
-    submit.textContent = "Importing…";
+    submit.textContent = t("wardrobe.importing_btn");
   }
   try {
     const item = await importIntoWardrobe(url);
     const added = await addToBoard(item.id);
-    toast(added ? `${truncate(item.title, 34)} imported and placed on the look.` : "Piece added to your wardrobe.");
+    toast(
+      added
+        ? t("wardrobe.imported_toast", { title: truncate(item.title, 34) })
+        : t("wardrobe.added_to_wardrobe_toast"),
+    );
     if (input) input.value = "";
   } catch (error) {
     toast(error.message, true);

@@ -166,6 +166,27 @@ button { cursor: pointer; }
 
 .masthead__tools { margin-left: auto; display: flex; align-items: center; gap: 10px; }
 
+.lang-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 6px 10px;
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+  direction: ltr;
+  unicode-bidi: isolate;
+  transition: border-color 0.2s, background 0.2s, color 0.2s;
+}
+.lang-toggle:hover { border-color: var(--line-strong); background: rgba(255,255,255,.4); color: var(--ink); }
+.lang-toggle [data-lang-opt].is-active { color: var(--ink); font-weight: 600; }
+.lang-toggle__sep { color: var(--faint); font-weight: 400; }
+
 .btn--profile {
   border-radius: 999px;
   padding: 8px 14px;
@@ -2566,6 +2587,245 @@ button.action-pill:hover { color: var(--ink); border-color: var(--line-strong); 
   .look-tile__delete { opacity: 1; }
 }
 
+.ob-step em { font-style: normal; }
+.ob-country-lang-row { align-items: center; }
+.ob-lang-toggle button { padding: 4px 10px; font-size: 10px; letter-spacing: 0.04em; text-transform: none; }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
+
+/* ============================================================
+   RTL & Hebrew typography + bidi isolation
+   ============================================================ */
+
+[dir="rtl"] {
+  --serif: "Frank Ruhl Libre", "Cormorant Garamond", "Times New Roman", serif;
+  --sans: "Heebo", "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+/* Bidi isolation so prices (₪249, $59), EU/US shoe sizes, and counters never flip in RTL */
+.budget-chip__value,
+#budget-total,
+#saved-total,
+.look-card__price,
+.result-card__price,
+.saved-row__price,
+.plan-price strong,
+.ob-preset,
+.size-pill,
+.size-row__size,
+#ob-vibe-count {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
+[dir="rtl"] .ob-budget-box,
+[dir="rtl"] .ob-shoe-row {
+  direction: ltr;
+}
+
+[dir="rtl"] .eyebrow,
+[dir="rtl"] .meta-label,
+[dir="rtl"] .viewnav__btn,
+[dir="rtl"] .mobilenav__btn,
+[dir="rtl"] .btn,
+[dir="rtl"] .btn--profile,
+[dir="rtl"] .budget-chip__label,
+[dir="rtl"] .brand__text p,
+[dir="rtl"] .count-pill,
+[dir="rtl"] .board-toggle button,
+[dir="rtl"] .harmony__label,
+[dir="rtl"] .look-card__action,
+[dir="rtl"] .buy-link,
+[dir="rtl"] .action-pill,
+[dir="rtl"] .msg__label,
+[dir="rtl"] .field > span,
+[dir="rtl"] .field-label-row > span,
+[dir="rtl"] .ob-label,
+[dir="rtl"] .ob-step,
+[dir="rtl"] .ob-unit-note,
+[dir="rtl"] .plan-badge,
+[dir="rtl"] .settings-tabs__btn,
+[dir="rtl"] .owner-login__summary,
+[dir="rtl"] .unit-toggle button,
+[dir="rtl"] .mannequin__kicker,
+[dir="rtl"] .mannequin__tool,
+[dir="rtl"] .mannequin__badge,
+[dir="rtl"] .result-card__save,
+[dir="rtl"] .saved-row__look,
+[dir="rtl"] .loader p {
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+[dir="rtl"] .brand__text h1 {
+  font-family: "Cormorant Garamond", "Times New Roman", serif;
+  letter-spacing: 0.14em;
+}
+
+[dir="rtl"] .masthead__tools {
+  margin-left: 0;
+  margin-right: auto;
+}
+
+[dir="rtl"] .viewnav__count {
+  margin-left: 0;
+  margin-right: 4px;
+}
+
+[dir="rtl"] .col--left {
+  border-right: 0;
+  border-left: 1px solid var(--line);
+}
+
+[dir="rtl"] .msg--user .msg__text {
+  border-radius: 3px 3px 3px 0;
+}
+
+[dir="rtl"] .msg--user .msg__label {
+  text-align: left;
+}
+
+[dir="rtl"] .msg__text ul {
+  padding-left: 0;
+  padding-right: 1.1em;
+}
+
+[dir="rtl"] .composer__send svg {
+  transform: scaleX(-1);
+}
+
+[dir="rtl"] .composer__foot-actions,
+[dir="rtl"] .composer__clear {
+  margin-left: 0;
+  margin-right: auto;
+}
+
+[dir="rtl"] .searchbar {
+  padding: 7px 14px 7px 8px;
+}
+
+[dir="rtl"] .searchbar select {
+  border-left: 0;
+  border-right: 1px solid var(--line);
+  padding-left: 0;
+  padding-right: 10px;
+}
+
+[dir="rtl"] .result-card__badge {
+  left: auto;
+  right: 7px;
+}
+
+[dir="rtl"] .result-card__add {
+  right: auto;
+  left: 7px;
+}
+
+[dir="rtl"] .result-card__remove {
+  right: auto;
+  left: 6px;
+}
+
+[dir="rtl"] .result-card__price small,
+[dir="rtl"] .saved-row__price small,
+[dir="rtl"] .look-card__price small {
+  margin-right: 0;
+  margin-left: 3px;
+}
+
+[dir="rtl"] .look-card__remove {
+  right: auto;
+  left: 8px;
+}
+
+[dir="rtl"] .look-card__action--save {
+  margin-left: 0;
+  margin-right: auto;
+}
+
+[dir="rtl"] .look-card__price--edit {
+  text-align: right;
+}
+
+[dir="rtl"] .board-toggle button + button,
+[dir="rtl"] .ob-inline-toggle button + button {
+  border-left: 0;
+  border-right: 1px solid var(--line);
+}
+
+[dir="rtl"] .look-tile__open {
+  text-align: right;
+}
+
+[dir="rtl"] .look-tile__badge {
+  left: auto;
+  right: 4px;
+}
+
+[dir="rtl"] .look-tile__delete {
+  right: auto;
+  left: -6px;
+}
+
+[dir="rtl"] .mannequin__badge {
+  left: auto;
+  right: 12px;
+}
+
+[dir="rtl"] .size-disclosure__chevron {
+  margin-right: 0;
+  margin-left: 3px;
+}
+
+[dir="rtl"] .size-row__size {
+  text-align: left;
+}
+
+[dir="rtl"] .field--unit input,
+[dir="rtl"] .field:has(> .unit) input {
+  padding-right: 11px;
+  padding-left: 54px;
+}
+
+[dir="rtl"] .field .unit {
+  right: auto;
+  left: 12px;
+  text-align: left;
+}
+
+[dir="rtl"] .ob-topbar {
+  padding: 13px 24px 12px 20px;
+}
+
+[dir="rtl"] .ob-country {
+  text-align: right;
+}
+
+[dir="rtl"] .plan-features li {
+  padding-left: 0;
+  padding-right: 16px;
+}
+
+[dir="rtl"] .plan-features li::before {
+  left: auto;
+  right: 0;
+}
+
+[dir="rtl"] .buy-link span[aria-hidden="true"],
+[dir="rtl"] .look-card__action--shop span[aria-hidden="true"] {
+  display: inline-block;
+  transform: scaleX(-1);
+}
+
+@media (max-width: 880px) {
+  .lang-toggle { padding: 5px 8px; font-size: 9.5px; }
+  [dir="rtl"] .col--left { border-left: 0; }
+  [dir="rtl"] .ob-topbar { padding: 11px 18px 10px 14px; }
+}
+
+@media (max-width: 560px) {
+  .lang-toggle { padding: 4px 7px; font-size: 9px; gap: 3px; }
+  [dir="rtl"] .look-card__action--save { margin-right: 0; }
 }

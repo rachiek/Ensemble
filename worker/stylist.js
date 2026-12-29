@@ -12,6 +12,7 @@ import {
   loadVendors,
   loadWardrobe,
   normalizeCountry,
+  normalizeLanguage,
   rememberCatalog,
   saveOutfit,
   saveProfile,
@@ -133,6 +134,11 @@ export const TOOLS = [
         budget: { type: "number" },
         currency: { type: "string" },
         country: { type: "string", enum: ["IL", "US"] },
+        language: {
+          type: "string",
+          enum: ["he", "en"],
+          description: "Shopper's preferred UI and conversation language ('he' for Hebrew, 'en' for English).",
+        },
         fit: { type: "string", enum: ["fitted", "regular", "relaxed", "oversized"] },
         gender: { type: "string", enum: ["female", "male", "neutral"] },
         age_range: { type: "string", enum: ["18-24", "25-34", "35-44", "45+", ""] },
@@ -196,6 +202,7 @@ export async function resolve(env) {
 
 export async function systemPrompt(env, profile) {
   const country = normalizeCountry(profile.country);
+  const language = normalizeLanguage(profile.language, country);
   const marketName = countryName(country);
   const activeStores = vendorsForCountry(await loadVendors(env), country);
   const storeList = activeStores.map((s) => `${s.name} (${s.domain})`).join(", ");
@@ -236,6 +243,7 @@ export async function systemPrompt(env, profile) {
     fit_preference: profile.fit,
     country,
     country_name: marketName,
+    language,
     budget_per_outfit: profile.budget,
     currency: profile.currency,
     style_notes: profile.style_notes,
@@ -266,11 +274,27 @@ export async function systemPrompt(env, profile) {
         "is in the brief; use it for season.\n"
       : `- Local wearability (${marketName}): dress for the season and real-world comfort ` +
         "using the shopper's active_stores list. Current date is in the brief; use it for season.\n";
+  const languageDirection =
+    language === "he"
+      ? "LANGUAGE (HEBREW · עברית)\n" +
+        "- The shopper's active language is Hebrew (he). Write ALL replies in warm, natural, " +
+        "stylish everyday Israeli Hebrew (like a chic Tel Aviv fashion friend — never stiff or " +
+        "robotic literal translation). Keep brand names (Ensemble, Zara, Terminal X, H&M, SHEIN, " +
+        "Fox, Renuar, Adika, American Eagle, etc.) and sizes clean and readable, and link each " +
+        "piece to its shop as [קנה ב-<vendor>](url) using the exact url returned by search_products " +
+        "or listed in the wardrobe.\n" +
+        "- IMPORTANT FOR SEARCH: Always pass concise English garment/silhouette/fabric keywords to " +
+        "search_products (e.g. 'black satin slip dress', 'wide leg jeans', 'oversized blazer', " +
+        "'kitten heel') so both English-indexed and Hebrew-indexed stores return rich results.\n\n"
+      : "LANGUAGE (ENGLISH)\n" +
+        "- Write replies in natural English (unless the shopper writes to you in Hebrew, in which " +
+        "case match their language). Always pass concise English garment keywords to search_products.\n\n";
   return (
     "You are Ensemble, a sharp, 2026-current personal stylist inside a fitting-room app. " +
     "You talk like the most stylish friend who actually works in fashion: warm, crisp, " +
     "opinionated, playful, never stiff, generic or textbook.\n\n" +
     `CLIENT BRIEF\n${JSON.stringify(payload)}\n\n` +
+    languageDirection +
     "DISCOVERY — GRILL GENTLY\n" +
     "- Honor any age_range and style_vibes (plus any preferred_stores) already listed in the brief when choosing " +
     "silhouettes, tone, stores, and pieces. Never re-ask profile preferences that are already " +
@@ -659,6 +683,7 @@ export async function executeTool(env, name, arguments_, profile) {
         fit: updated.fit,
         gender: updated.gender,
         country: updated.country,
+        language: updated.language,
         underbust_cm: updated.underbust_cm,
         shoe_size: updated.shoe_size,
         shoe_size_system: updated.shoe_size_system,
@@ -719,7 +744,12 @@ export async function runAgent(env, history) {
     profile = await loadProfile(env);
   }
 
-  if (!reply) reply = "I've updated the board. Tell me what you'd change.";
+  if (!reply) {
+    reply =
+      normalizeLanguage(profile.language, profile.country) === "he"
+        ? "עדכנתי את הלוק על הלוח. מה היית רוצה לשנות?"
+        : "I've updated the board. Tell me what you'd change.";
+  }
 
   profile = await loadProfile(env);
   return {

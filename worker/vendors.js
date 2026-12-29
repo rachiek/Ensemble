@@ -2398,23 +2398,340 @@ const QUERY_STOPWORDS = new Set([
 
 let HEBREW_TO_ENGLISH = null;
 
-function hebrewToEnglish(term) {
+const HEBREW_TO_ENGLISH_EXTRA = {
+  // Multi-word phrases (checked first)
+  "נעלי עקב": "heels",
+  "נעלי ספורט": "sneakers",
+  "נעלי בובה": "flats",
+  "נעלי ערב": "evening heels",
+  "נעלי נשים": "women shoes",
+  "נעלי גברים": "men shoes",
+  "תיק יד": "handbag",
+  "תיק צד": "crossbody bag",
+  "תיק כתף": "shoulder bag",
+  "תיק גב": "backpack",
+  "תיק טוט": "tote bag",
+  "תיק ערב": "clutch bag",
+  "בגד ים": "swimsuit",
+  "בגד גוף": "bodysuit",
+  "טי שירט": "t-shirt",
+  "משקפי שמש": "sunglasses",
+  "דמוי עור": "faux leather",
+  "מכנסיים קצרים": "shorts",
+  "מכנס קצר": "shorts",
+  "מכנסיים רחבים": "wide leg pants",
+  "ג'ינס רחב": "wide leg jeans",
+  "ג'ינס בגזרה גבוהה": "high waist jeans",
+  "שמלת ערב": "evening dress",
+  "שמלת מידי": "midi dress",
+  "שמלת מיני": "mini dress",
+  "שמלת מקסי": "maxi dress",
+  "חולצה מכופתרת": "button down shirt",
+  "גזרה גבוהה": "high waist",
+  "כתפיים חשופות": "off shoulder",
+  "גב חשוף": "backless",
+  "ללא שרוולים": "sleeveless",
+  "צווארון גולף": "turtleneck",
+  // Single-word Hebrew garments, inflections, plurals, construct forms & colors
+  "שמלה": "dress",
+  "שמלת": "dress",
+  "שמלות": "dress",
+  "ג'ינס": "jeans",
+  "גינס": "jeans",
+  "ג'ינסים": "jeans",
+  "מכנסיים": "pants",
+  "מכנסי": "pants",
+  "מכנס": "pants",
+  "חולצה": "top",
+  "חולצת": "top",
+  "חולצות": "top",
+  "טופ": "top",
+  "טופים": "top",
+  "גופייה": "tank",
+  "גופיה": "tank",
+  "גופיות": "tank",
+  "גופיית": "tank",
+  "טישרט": "t-shirt",
+  "חצאית": "skirt",
+  "חצאיות": "skirt",
+  "סוודר": "sweater",
+  "סוודרים": "sweater",
+  "סריג": "knit",
+  "סריגים": "knit",
+  "קרדיגן": "cardigan",
+  "קפוצ'ון": "hoodie",
+  "קפוצון": "hoodie",
+  "סווטשירט": "sweatshirt",
+  "ג'קט": "jacket",
+  "ז'קט": "jacket",
+  "גקט": "jacket",
+  "זקט": "jacket",
+  "ג'קטים": "jacket",
+  "ז'קטים": "jacket",
+  "מעיל": "coat",
+  "מעילים": "coat",
+  "בלייזר": "blazer",
+  "בלייזרים": "blazer",
+  "טרנץ'": "trench",
+  "טרנץ": "trench",
+  "אפודה": "vest",
+  "ווסט": "vest",
+  "אוברול": "jumpsuit",
+  "בודי": "bodysuit",
+  "קורסט": "corset",
+  "מחוך": "corset",
+  "שורט": "shorts",
+  "שורטים": "shorts",
+  "טייץ": "leggings",
+  "פיג'מה": "pajamas",
+  "ביקיני": "bikini",
+  "נעליים": "shoes",
+  "נעלי": "shoes",
+  "נעל": "shoes",
+  "מגפיים": "boots",
+  "מגפונים": "ankle boots",
+  "מגף": "boots",
+  "מגפי": "boots",
+  "עקבים": "heels",
+  "עקב": "heels",
+  "סניקרס": "sneakers",
+  "סנדלים": "sandals",
+  "סנדל": "sandals",
+  "מוקסינים": "loafers",
+  "בלרינות": "flats",
+  "כפכפים": "slides",
+  "פלטפורמה": "platform",
+  "תיק": "bag",
+  "תיקים": "bag",
+  "קלאץ'": "clutch",
+  "קלאץ": "clutch",
+  "ארנק": "wallet",
+  "חגורה": "belt",
+  "חגורת": "belt",
+  "צעיף": "scarf",
+  "כובע": "hat",
+  "עגילים": "earrings",
+  "עגיל": "earrings",
+  "שרשרת": "necklace",
+  "טבעת": "ring",
+  "צמיד": "bracelet",
+  "שעון": "watch",
+  "תכשיטים": "jewelry",
+  // Colors (m/f/pl)
+  "שחור": "black",
+  "שחורה": "black",
+  "שחורים": "black",
+  "שחורות": "black",
+  "לבן": "white",
+  "לבנה": "white",
+  "לבנים": "white",
+  "לבנות": "white",
+  "אדום": "red",
+  "אדומה": "red",
+  "אדומים": "red",
+  "אדומות": "red",
+  "כחול": "blue",
+  "כחולה": "blue",
+  "כחולים": "blue",
+  "כחולות": "blue",
+  "תכלת": "light blue",
+  "ירוק": "green",
+  "ירוקה": "green",
+  "ירוקים": "green",
+  "ורוד": "pink",
+  "ורודה": "pink",
+  "ורודים": "pink",
+  "בז'": "beige",
+  "בז": "beige",
+  "חום": "brown",
+  "חומה": "brown",
+  "חומים": "brown",
+  "קרם": "cream",
+  "שמנת": "ivory",
+  "אפור": "grey",
+  "אפורה": "grey",
+  "אפורים": "grey",
+  "צהוב": "yellow",
+  "צהובה": "yellow",
+  "סגול": "purple",
+  "סגולה": "purple",
+  "כתום": "orange",
+  "כתומה": "orange",
+  "נייבי": "navy",
+  "זהב": "gold",
+  "מוזהב": "gold",
+  "כסף": "silver",
+  "כסוף": "silver",
+  "בורדו": "burgundy",
+  "זית": "olive",
+  "חאקי": "khaki",
+  "קאמל": "camel",
+  "ניוד": "nude",
+  "לילך": "lilac",
+  "מנטה": "mint",
+  // Cuts, fabrics & occasions
+  "ערב": "evening",
+  "אלגנטי": "elegant",
+  "אלגנטית": "elegant",
+  "יומי": "casual",
+  "יומיומי": "casual",
+  "קז'ואל": "casual",
+  "מחויט": "tailored",
+  "מחויטת": "tailored",
+  "מחויטים": "tailored",
+  "משרד": "office",
+  "עבודה": "office",
+  "מסיבה": "party",
+  "חתונה": "wedding",
+  "קיץ": "summer",
+  "חורף": "winter",
+  "אביב": "spring",
+  "סתיו": "autumn",
+  "חוף": "beach",
+  "ים": "beach",
+  "אוברסייז": "oversized",
+  "קרופ": "cropped",
+  "מידי": "midi",
+  "מקסי": "maxi",
+  "מיני": "mini",
+  "קצר": "short",
+  "קצרה": "short",
+  "קצרים": "short",
+  "ארוך": "long",
+  "ארוכה": "long",
+  "ארוכים": "long",
+  "רחב": "wide leg",
+  "רחבה": "wide leg",
+  "רחבים": "wide leg",
+  "באגי": "baggy",
+  "סקיני": "skinny",
+  "מתרחב": "flare",
+  "רפוי": "relaxed",
+  "רפויה": "relaxed",
+  "בייסיק": "basic",
+  "מכופתרת": "button down",
+  "סאטן": "satin",
+  "משי": "silk",
+  "פשתן": "linen",
+  "כותנה": "cotton",
+  "צמר": "wool",
+  "עור": "leather",
+  "זמש": "suede",
+  "תחרה": "lace",
+  "קטיפה": "velvet",
+  "רשת": "mesh",
+  "שיפון": "chiffon",
+  "טוויד": "tweed",
+  "קורדרוי": "corduroy",
+  "קשמיר": "cashmere",
+  "דנים": "denim",
+  "פליז": "fleece",
+  "צלעות": "ribbed",
+  "פרחוני": "floral",
+  "פרחונית": "floral",
+  "פסים": "striped",
+  "מנומר": "leopard",
+  "מנומרת": "leopard",
+  "משובץ": "plaid",
+  "נקודות": "polka dot",
+  "שקוף": "sheer",
+  "שקופה": "sheer",
+  "מנצנץ": "sequin",
+  "ספארקל": "sequin",
+  "קפלים": "pleated",
+  "עטיפה": "wrap",
+  "נשים": "women",
+  "גברים": "men",
+};
+
+function buildHebrewToEnglishMap() {
   if (!HEBREW_TO_ENGLISH) {
-    HEBREW_TO_ENGLISH = new Map();
+    HEBREW_TO_ENGLISH = new Map(Object.entries(HEBREW_TO_ENGLISH_EXTRA));
+    for (const [english, hebrew] of Object.entries(HEBREW_PHRASES)) {
+      if (!HEBREW_TO_ENGLISH.has(hebrew)) HEBREW_TO_ENGLISH.set(hebrew, english);
+    }
     for (const [english, hebrew] of Object.entries(HEBREW_GLOSSARY)) {
       if (!HEBREW_TO_ENGLISH.has(hebrew)) HEBREW_TO_ENGLISH.set(hebrew, english);
     }
   }
-  return HEBREW_TO_ENGLISH.get(term) || "";
+  return HEBREW_TO_ENGLISH;
+}
+
+function hebrewToEnglish(term) {
+  const map = buildHebrewToEnglishMap();
+  const clean = String(term || "").trim();
+  if (!clean) return "";
+  if (map.has(clean)) return map.get(clean);
+  const noQuotes = clean.replace(/['"׳״]/g, "");
+  if (noQuotes !== clean && map.has(noQuotes)) return map.get(noQuotes);
+  // Strip single Hebrew prefix (ל/ב/מ/ה/ו) on 4+ letter words (e.g., "לערב" -> "ערב", "השחורה" -> "שחורה")
+  if (clean.length >= 4 && /^[לבמהו]/.test(clean)) {
+    const stripped = clean.slice(1);
+    if (map.has(stripped)) return map.get(stripped);
+    const strippedNoQuotes = stripped.replace(/['"׳״]/g, "");
+    if (map.has(strippedNoQuotes)) return map.get(strippedNoQuotes);
+  }
+  return "";
+}
+
+/**
+ * Translate a Hebrew fashion search query into concise English keywords for
+ * English-indexed storefronts (SHEIN, H&M, Zara, Sack's, Tres, etc.).
+ * Non-Hebrew queries are returned unchanged.
+ */
+export function englishQuery(query) {
+  const raw = String(query || "").trim();
+  if (!raw || !/[א-ת]/.test(raw)) return raw;
+
+  const normalized = raw
+    .replace(/[״"]/g, '"')
+    .replace(/[׳’`]/g, "'")
+    .replace(/[^\p{L}\p{N}'\s-]/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!normalized) return raw;
+
+  const tokens = normalized.split(" ").filter(Boolean);
+  const out = [];
+  const pushTerm = (term) => {
+    const cleaned = String(term || "").trim().toLowerCase();
+    if (!cleaned) return;
+    for (const part of cleaned.split(/\s+/)) {
+      if (part && !out.includes(part)) out.push(part);
+    }
+  };
+
+  for (let i = 0; i < tokens.length; i += 1) {
+    if (i + 1 < tokens.length) {
+      const pair = `${tokens[i]} ${tokens[i + 1]}`;
+      const pairHit = hebrewToEnglish(pair);
+      if (pairHit) {
+        pushTerm(pairHit);
+        i += 1;
+        continue;
+      }
+    }
+    const token = tokens[i];
+    if (!/[א-ת]/.test(token)) {
+      pushTerm(token);
+      continue;
+    }
+    const hit = hebrewToEnglish(token);
+    if (hit) pushTerm(hit);
+  }
+  return out.join(" ").trim();
 }
 
 /** Expand each query word to the English/Hebrew forms a product title may use. */
 function queryTokens(query) {
-  const raw = String(query || "").toLowerCase().split(/[^a-z0-9א-ת-]+/).filter(Boolean);
+  const expandedQuery = /[א-ת]/.test(String(query || ""))
+    ? `${query} ${englishQuery(query)}`
+    : String(query || "");
+  const raw = expandedQuery.toLowerCase().split(/[^a-z0-9א-ת'-]+/).filter(Boolean);
   const tokens = [];
   const seen = new Set();
   for (const token of raw) {
-    const clean = token.replace(/-/g, "");
+    const clean = token.replace(/[-']/g, "");
     if (clean.length < 2 || QUERY_STOPWORDS.has(clean) || seen.has(clean)) continue;
     seen.add(clean);
     const variants = new Set([token, clean]);
@@ -2422,7 +2739,12 @@ function queryTokens(query) {
     if (hebrew) variants.add(hebrew);
     else {
       const english = hebrewToEnglish(token) || hebrewToEnglish(clean);
-      if (english) variants.add(english);
+      if (english) {
+        variants.add(english);
+        for (const part of english.split(/\s+/)) {
+          if (part.length >= 2) variants.add(part);
+        }
+      }
     }
     tokens.push([...variants].filter(Boolean));
   }
@@ -2927,22 +3249,27 @@ export function parseRef(ref, vendor = "", vendors = []) {
 
 export async function searchVendor(entry, query, limit = 10, options = {}) {
   if (!entry || !entry.domain) return [];
+  const isHebrewStore = entry.lang === "he" || entry.platform === "shopify_html";
+  const effectiveQuery =
+    !isHebrewStore && /[א-ת]/.test(String(query || ""))
+      ? englishQuery(query) || query
+      : query;
   if (entry.platform === "shein" || isShein(entry.domain)) {
-    return sheinSearch(entry, query, limit);
+    return sheinSearch(entry, effectiveQuery, limit);
   }
   if (entry.platform === "hm" || isHm(entry.domain)) {
-    return hmSearch(entry, query, limit);
+    return hmSearch(entry, effectiveQuery, limit);
   }
   if (entry.platform === "zara" || isZara(entry.domain)) {
-    return zaraSearch(entry, query, limit, options);
+    return zaraSearch(entry, effectiveQuery, limit, options);
   }
   if (entry.platform === "ae_us" || isAeUs(entry.domain)) {
-    return aeUsSearch(entry, query, limit, options);
+    return aeUsSearch(entry, effectiveQuery, limit, options);
   }
   if (entry.platform === "terminalx" || isTerminalX(entry.domain)) {
     return terminalXSearch(entry, query, limit, options);
   }
-  return shopifySearch(entry, query, limit, options);
+  return shopifySearch(entry, effectiveQuery, limit, options);
 }
 
 export function clearSearchCache() {

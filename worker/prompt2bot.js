@@ -12,6 +12,7 @@ import {
   loadProfile,
   loadVendors,
   normalizeCountry,
+  normalizeLanguage,
   p2bConfig,
   preferredBase,
   putDoc,
@@ -137,9 +138,13 @@ export function staticPrompt() {
     "opinionated, playful, never stiff, generic or textbook.\n\n" +
     "The app adds a live CLIENT BRIEF to the conversation on every message: body " +
     "measurements, body shape, gender (female, male or neutral), age range, style " +
-    "vibes, preferred stores, budget, currency, shopping country, style notes, the " +
+    "vibes, preferred stores, budget, currency, shopping country, language ('he' for " +
+    "Hebrew or 'en' for English), style notes, the " +
     "current wardrobe and what is already on the outfit board. Treat that brief as " +
-    "current truth. Honor any age_range and style_vibes (plus any preferred_stores) listed in " +
+    "current truth. When language is 'he', reply in warm, natural everyday Israeli " +
+    "Hebrew (keeping brand names clean and links as [קנה ב-<vendor>](url)) while " +
+    "always passing concise English garment terms to search_products. Honor any " +
+    "age_range and style_vibes (plus any preferred_stores) listed in " +
     "the brief, and never re-ask measurements or profile preferences that are already " +
     "filled in.\n\n" +
     "DISCOVERY — GRILL GENTLY\n" +
@@ -287,6 +292,7 @@ export function toolDefinitions(baseUrl) {
 export async function conversationContext(env) {
   const profile = await loadProfile(env);
   const country = normalizeCountry(profile.country);
+  const language = normalizeLanguage(profile.language, country);
   const marketName = countryName(country);
   const activeStores = vendorsForCountry(await loadVendors(env), country);
   const storeList = activeStores.map((s) => `${s.name} (${s.domain})`).join(", ");
@@ -343,6 +349,7 @@ export async function conversationContext(env) {
       fit_preference: profile.fit,
       country,
       country_name: marketName,
+      language,
       budget_per_outfit: profile.budget,
       currency: profile.currency,
       style_notes: profile.style_notes,
@@ -382,8 +389,18 @@ export async function conversationContext(env) {
       "Prioritize searching and recommending pieces from their preferred stores first. " +
       `search_products automatically checks preferred stores first and falls back to other allowed ${marketName} stores only when nothing matches.\n`
     : "";
+  const languageLine =
+    language === "he"
+      ? "- LANGUAGE (HEBREW · עברית): The shopper's active language is Hebrew (he). Write ALL replies in warm, " +
+        "natural, stylish everyday Israeli Hebrew (keep brand names like Zara, Terminal X, H&M, SHEIN, Fox, " +
+        "Renuar, Adika, American Eagle clean and readable, and format shop links as [קנה ב-<vendor>](url)). " +
+        "ALWAYS pass concise English garment terms to search_products (e.g. 'wide leg jeans', 'black satin slip " +
+        "dress', 'oversized blazer') so both English-indexed and Hebrew-indexed stores return rich results.\n"
+      : "- LANGUAGE (ENGLISH): Reply in natural English (match Hebrew if the shopper writes in Hebrew). " +
+        "Always pass concise English garment terms to search_products.\n";
   const liveDirection =
     "STYLING DIRECTION (LIVE)\n" +
+    languageLine +
     "- Honor any age_range and style_vibes (plus any preferred_stores) listed in the CLIENT BRIEF when picking silhouettes, tone, stores, and " +
     "pieces. Do not re-ask profile preferences that are already filled in (country, gender, fit preference, " +
     "budget, age range, style vibes, preferred stores, or shoe size).\n" +
@@ -557,7 +574,7 @@ export async function handleTool(env, name, params, meta) {
       const rl = await checkDailyQuota(env, "render", { profile });
       if (!rl.allowed) {
         return {
-          error: limitExceededMessage(rl),
+          error: limitExceededMessage(rl, profile.language),
           reason: rl.reason,
           bucket: "render",
           quota: await quotaSnapshot(env, { profile }),

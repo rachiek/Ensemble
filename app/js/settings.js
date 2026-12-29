@@ -1,5 +1,6 @@
 import { api } from "./api.js";
 import { closeModal, escapeHtml, openModal, toast } from "./dom.js";
+import { getLanguage, switchLanguage, t, tCountry } from "./i18n.js";
 import {
   rebindSession as p2bRebindSession,
   resetConversation as p2bReset,
@@ -8,7 +9,6 @@ import {
 } from "./p2b-chat.js";
 import { beginProfileEdit, emit, endProfileEdit, hydrate, onChange, patch, state } from "./state.js";
 
-const COUNTRY_NAMES = { IL: "Israel", US: "United States" };
 const COUNTRY_DEFAULTS = {
   IL: { currency: "ILS", budget: 500 },
   US: { currency: "USD", budget: 150 },
@@ -45,22 +45,22 @@ function renderSettingsPlanSummary() {
   const quota = state.quota;
   const limits = currentLimits();
   if (state.owner || quota?.unlimited) {
-    if (tierEl) tierEl.textContent = "Owner · Unlimited";
+    if (tierEl) tierEl.textContent = t("settings.plan_owner");
     if (quotaEl) {
       const globalUsed = quota?.mannequins?.global_used ?? 0;
       const globalLimit = quota?.mannequins?.global_limit ?? limits.global_mannequins_per_day;
-      quotaEl.textContent = `Unlimited previews & messages · Studio today: ${globalUsed}/${globalLimit} mannequins`;
+      quotaEl.textContent = t("settings.plan_owner_quota", { used: globalUsed, limit: globalLimit });
     }
     return;
   }
   const tier = quota?.tier === "plus" ? "Plus" : "Free";
-  if (tierEl) tierEl.textContent = `${tier} plan`;
+  if (tierEl) tierEl.textContent = t("settings.plan_tier", { tier });
   if (quotaEl) {
     const mRem = quota?.mannequins?.remaining ?? limits.free_mannequins_per_day;
     const mLim = quota?.mannequins?.limit ?? limits.free_mannequins_per_day;
     const cRem = quota?.messages?.remaining ?? limits.free_messages_per_day;
     const cLim = quota?.messages?.limit ?? limits.free_messages_per_day;
-    quotaEl.textContent = `${mRem}/${mLim} mannequin previews · ${cRem}/${cLim} messages left today`;
+    quotaEl.textContent = t("settings.plan_quota", { mRem, mLim, cRem, cLim });
   }
 }
 
@@ -90,11 +90,11 @@ function renderPlansModal() {
   const freeBadge = document.getElementById("plan-badge-free");
   const plusBadge = document.getElementById("plan-badge-plus");
   if (quota?.tier === "plus") {
-    if (freeBadge) freeBadge.textContent = "Starter";
-    if (plusBadge) plusBadge.textContent = "Current plan";
+    if (freeBadge) freeBadge.textContent = t("plans.badge_starter");
+    if (plusBadge) plusBadge.textContent = t("plans.badge_current");
   } else {
-    if (freeBadge) freeBadge.textContent = state.owner ? "Shopper default" : "Current plan";
-    if (plusBadge) plusBadge.textContent = "Coming soon";
+    if (freeBadge) freeBadge.textContent = state.owner ? t("plans.badge_default") : t("plans.badge_current");
+    if (plusBadge) plusBadge.textContent = t("plans.badge_coming_soon");
   }
 
   const usageEl = document.getElementById("plans-usage-summary");
@@ -102,15 +102,18 @@ function renderPlansModal() {
     if (state.owner || quota?.unlimited) {
       const globalUsed = quota?.mannequins?.global_used ?? 0;
       const globalLimit = quota?.mannequins?.global_limit ?? limits.global_mannequins_per_day;
-      usageEl.textContent = `Signed in as owner (unlimited). Site-wide mannequins today: ${globalUsed} of ${globalLimit}.`;
+      usageEl.textContent = t("plans.usage_owner", { used: globalUsed, limit: globalLimit });
     } else if (quota) {
       const mUsed = quota.mannequins?.used ?? 0;
       const mLim = quota.mannequins?.limit ?? limits.free_mannequins_per_day;
       const cUsed = quota.messages?.used ?? 0;
       const cLim = quota.messages?.limit ?? limits.free_messages_per_day;
-      usageEl.textContent = `Today on Free: ${mUsed} / ${mLim} mannequin previews used · ${cUsed} / ${cLim} stylist messages used. Resets daily at midnight UTC.`;
+      usageEl.textContent = t("plans.usage_shopper", { mUsed, mLim, cUsed, cLim });
     } else {
-      usageEl.textContent = `Free includes ${limits.free_mannequins_per_day} mannequin previews and ${limits.free_messages_per_day} stylist messages per day.`;
+      usageEl.textContent = t("plans.usage_default", {
+        mLim: limits.free_mannequins_per_day,
+        cLim: limits.free_messages_per_day,
+      });
     }
   }
 }
@@ -134,7 +137,7 @@ async function submitWaitlist(event) {
   waitlistSubmitting = true;
   if (button) {
     button.disabled = true;
-    button.textContent = "Joining…";
+    button.textContent = t("plans.waitlist_joining");
   }
   if (statusEl) {
     statusEl.className = "waitlist-status is-hidden";
@@ -145,22 +148,22 @@ async function submitWaitlist(event) {
     if (statusEl) {
       statusEl.className = "waitlist-status is-ok";
       statusEl.textContent = result.already_joined
-        ? "You're already on the Plus waitlist — we'll email you as soon as it opens."
-        : "You're on the Plus waitlist — we'll email you as soon as Plus opens.";
+        ? t("plans.waitlist_already")
+        : t("plans.waitlist_joined");
     }
     if (input) input.value = "";
-    toast(result.already_joined ? "Already on the Plus waitlist." : "Added to the Plus waitlist.");
+    toast(result.already_joined ? t("plans.waitlist_already_toast") : t("plans.waitlist_joined_toast"));
   } catch (error) {
     if (statusEl) {
       statusEl.className = "waitlist-status is-error";
-      statusEl.textContent = error.message || "Enter a valid email address.";
+      statusEl.textContent = error.message || t("plans.waitlist_invalid");
     }
-    toast(error.message || "Could not join waitlist.", true);
+    toast(error.message || t("plans.waitlist_failed_toast"), true);
   } finally {
     waitlistSubmitting = false;
     if (button) {
       button.disabled = false;
-      button.textContent = "Join Plus waitlist";
+      button.textContent = t("plans.waitlist_btn");
     }
   }
 }
@@ -229,6 +232,13 @@ async function loadOwnerWaitlist() {
   }
 }
 
+function syncLanguageSwitch() {
+  const select = document.getElementById("language-switch");
+  if (!select) return;
+  const lang = getLanguage();
+  if (select.value !== lang) select.value = lang;
+}
+
 function syncCurrencySwitch() {
   const select = document.getElementById("currency-switch");
   if (!select) return;
@@ -241,6 +251,12 @@ function syncCountrySwitch() {
   if (!select) return;
   const country = String(state.profile?.country || "IL").toUpperCase();
   if (select.value !== country) select.value = country;
+}
+
+async function onLanguageSwitchChange(event) {
+  const next = String(event.target?.value || "").toLowerCase();
+  if (next !== "he" && next !== "en") return;
+  await switchLanguage(next);
 }
 
 async function switchCountry(event) {
@@ -272,7 +288,12 @@ async function switchCountry(event) {
     if (budgetUnit) budgetUnit.textContent = result.profile?.currency || nextDefaults.currency;
     syncCurrencySwitch();
     renderVendors();
-    toast(`Shops switched to ${COUNTRY_NAMES[next] || next} (${result.profile?.currency || nextDefaults.currency}).`);
+    toast(
+      t("settings.country_switched_toast", {
+        country: tCountry(next),
+        currency: result.profile?.currency || nextDefaults.currency,
+      }),
+    );
   } catch (error) {
     select.value = current;
     toast(error.message, true);
@@ -299,7 +320,7 @@ async function switchCurrency(event) {
     patch({ profile: result.profile, wardrobe: result.wardrobe, outfit: result.outfit, saved: result.saved });
     const budgetUnit = document.getElementById("budget-modal-unit");
     if (budgetUnit) budgetUnit.textContent = state.profile?.currency || next;
-    toast(`Prices now shown in ${next}.`);
+    toast(t("settings.currency_switched_toast", { currency: next }));
   } catch (error) {
     select.value = current;
     toast(error.message, true);
@@ -356,8 +377,8 @@ function setSettingsTab(tab) {
 
   const eyebrow = document.getElementById("settings-eyebrow");
   const title = document.getElementById("settings-title");
-  if (eyebrow) eyebrow.textContent = isOwner ? "Owner settings" : "Preferences";
-  if (title) title.textContent = isOwner ? "Studio & shops" : "Shops & region";
+  if (eyebrow) eyebrow.textContent = isOwner ? t("settings.eyebrow_owner") : t("settings.eyebrow_visitor");
+  if (title) title.textContent = isOwner ? t("settings.title_owner") : t("settings.title_visitor");
 }
 
 /* ---------------- vendors & preferred stores ---------------- */
@@ -367,7 +388,7 @@ function renderPreferredStores() {
   if (!wrap) return;
   const country = String(state.profile?.country || "IL").toUpperCase();
   const countryEl = document.getElementById("settings-preferred-country");
-  if (countryEl) countryEl.textContent = COUNTRY_NAMES[country] || "Israel";
+  if (countryEl) countryEl.textContent = tCountry(country);
 
   const vendors = Array.isArray(state.vendors) ? state.vendors : [];
   const validDomains = new Set(vendors.map((v) => v.domain));
@@ -381,8 +402,12 @@ function renderPreferredStores() {
   const noteEl = document.getElementById("settings-preferred-note");
   if (noteEl) {
     noteEl.textContent = preferred.length
-      ? `Prioritizing ${preferred.length} preferred store${preferred.length === 1 ? "" : "s"} first (falls back to other local shops if nothing matches).`
-      : `Searching all ${vendors.length} store${vendors.length === 1 ? "" : "s"}. Pick favorites to prioritize them first.`;
+      ? preferred.length === 1
+        ? t("settings.preferred_note_selected_one")
+        : t("settings.preferred_note_selected_many", { count: preferred.length })
+      : vendors.length === 1
+        ? t("settings.preferred_note_all_one")
+        : t("settings.preferred_note_all_many", { count: vendors.length });
   }
 
   wrap.innerHTML = vendors
@@ -410,7 +435,7 @@ async function savePreferredStores(nextDomains) {
     });
     renderPreferredStores();
   } catch (error) {
-    toast(error.message || "Could not update preferred stores.", true);
+    toast(error.message || t("settings.preferred_error_toast"), true);
   } finally {
     endProfileEdit();
     savingPreferredStores = false;
@@ -436,13 +461,14 @@ function renderVendors() {
   const label = document.getElementById("vendor-country-label");
   if (label) {
     const country = String(state.profile?.country || "IL").toUpperCase();
-    label.textContent = COUNTRY_NAMES[country] || "Israel";
+    label.textContent = tCountry(country);
   }
+  const disconnectTitle = escapeHtml(t("settings.disconnect_title"));
   list.innerHTML = state.vendors
     .map(
       (vendor) => `<div class="vendor-row">
-        <span>${escapeHtml(vendor.name)} <small>${escapeHtml(vendor.domain)}</small></span>
-        <button type="button" data-remove-vendor="${escapeHtml(vendor.domain)}" title="Disconnect" aria-label="Disconnect ${escapeHtml(vendor.name)}">×</button>
+        <span>${escapeHtml(vendor.name)} <small dir="ltr">${escapeHtml(vendor.domain)}</small></span>
+        <button type="button" data-remove-vendor="${escapeHtml(vendor.domain)}" title="${disconnectTitle}" aria-label="${disconnectTitle}: ${escapeHtml(vendor.name)}">×</button>
       </div>`
     )
     .join("");
@@ -454,13 +480,13 @@ async function addVendor(event) {
   const nameInput = document.getElementById("vendor-name");
   const domain = domainInput?.value.trim();
   if (!domain) {
-    toast("Enter a shop domain.", true);
+    toast(t("settings.enter_domain_toast"), true);
     return;
   }
   const submit = document.getElementById("btn-add-vendor");
   if (submit) {
     submit.disabled = true;
-    submit.textContent = "Checking…";
+    submit.textContent = t("settings.checking_btn");
   }
   try {
     const result = await api.addVendor(domain, nameInput?.value.trim() || "");
@@ -468,13 +494,13 @@ async function addVendor(event) {
     if (domainInput) domainInput.value = "";
     if (nameInput) nameInput.value = "";
     renderVendors();
-    toast("Shop connected.");
+    toast(t("settings.shop_connected_toast"));
   } catch (error) {
     toast(error.message, true);
   } finally {
     if (submit) {
       submit.disabled = false;
-      submit.textContent = "Add";
+      submit.textContent = t("settings.add_btn");
     }
   }
 }
@@ -487,7 +513,7 @@ async function removeVendor(domain) {
       ...(result.profile ? { profile: result.profile } : {}),
     });
     renderVendors();
-    toast("Shop disconnected.");
+    toast(t("settings.shop_disconnected_toast"));
   } catch (error) {
     toast(error.message, true);
   }
@@ -503,7 +529,7 @@ async function submitOwnerLogin(event) {
   const password = input?.value || "";
   if (!password.trim()) {
     if (errorEl) {
-      errorEl.textContent = "Enter the owner password.";
+      errorEl.textContent = t("settings.enter_owner_pw");
       errorEl.classList.remove("is-hidden");
     }
     input?.focus();
@@ -515,7 +541,7 @@ async function submitOwnerLogin(event) {
   }
   if (button) {
     button.disabled = true;
-    button.textContent = "Signing in…";
+    button.textContent = t("settings.signing_in_btn");
   }
   try {
     const result = await api.ownerLogin(password);
@@ -532,10 +558,10 @@ async function submitOwnerLogin(event) {
     if (disclosure) disclosure.open = false;
     fillSettings();
     setSettingsTab("shops");
-    toast("Signed in as owner.");
+    toast(t("settings.signed_in_toast"));
   } catch (error) {
     if (errorEl) {
-      errorEl.textContent = error.message || "Incorrect password.";
+      errorEl.textContent = error.message || t("settings.incorrect_pw");
       errorEl.classList.remove("is-hidden");
     }
     input?.focus();
@@ -543,7 +569,7 @@ async function submitOwnerLogin(event) {
   } finally {
     if (button) {
       button.disabled = false;
-      button.textContent = "Sign in";
+      button.textContent = t("settings.signin_btn");
     }
   }
 }
@@ -552,7 +578,7 @@ async function ownerLogout() {
   const button = document.getElementById("btn-owner-logout");
   if (button) {
     button.disabled = true;
-    button.textContent = "Signing out…";
+    button.textContent = t("settings.signing_out_btn");
   }
   try {
     await api.ownerLogout();
@@ -566,13 +592,13 @@ async function ownerLogout() {
     }
     fillSettings();
     setSettingsTab("shops");
-    toast("Signed out.");
+    toast(t("settings.signed_out_toast"));
   } catch (error) {
     toast(error.message, true);
   } finally {
     if (button) {
       button.disabled = false;
-      button.textContent = "Sign out (owner)";
+      button.textContent = t("settings.signout_owner");
     }
   }
 }
@@ -814,6 +840,7 @@ function fillSettings() {
 
   syncCountrySwitch();
   syncCurrencySwitch();
+  syncLanguageSwitch();
   renderVendors();
 
   if (!state.owner) return;
@@ -1002,12 +1029,12 @@ async function clearImageKey() {
 }
 
 async function resetChat() {
-  if (!window.confirm("Clear the whole conversation?")) return;
+  if (!window.confirm(t("settings.reset_chat_confirm"))) return;
   try {
     const result = await api.resetChat();
     patch({ chat: result.chat });
     document.dispatchEvent(new CustomEvent("ensemble:chat-reset"));
-    toast("Conversation cleared.");
+    toast(t("settings.chat_cleared_toast"));
     closeModal("modal-settings");
   } catch (error) {
     toast(error.message, true);
@@ -1028,6 +1055,7 @@ export function initSettings() {
 
   document.getElementById("currency-switch")?.addEventListener("change", switchCurrency);
   document.getElementById("country-switch")?.addEventListener("change", switchCountry);
+  document.getElementById("language-switch")?.addEventListener("change", onLanguageSwitchChange);
 
   document.getElementById("owner-login-form")?.addEventListener("submit", submitOwnerLogin);
   document.getElementById("btn-owner-logout")?.addEventListener("click", ownerLogout);
@@ -1081,6 +1109,7 @@ export function initSettings() {
 
   syncCountrySwitch();
   syncCurrencySwitch();
+  syncLanguageSwitch();
   setSettingsTab("shops");
   renderSettingsPlanSummary();
   renderPlansModal();
@@ -1088,6 +1117,7 @@ export function initSettings() {
   onChange(() => {
     syncCurrencySwitch();
     syncCountrySwitch();
+    syncLanguageSwitch();
     renderVendors();
     renderSettingsPlanSummary();
     renderPlansModal();

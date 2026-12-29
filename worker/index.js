@@ -722,7 +722,7 @@ async function handlePost(env, rawEnv, request, url, path, origin) {
       if (!rl.allowed) {
         return json(
           {
-            error: limitExceededMessage(rl),
+            error: limitExceededMessage(rl, profile.language),
             reason: rl.reason,
             bucket: "chat",
             quota: await quotaSnapshot(env, { profile }),
@@ -755,7 +755,7 @@ async function handlePost(env, rawEnv, request, url, path, origin) {
       if (!rl.allowed) {
         return json(
           {
-            error: limitExceededMessage(rl),
+            error: limitExceededMessage(rl, profile.language),
             reason: rl.reason,
             bucket: "chat",
             quota: await quotaSnapshot(env, { profile }),
@@ -916,7 +916,7 @@ async function handlePost(env, rawEnv, request, url, path, origin) {
       if (!rl.allowed) {
         return json(
           {
-            error: limitExceededMessage(rl),
+            error: limitExceededMessage(rl, profile.language),
             reason: rl.reason,
             bucket: "render",
             quota: await quotaSnapshot(env, { profile }),

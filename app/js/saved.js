@@ -2,6 +2,7 @@ import { api } from "./api.js";
 import { addToBoard, editCardPrice } from "./board.js";
 import { buyMarkup } from "./buy.js";
 import { escapeHtml, imageTag, toast } from "./dom.js";
+import { t, tCategory } from "./i18n.js";
 import { money, onChange, patch, state } from "./state.js";
 
 function savedItems() {
@@ -23,23 +24,26 @@ function rowMarkup(item) {
   const isFrom = Boolean(item.price_is_from);
   const sizeDiffers =
     rec && sizePrice > 0 && Math.abs(sizePrice - Number(item.price || 0)) >= 0.01;
-  const storeName = item.vendor || item.vendor_name || "the store";
+  const storeName = item.vendor || item.vendor_name || t("saved.store_fallback");
   const sizeTitle = [
     rec?.note || "",
-    sizeDiffers ? `Size ${rec.size} at ${storeName}: ${money(sizePrice, savedCurrency())}` : "",
-    isFrom ? "Price varies by size" : "",
+    sizeDiffers
+      ? t("board.size_price_store", { size: rec.size, price: money(sizePrice, savedCurrency()) })
+      : "",
+    isFrom ? t("board.price_varies") : "",
   ]
     .filter(Boolean)
     .join(" · ");
   const pillText = rec
-    ? rec.recommended === null || /^one size$/i.test(String(rec.size || ""))
+    ? rec.recommended === null || /^(one size|מידה אחת)$/i.test(String(rec.size || ""))
       ? rec.size
-      : `Size ${rec.size}`
+      : t("board.size_prefix", { size: rec.size })
     : "";
+  const categoryLabel = tCategory(item.category);
   const image = imageTag(item.image, item.title);
   const linkedImage = item.url
-    ? `<a class="saved-row__img" href="${escapeHtml(item.url)}" target="_blank" rel="noopener noreferrer" aria-label="Shop ${escapeHtml(
-        item.title
+    ? `<a class="saved-row__img" href="${escapeHtml(item.url)}" target="_blank" rel="noopener noreferrer" aria-label="${escapeHtml(
+        t("buy.shop_aria", { title: item.title }),
       )}">${image}</a>`
     : `<span class="saved-row__img">${image}</span>`;
   return `
@@ -47,11 +51,11 @@ function rowMarkup(item) {
       ${linkedImage}
       <div class="saved-row__body">
         <span class="saved-row__vendor">${escapeHtml(item.vendor || item.domain || "")}${
-          item.category ? ` · ${escapeHtml(item.category)}` : ""
+          categoryLabel ? ` · ${escapeHtml(categoryLabel)}` : ""
         }</span>
         <h3 class="saved-row__title" dir="auto">${escapeHtml(item.title)}</h3>
         <div class="saved-row__line">
-          <button type="button" class="saved-row__price look-card__price--edit${item.price_overridden ? " is-overridden" : ""}" data-edit-price="${escapeHtml(item.id)}" data-price="${escapeHtml(String(item.price ?? 0))}" data-currency="${escapeHtml(savedCurrency())}" title="Set the price you see at ${escapeHtml(storeName)}">${isFrom ? "<small>from</small> " : ""}${money(item.price, savedCurrency())}</button>
+          <button type="button" class="saved-row__price look-card__price--edit${item.price_overridden ? " is-overridden" : ""}" data-edit-price="${escapeHtml(item.id)}" data-price="${escapeHtml(String(item.price ?? 0))}" data-currency="${escapeHtml(savedCurrency())}" title="${escapeHtml(t("saved.set_price_title", { store: storeName }))}">${isFrom ? `<small>${escapeHtml(t("wardrobe.from"))}</small> ` : ""}${money(item.price, savedCurrency())}</button>
           ${
             rec
               ? `<span class="size-pill" title="${escapeHtml(sizeTitle)}">${escapeHtml(pillText)}</span>`
@@ -63,12 +67,12 @@ function rowMarkup(item) {
       <div class="saved-row__tools">
         <button type="button" class="saved-row__look ${onBoard ? "is-added" : ""}" data-saved-look="${escapeHtml(
           item.id
-        )}" title="${onBoard ? "Already on the look" : "Add to the look to compare it"}" aria-label="Add ${escapeHtml(
-          item.title
-        )} to the look">${onBoard ? "On look" : "+ Look"}</button>
+        )}" title="${escapeHtml(onBoard ? t("saved.already_on_look_title") : t("saved.add_look_title"))}" aria-label="${escapeHtml(
+          t("wardrobe.add_to_look")
+        )}: ${escapeHtml(item.title)}">${escapeHtml(onBoard ? t("saved.on_look") : t("saved.add_look"))}</button>
         <button type="button" class="saved-row__remove" data-saved-remove="${escapeHtml(
           item.id
-        )}" title="Remove from saved pieces" aria-label="Remove ${escapeHtml(item.title)} from saved pieces">×</button>
+        )}" title="${escapeHtml(t("wardrobe.remove_saved_title"))}" aria-label="${escapeHtml(t("wardrobe.remove_saved_title"))}: ${escapeHtml(item.title)}">×</button>
       </div>
     </article>`;
 }
@@ -83,7 +87,9 @@ function renderSaved() {
   const countEl = document.getElementById("saved-count");
   const navCount = document.getElementById("saved-nav-count");
 
-  if (countEl) countEl.textContent = `${count} piece${count === 1 ? "" : "s"}`;
+  if (countEl) {
+    countEl.textContent = count === 1 ? t("saved.count_one") : t("saved.count_many", { count });
+  }
   if (countEl) countEl.classList.toggle("is-empty", count === 0);
   if (navCount) {
     navCount.textContent = String(count);
@@ -101,7 +107,7 @@ async function removeItem(id) {
   try {
     const result = await api.saved({ action: "remove", id });
     patch({ saved: result.saved });
-    toast("Removed from saved pieces.");
+    toast(t("saved.removed_toast"));
   } catch (error) {
     toast(error.message, true);
   }
@@ -112,7 +118,7 @@ async function clearSaved() {
   try {
     const result = await api.saved({ action: "clear" });
     patch({ saved: result.saved });
-    toast("Saved pieces cleared.");
+    toast(t("saved.cleared_toast"));
   } catch (error) {
     toast(error.message, true);
   }
@@ -120,7 +126,7 @@ async function clearSaved() {
 
 async function addLook(id) {
   if (onBoardIds().has(id)) {
-    toast("Already on the look.");
+    toast(t("saved.already_on_look_toast"));
     return;
   }
   await addToBoard(id);

@@ -1,8 +1,7 @@
 import { api } from "./api.js";
 import { closeModal, escapeHtml, openModal, round1, toast } from "./dom.js";
+import { t, tCountry, tUnit } from "./i18n.js";
 import { beginProfileEdit, endProfileEdit, money, onChange, patch, state } from "./state.js";
-
-const COUNTRY_NAMES = { IL: "Israel", US: "United States" };
 
 let unit = "cm";
 let shoeSystem = "EU";
@@ -29,15 +28,15 @@ function renderProfileStores() {
   selectedStores = selectedStores.filter((domain) => validSet.has(domain));
 
   const countryEl = document.getElementById("profile-stores-country");
-  if (countryEl) countryEl.textContent = COUNTRY_NAMES[country] || "Israel";
+  if (countryEl) countryEl.textContent = tCountry(country);
 
   const hintEl = document.getElementById("profile-stores-hint");
   if (hintEl) {
     hintEl.textContent = selectedStores.length
-      ? `optional · ${selectedStores.length} selected`
+      ? t("profile.stores_hint_selected", { count: selectedStores.length })
       : stores.length
-        ? `optional · all ${stores.length} stores`
-        : "optional · all stores";
+        ? t("profile.stores_hint_all_count", { count: stores.length })
+        : t("profile.stores_hint_all");
   }
 
   const clearBtn = document.getElementById("profile-stores-clear");
@@ -98,7 +97,7 @@ function updateUnitUI() {
     button.classList.toggle("is-active", button.dataset.unit === unit);
   });
   document.querySelectorAll("#measurement-fields [data-measure] + .unit").forEach((label) => {
-    label.textContent = unit;
+    label.textContent = tUnit(unit);
   });
   const shoeUnitEl = document.getElementById("shoe-size-unit");
   if (shoeUnitEl) shoeUnitEl.textContent = shoeSystem;
@@ -192,7 +191,7 @@ async function saveProfile(event) {
       ...(result.vendors ? { vendors: result.vendors } : {}),
     });
     closeModal("modal-profile");
-    toast("Fit & sizes saved — recommendations updated.");
+    toast(t("profile.saved_toast"));
   } catch (error) {
     toast(error.message, true);
   } finally {
@@ -232,7 +231,7 @@ async function saveBudget(event) {
     const result = await api.saveProfile({ budget: value });
     patch({ profile: result.profile, wardrobe: result.wardrobe, outfit: result.outfit, saved: result.saved });
     closeModal("modal-budget");
-    toast(value ? `Budget set to ${money(value, budgetCurrency())}.` : "Budget cleared.");
+    toast(value ? t("budget.set_toast", { amount: money(value, budgetCurrency()) }) : t("budget.cleared_toast"));
   } catch (error) {
     toast(error.message, true);
   } finally {
@@ -247,7 +246,7 @@ async function clearBudget() {
     const result = await api.saveProfile({ budget: 0 });
     patch({ profile: result.profile, wardrobe: result.wardrobe, outfit: result.outfit, saved: result.saved });
     closeModal("modal-budget");
-    toast("Budget cleared.");
+    toast(t("budget.cleared_toast"));
   } catch (error) {
     toast(error.message, true);
   } finally {
@@ -275,11 +274,12 @@ export function initProfile() {
   document.getElementById("profile-stores-clear")?.addEventListener("click", () => {
     selectedStores = [];
     renderProfileStores();
+    updateUnitUI();
   });
   document.getElementById("link-reset-profile")?.addEventListener("click", (event) => {
     event.preventDefault();
     fillProfileForm(state.defaults?.profile || {}, "cm");
-    toast("Reset — remember to save.");
+    toast(t("profile.reset_toast"));
   });
 
   document.getElementById("budget-form")?.addEventListener("submit", saveBudget);
@@ -298,5 +298,6 @@ export function initProfile() {
       lastStoresCountry = country;
     }
     renderProfileStores();
+    updateUnitUI();
   });
 }
