@@ -485,7 +485,6 @@ function mannequinMarkup(outfit, items) {
           <span class="mannequin__badge">${escapeHtml(t("mannequin.badge"))}</span>
           ${busyVeil}
           <div class="mannequin__tools">
-            <button type="button" class="mannequin__tool" data-save-look>${escapeHtml(t("board.save_look"))}</button>
             <button type="button" class="mannequin__tool" data-generate-look="force">${escapeHtml(t("mannequin.regenerate"))}</button>
             <a class="mannequin__tool" href="${escapeHtml(entry.url)}" download="ensemble-look.png">${escapeHtml(t("mannequin.download"))}</a>
           </div>
@@ -775,9 +774,10 @@ export function renderBoard() {
   if (totalEl) totalEl.textContent = money(total, currency);
   const limitEl = document.getElementById("budget-limit");
   if (limitEl) {
+    limitEl.hidden = !budget;
     limitEl.textContent = budget
       ? t("board.of_budget", { budget: money(budget, currency) })
-      : t("board.no_budget_set");
+      : "";
   }
 
   const bar = document.getElementById("budget-bar");
@@ -834,6 +834,12 @@ export function renderBoard() {
 }
 
 export function updateChrome(outfit = state.outfit) {
+  const mobileLookCount = document.getElementById("mobile-look-count");
+  if (mobileLookCount) {
+    const count = (outfit?.items || outfit?.item_ids || []).length;
+    mobileLookCount.textContent = String(count);
+    mobileLookCount.hidden = count === 0;
+  }
   const chip = document.getElementById("budget-chip-value");
   if (!chip) return;
   const total = Number(outfit?.total) || 0;
@@ -928,12 +934,6 @@ export function initBoard() {
   const canvas = document.getElementById("look-canvas");
   if (canvas) {
     canvas.addEventListener("click", (event) => {
-      const saveLookBtn = event.target.closest("[data-save-look]");
-      if (saveLookBtn) {
-        event.preventDefault();
-        saveLook();
-        return;
-      }
       const generate = event.target.closest("[data-generate-look]");
       if (generate) {
         event.preventDefault();

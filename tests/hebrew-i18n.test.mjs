@@ -463,4 +463,46 @@ test("5. Frontend i18n completeness, RTL/LTR HTML wiring, Hebrew fonts, and CSS 
   assert.match(css, /\[dir="rtl"\] \.look-card__action--save/);
   assert.match(css, /\[dir="rtl"\] \.plan-features li/);
   assert.match(css, /unicode-bidi:\s*isolate/);
+
+  // UX & redundant-text polish invariants
+  const i18nSrc = fs.readFileSync(path.join(root, "app/js/i18n.js"), "utf8");
+  const boardJs = fs.readFileSync(path.join(root, "app/js/board.js"), "utf8");
+  assert.doesNotMatch(i18nSrc, /prompt2bot/i, "i18n.js must not expose prompt2bot jargon");
+  assert.doesNotMatch(i18nSrc, /\bUTC\b/i, "i18n.js must not expose UTC timezone jargon");
+  assert.doesNotMatch(i18nSrc, /private to your session/i);
+  assert.doesNotMatch(i18nSrc, /פרטי לסשן/);
+  assert.doesNotMatch(i18nSrc, /בסשן הפרטי/);
+
+  // Mobile look-tab live count badge, uncluttered footer & mannequin tools, empty static prompt-chips, collapsed Shopify form
+  assert.match(html, /data-mobile="look"[^>]*>[\s\S]*?id="mobile-look-count"/);
+  assert.match(boardJs, /getElementById\("mobile-look-count"\)/);
+  assert.doesNotMatch(html, /id="btn-open-plans"/);
+  assert.doesNotMatch(boardJs, /data-save-look/);
+  assert.match(html, /id="btn-save-look"/);
+  assert.match(html, /<div class="prompt-chips" id="prompt-chips"><\/div>/);
+  assert.match(html, /<details[^>]*class="vendor-add"[^>]*>[\s\S]*?id="vendor-form"/);
+  assert.match(css, /@media \(max-width: 560px\)[\s\S]*?\.masthead__tools \.budget-chip\s*\{\s*display:\s*none;\s*\}/);
+  assert.match(boardJs, /limitEl\.hidden\s*=\s*!budget/);
+
+  // Key EN + HE copy checks
+  assert.equal(i18n.t("chat.typing_p2b_0", {}, "en"), "connecting to stylist");
+  assert.equal(i18n.t("chat.typing_p2b_0", {}, "he"), "מתחבר לסטייליסטית...");
+  assert.equal(i18n.t("saved.visitor_hint", {}, "en"), "Saved in this browser");
+  assert.equal(i18n.t("saved.visitor_hint", {}, "he"), "נשמר אצלך בדפדפן");
+  assert.equal(i18n.t("nav.saved", {}, "en"), "Wishlist");
+  assert.equal(i18n.t("nav.saved", {}, "he"), "רשימת משאלות");
+  assert.equal(i18n.t("saved.title", {}, "en"), "Wishlist");
+  assert.equal(i18n.t("saved.title", {}, "he"), "רשימת משאלות");
+  assert.equal(i18n.t("budget.spend_label", {}, "en"), "Amount");
+  assert.equal(i18n.t("budget.spend_label", {}, "he"), "סכום");
+  assert.equal(i18n.t("profile.reset_average", {}, "en"), "Fill average sizes");
+  assert.equal(i18n.t("profile.reset_average", {}, "he"), "מילוי מידות ממוצעות");
+  assert.equal(i18n.t("wardrobe.empty_title", {}, "en"), "Nothing searched yet");
+  assert.equal(i18n.t("wardrobe.empty_title", {}, "he"), "עדיין לא חיפשת");
+  assert.doesNotMatch(i18n.TRANSLATIONS.en["plans.early_body"], /\{mannequins\}|\{messages\}/);
+  assert.doesNotMatch(i18n.TRANSLATIONS.he["plans.early_body"], /\{mannequins\}|\{messages\}/);
+  for (let i = 1; i <= 4; i += 1) {
+    assert.equal(i18n.t(`ob.step${i}_eyebrow`, {}, "en"), `Step ${i} of 4`);
+    assert.equal(i18n.t(`ob.step${i}_eyebrow`, {}, "he"), `שלב ${i} מתוך 4`);
+  }
 });

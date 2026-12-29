@@ -1,64 +1,12 @@
 import { api } from "./api.js";
-import { closeModal, escapeHtml, openModal, round1, toast } from "./dom.js";
-import { t, tCountry, tUnit } from "./i18n.js";
+import { closeModal, openModal, round1, toast } from "./dom.js";
+import { t, tUnit } from "./i18n.js";
 import { beginProfileEdit, endProfileEdit, money, onChange, patch, state } from "./state.js";
 
 let unit = "cm";
 let shoeSystem = "EU";
 let selectedVibes = [];
-let selectedStores = [];
-let lastStoresCountry = "";
 let savingProfile = false;
-
-function availableProfileStores() {
-  if (Array.isArray(state.vendors) && state.vendors.length) {
-    return state.vendors.map((v) => ({ name: v.name, domain: v.domain }));
-  }
-  const country = String(state.profile?.country || "IL").toUpperCase();
-  const fallback = state.country_stores?.[country];
-  return Array.isArray(fallback) ? fallback : [];
-}
-
-function renderProfileStores() {
-  const wrap = document.getElementById("profile-stores");
-  if (!wrap) return;
-  const country = String(state.profile?.country || "IL").toUpperCase();
-  const stores = availableProfileStores();
-  const validSet = new Set(stores.map((s) => s.domain));
-  selectedStores = selectedStores.filter((domain) => validSet.has(domain));
-
-  const countryEl = document.getElementById("profile-stores-country");
-  if (countryEl) countryEl.textContent = tCountry(country);
-
-  const hintEl = document.getElementById("profile-stores-hint");
-  if (hintEl) {
-    hintEl.textContent = selectedStores.length
-      ? t("profile.stores_hint_selected", { count: selectedStores.length })
-      : stores.length
-        ? t("profile.stores_hint_all_count", { count: stores.length })
-        : t("profile.stores_hint_all");
-  }
-
-  const clearBtn = document.getElementById("profile-stores-clear");
-  if (clearBtn) clearBtn.classList.toggle("is-hidden", selectedStores.length === 0);
-
-  wrap.innerHTML = stores
-    .map((store) => {
-      const active = selectedStores.includes(store.domain);
-      return `<button type="button" class="vibe-chip${active ? " is-active" : ""}" data-profile-store="${escapeHtml(
-        store.domain,
-      )}" aria-pressed="${active ? "true" : "false"}">${escapeHtml(store.name)}</button>`;
-    })
-    .join("");
-}
-
-function toggleProfileStore(domain) {
-  if (!domain) return;
-  const idx = selectedStores.indexOf(domain);
-  if (idx >= 0) selectedStores.splice(idx, 1);
-  else selectedStores.push(domain);
-  renderProfileStores();
-}
 
 function renderProfileVibes() {
   document.querySelectorAll("[data-profile-vibe]").forEach((btn) => {
@@ -126,12 +74,6 @@ function fillProfileForm(profile, preferredUnit) {
   if (ageRange) ageRange.value = source.age_range || "";
   selectedVibes = Array.isArray(source.style_vibes) ? [...source.style_vibes].slice(0, 2) : [];
   renderProfileVibes();
-  const validDomains = new Set(availableProfileStores().map((s) => s.domain));
-  selectedStores = Array.isArray(source.preferred_stores)
-    ? source.preferred_stores.filter((domain) => validDomains.has(domain))
-    : [];
-  lastStoresCountry = String(state.profile?.country || "IL").toUpperCase();
-  renderProfileStores();
   const notes = document.querySelector('[data-profile="style_notes"]');
   if (notes) notes.value = source.style_notes || "";
   const avoid = document.querySelector('[data-profile="avoid"]');
@@ -161,7 +103,6 @@ function readProfileForm() {
     gender: document.querySelector('[data-profile="gender"]')?.value || "neutral",
     age_range: document.querySelector('[data-profile="age_range"]')?.value || "",
     style_vibes: [...selectedVibes],
-    preferred_stores: [...selectedStores],
     style_notes: document.querySelector('[data-profile="style_notes"]')?.value?.trim() || "",
     avoid: document.querySelector('[data-profile="avoid"]')?.value?.trim() || "",
   };
@@ -267,15 +208,6 @@ export function initProfile() {
     const chip = event.target.closest("[data-profile-vibe]");
     if (chip) toggleProfileVibe(chip.dataset.profileVibe);
   });
-  document.getElementById("profile-stores")?.addEventListener("click", (event) => {
-    const chip = event.target.closest("[data-profile-store]");
-    if (chip) toggleProfileStore(chip.dataset.profileStore);
-  });
-  document.getElementById("profile-stores-clear")?.addEventListener("click", () => {
-    selectedStores = [];
-    renderProfileStores();
-    updateUnitUI();
-  });
   document.getElementById("link-reset-profile")?.addEventListener("click", (event) => {
     event.preventDefault();
     fillProfileForm(state.defaults?.profile || {}, "cm");
@@ -288,16 +220,6 @@ export function initProfile() {
   onChange(() => {
     const budgetUnit = document.getElementById("budget-modal-unit");
     if (budgetUnit) budgetUnit.textContent = budgetCurrency();
-    const country = String(state.profile?.country || "IL").toUpperCase();
-    const modalOpen = document.getElementById("modal-profile")?.classList.contains("is-open");
-    if (!modalOpen || country !== lastStoresCountry) {
-      const validDomains = new Set(availableProfileStores().map((s) => s.domain));
-      selectedStores = Array.isArray(state.profile?.preferred_stores)
-        ? state.profile.preferred_stores.filter((domain) => validDomains.has(domain))
-        : [];
-      lastStoresCountry = country;
-    }
-    renderProfileStores();
     updateUnitUI();
   });
 }

@@ -718,10 +718,10 @@ test("Frontend UX & CSS polish invariants (no ₪0 flash, shoe size input, unit 
   assert.match(html, /data-shoe-size/);
   assert.match(html, /id="shoe-size-unit"/);
 
-  // No hardcoded SHEIN copy or "Saved in this browser"
+  // No hardcoded SHEIN copy or session jargon
   assert.doesNotMatch(savedJs, /at SHEIN|your SHEIN app/);
-  assert.doesNotMatch(html, /Saved in this browser/);
-  assert.match(html, /Saved to your private session/);
+  assert.doesNotMatch(html, /Saved to your private session/);
+  assert.match(html, /Saved in this browser/);
 
   // Unit overlap protection & number spinner hiding
   assert.match(css, /\.field--unit input[\s\S]*padding-right:\s*54px/);

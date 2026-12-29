@@ -2,7 +2,7 @@ import { api } from "./api.js";
 import { addToBoard } from "./board.js";
 import { buyMarkup } from "./buy.js";
 import { escapeHtml, imageTag, toast, truncate } from "./dom.js";
-import { getLanguage, t, tCategory } from "./i18n.js";
+import { t, tCategory } from "./i18n.js";
 import { money, onChange, patch, state } from "./state.js";
 
 const searchState = {
@@ -66,19 +66,14 @@ function renderVendors() {
   const current = select.value;
   const preferred = activePreferredDomains();
   const total = state.vendors.length;
-  const isHe = getLanguage() === "he";
 
   const options = [];
   if (preferred.length > 0) {
     options.push(
-      isHe
-        ? `<option value="">${escapeHtml(t("wardrobe.preferred_stores_opt", { count: preferred.length }))}</option>`
-        : `<option value="">My preferred stores (${preferred.length})</option>`,
+      `<option value="">${escapeHtml(t("wardrobe.preferred_stores_opt", { count: preferred.length }))}</option>`,
     );
     options.push(
-      isHe
-        ? `<option value="all">${escapeHtml(t("wardrobe.all_stores_count", { count: total }))}</option>`
-        : `<option value="all">All stores (${total})</option>`,
+      `<option value="all">${escapeHtml(t("wardrobe.all_stores_count", { count: total }))}</option>`,
     );
   } else {
     options.push(`<option value="">${escapeHtml(t("wardrobe.all_stores"))}</option>`);

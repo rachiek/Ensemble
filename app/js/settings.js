@@ -135,8 +135,6 @@ function renderPlansModal() {
   if (earlyBody) {
     earlyBody.textContent = t("plans.early_body", {
       zero: zeroPrice,
-      mannequins: limits.plus_mannequins_per_day,
-      messages: limits.plus_messages_per_day,
     });
   }
 
@@ -1239,7 +1237,6 @@ export function initSettings() {
   });
 
   document.getElementById("btn-header-pro")?.addEventListener("click", () => openPlans("header"));
-  document.getElementById("btn-open-plans")?.addEventListener("click", () => openPlans("composer_foot"));
   document.getElementById("btn-settings-open-plans")?.addEventListener("click", () => {
     closeModal("modal-settings");
     openPlans("settings");

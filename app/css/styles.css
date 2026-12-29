@@ -1762,6 +1762,31 @@ button.action-pill:hover { color: var(--ink); border-color: var(--line-strong); 
 .vendor-row button { background: none; border: 0; color: var(--faint); font-size: 14px; }
 .vendor-row button:hover { color: var(--error); }
 
+.vendor-add {
+  margin-top: 8px;
+}
+.vendor-add__summary {
+  cursor: pointer;
+  font-size: 10.5px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+  list-style: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.vendor-add__summary::-webkit-details-marker { display: none; }
+.vendor-add__summary::before {
+  content: "+";
+  font-size: 13px;
+  line-height: 1;
+  color: var(--faint);
+}
+.vendor-add[open] .vendor-add__summary::before { content: "−"; }
+.vendor-add__summary:hover { color: var(--ink); }
+.vendor-add__body { margin-top: 10px; }
+
 .vendor-form { display: grid; grid-template-columns: 1.2fr 1fr auto; gap: 7px; }
 .vendor-form input {
   border: 1px solid var(--line); background: rgba(255,255,255,.45);
@@ -2596,10 +2621,15 @@ button.action-pill:hover { color: var(--ink); border-color: var(--line-strong); 
   .mobilenav__btn {
     flex: 1; background: none; border: 0;
     min-height: 58px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
     font-size: 9.5px; letter-spacing: 0.13em; text-transform: uppercase;
     color: var(--muted);
     position: relative;
   }
+  .mobilenav__btn .viewnav__count { margin-left: 0; }
   .mobilenav__btn.is-active { color: var(--ink); }
   .mobilenav__btn.is-active::before {
     content: ""; position: absolute; top: 10px; left: 50%; transform: translateX(-50%);
@@ -2661,8 +2691,7 @@ button.action-pill:hover { color: var(--ink); border-color: var(--line-strong); 
   .brand { gap: 8px; }
   .brand__text h1 { font-size: 16px; letter-spacing: 0.1em; }
   .masthead__tools { gap: 5px; }
-  .masthead__tools .budget-chip { padding: 5px 8px; }
-  .budget-chip__value { font-size: 13.5px; }
+  .masthead__tools .budget-chip { display: none; }
   .pro-chip { padding: 4px 7px; font-size: 8.5px; letter-spacing: 0.04em; gap: 3px; }
   .pro-chip__mark { display: none; }
   .btn--profile { padding: 5px 9px; font-size: 9px; letter-spacing: 0.06em; }
@@ -2842,6 +2871,7 @@ button.action-pill:hover { color: var(--ink); border-color: var(--line-strong); 
 [dir="rtl"] .plan-badge,
 [dir="rtl"] .settings-tabs__btn,
 [dir="rtl"] .owner-login__summary,
+[dir="rtl"] .vendor-add__summary,
 [dir="rtl"] .unit-toggle button,
 [dir="rtl"] .mannequin__kicker,
 [dir="rtl"] .mannequin__tool,

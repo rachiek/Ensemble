@@ -241,11 +241,11 @@ function renderStoresUI() {
   const countryEl = document.getElementById("ob-stores-country");
   if (countryEl) countryEl.textContent = tCountry(draft.country);
 
-  const subEl = document.getElementById("ob-stores-sub");
-  if (subEl) {
-    subEl.textContent = total
-      ? t("ob.stores_sub_count", { count: total })
-      : t("ob.stores_sub_generic");
+  const noteEl = document.getElementById("ob-stores-note");
+  if (noteEl) {
+    noteEl.textContent = total
+      ? t("ob.stores_note", { count: total })
+      : t("ob.stores_note_generic");
   }
 
   const countEl = document.getElementById("ob-stores-count");

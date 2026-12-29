@@ -34,7 +34,7 @@
   <nav class="viewnav" aria-label="Views" data-i18n-aria="nav.views_aria">
     <button class="viewnav__btn is-active" data-view="stylist" data-i18n="nav.stylist">Stylist</button>
     <button class="viewnav__btn" data-view="wardrobe" data-i18n="nav.wardrobe">Wardrobe</button>
-    <button class="viewnav__btn" data-view="saved"><span data-i18n="nav.saved">Saved</span> <span class="viewnav__count" id="saved-nav-count" hidden>0</span></button>
+    <button class="viewnav__btn" data-view="saved"><span data-i18n="nav.saved">Wishlist</span> <span class="viewnav__count" id="saved-nav-count" hidden>0</span></button>
   </nav>
 
   <div class="masthead__tools">
@@ -72,18 +72,13 @@
           <p class="chat-intro__body" data-i18n="chat.intro_body">
             Real pieces from live Israeli &amp; global shops, sized to your measurements and styled to your budget.
           </p>
-          <div class="prompt-chips" id="prompt-chips">
-            <button class="chip" data-prompt="Build me a Tel Aviv night-out outfit under ₪450 — effortless, sharp, not overdone.">Tel Aviv night out · ₪450</button>
-            <button class="chip" data-prompt="Put together an effortless Friday brunch look in breathable fabrics under ₪350.">Effortless brunch · ₪350</button>
-            <button class="chip" data-prompt="I need a smart-casual office outfit — polished, modern and comfortable under ₪500.">Smart-casual office · ₪500</button>
-            <button class="chip" data-prompt="Make me an easy weekend casual look mixing textures with one standout piece under ₪350.">Weekend casual · ₪350</button>
-          </div>
+          <div class="prompt-chips" id="prompt-chips"></div>
         </div>
 
         <div id="model-banner" class="model-banner is-hidden">
           <div>
             <strong data-i18n="chat.model_banner_title">Connect a model to start styling.</strong>
-            <p data-i18n="chat.model_banner_body">Add an API key or finish prompt2bot setup in Settings.</p>
+            <p data-i18n="chat.model_banner_body">Add an API key or connect the stylist agent in Settings.</p>
           </div>
           <button class="btn btn--primary btn--sm" id="btn-banner-settings" data-i18n="chat.model_banner_btn">Add key</button>
         </div>
@@ -108,7 +103,6 @@
       <div class="composer__foot">
         <p class="composer__hint"><span id="chat-engine">Ensemble</span> <span data-i18n="chat.hint_suffix">· Enter to send · Shift + Enter for a new line</span></p>
         <div class="composer__foot-actions">
-          <button type="button" class="text-link composer__plans" id="btn-open-plans" data-i18n="chat.plans_link">Ensemble Pro</button>
           <button type="button" class="text-link composer__clear" id="btn-clear-chat" data-i18n="chat.clear_link">Clear chat</button>
         </div>
       </div>
@@ -137,8 +131,8 @@
         <div id="search-results" class="result-grid"></div>
         <div id="search-empty" class="search-empty">
           <span aria-hidden="true">◇</span>
-          <p data-i18n="wardrobe.empty_title">Search the live rail or paste a link.</p>
-          <small data-i18n="wardrobe.empty_body">Type keywords to search connected shops, or paste any product URL to import it straight onto your look.</small>
+          <p data-i18n="wardrobe.empty_title">Nothing searched yet</p>
+          <small data-i18n="wardrobe.empty_body">Search connected shops above or paste any product URL.</small>
         </div>
       </div>
     </div>
@@ -148,7 +142,7 @@
         <div class="section-head">
           <div>
             <p class="eyebrow" data-i18n="saved.eyebrow">The shopping list</p>
-            <h2 data-i18n="saved.title">Saved pieces</h2>
+            <h2 data-i18n="saved.title">Wishlist</h2>
           </div>
           <span class="count-pill" id="saved-count">0 pieces</span>
         </div>
@@ -169,7 +163,7 @@
           <button class="btn btn--ghost btn--sm" id="btn-clear-saved" data-i18n="saved.clear_btn">Clear saved pieces</button>
         </div>
 
-        <p class="visitor-hint" id="visitor-hint" data-i18n="saved.visitor_hint">Saved to your private session</p>
+        <p class="visitor-hint" id="visitor-hint" data-i18n="saved.visitor_hint">Saved in this browser</p>
       </div>
     </div>
   </section>
@@ -216,7 +210,7 @@
         <div class="budget-block">
           <div class="budget-block__top">
             <span class="meta-label" data-i18n="board.outfit_total">Outfit total</span>
-            <span class="budget-block__figures"><strong id="budget-total">—</strong><span id="budget-limit" data-i18n="board.no_budget_set">no budget set</span></span>
+            <span class="budget-block__figures"><strong id="budget-total">—</strong><span id="budget-limit" hidden></span></span>
           </div>
           <div class="budget-track"><i id="budget-bar" style="width:0%"></i></div>
           <p class="budget-caption" id="budget-caption">No cap yet — set a budget.</p>
@@ -248,9 +242,9 @@
 
 <nav class="mobilenav" aria-label="Mobile navigation" data-i18n-aria="nav.mobile_aria">
   <button class="mobilenav__btn is-active" data-mobile="stylist" data-i18n="nav.stylist">Stylist</button>
-  <button class="mobilenav__btn" data-mobile="look" data-i18n="nav.look">Look</button>
+  <button class="mobilenav__btn" data-mobile="look"><span data-i18n="nav.look">Look</span> <span class="viewnav__count" id="mobile-look-count" hidden>0</span></button>
   <button class="mobilenav__btn" data-mobile="wardrobe" data-i18n="nav.wardrobe">Wardrobe</button>
-  <button class="mobilenav__btn" data-mobile="saved" data-i18n="nav.saved">Saved</button>
+  <button class="mobilenav__btn" data-mobile="saved" data-i18n="nav.saved">Wishlist</button>
 </nav>
 
 <!-- PROFILE / FIT & SIZES MODAL -->
@@ -309,14 +303,6 @@
         </div>
       </div>
 
-      <div class="field field--block">
-        <div class="field-label-row">
-          <span><span data-i18n="profile.preferred_stores">Preferred stores</span> · <span id="profile-stores-country">Israel</span> <em id="profile-stores-hint">optional · all stores</em></span>
-          <button type="button" class="text-link field-clear-btn is-hidden" id="profile-stores-clear" data-i18n="profile.clear">Clear</button>
-        </div>
-        <div class="vibe-chips store-chips" id="profile-stores" role="group" aria-label="Preferred stores" data-i18n-aria="profile.preferred_stores"></div>
-      </div>
-
       <div class="field-grid" id="measurement-fields">
         <label class="field field--unit"><span data-i18n="profile.height">Height</span><input type="number" step="0.1" data-measure="height_cm" /><i class="unit">cm</i></label>
         <label class="field field--unit"><span data-i18n="profile.bust">Bust / chest</span><input type="number" step="0.1" data-measure="bust_cm" /><i class="unit">cm</i></label>
@@ -336,7 +322,7 @@
       </label>
 
       <div class="modal__foot">
-        <a class="text-link" href="#" id="link-reset-profile" data-i18n="profile.reset_average">Reset to average</a>
+        <a class="text-link" href="#" id="link-reset-profile" data-i18n="profile.reset_average">Fill average sizes</a>
         <button type="submit" class="btn btn--primary" data-i18n="profile.save_fit">Save fit</button>
       </div>
     </form>
@@ -356,7 +342,7 @@
     </div>
 
     <form id="budget-form" class="modal__body">
-      <label class="field field--block field--unit"><span data-i18n="budget.spend_label">Spend per outfit</span>
+      <label class="field field--block field--unit"><span data-i18n="budget.spend_label">Amount</span>
         <input id="budget-amount" type="number" step="1" min="0" inputmode="numeric" />
         <i class="unit" id="budget-modal-unit">ILS</i>
       </label>
@@ -450,12 +436,17 @@
         <div class="settings-section">
           <span class="meta-label"><span data-i18n="settings.connected_shops">Connected shops</span> · <span id="vendor-country-label">Israel</span></span>
           <div id="vendor-list" class="vendor-list"></div>
-          <div id="vendor-form" class="vendor-form">
-            <input id="vendor-domain" type="text" dir="ltr" placeholder="shop.example.com" data-i18n-placeholder="settings.vendor_domain_placeholder" />
-            <input id="vendor-name" type="text" dir="auto" placeholder="Name (optional)" data-i18n-placeholder="settings.vendor_name_placeholder" />
-            <button type="button" class="btn btn--line btn--sm" id="btn-add-vendor" data-i18n="settings.add_btn">Add</button>
-          </div>
-          <p class="settings-note" data-i18n="settings.shopify_note">Add any Shopify store with a public product feed to include it in search.</p>
+          <details class="vendor-add" id="vendor-add-details">
+            <summary class="vendor-add__summary" data-i18n="settings.add_custom_store">Add custom Shopify store</summary>
+            <div class="vendor-add__body">
+              <div id="vendor-form" class="vendor-form">
+                <input id="vendor-domain" type="text" dir="ltr" placeholder="shop.example.com" data-i18n-placeholder="settings.vendor_domain_placeholder" />
+                <input id="vendor-name" type="text" dir="auto" placeholder="Name (optional)" data-i18n-placeholder="settings.vendor_name_placeholder" />
+                <button type="button" class="btn btn--line btn--sm" id="btn-add-vendor" data-i18n="settings.add_btn">Add</button>
+              </div>
+              <p class="settings-note" data-i18n="settings.shopify_note">Add any Shopify store with a public product feed to include it in search.</p>
+            </div>
+          </details>
         </div>
       </div>
 
@@ -734,9 +725,9 @@
       <!-- STEP 1: WHERE & WHO -->
       <section class="ob-pane is-active" data-ob-step="1" aria-label="Step 1: Where and who">
         <div class="ob-head">
-          <p class="eyebrow" data-i18n="ob.step1_eyebrow">Step 1 of 4 · Where &amp; who</p>
+          <p class="eyebrow" data-i18n="ob.step1_eyebrow">Step 1 of 4</p>
           <h2 id="ob-title" data-i18n-html="ob.step1_title_html">Welcome to the <em>fitting room.</em></h2>
-          <p class="ob-sub" data-i18n="ob.step1_sub">A few quick picks so your stylist pulls the right shops, currency and cuts — ~25 seconds, private to your session.</p>
+          <p class="ob-sub" data-i18n="ob.step1_sub">A few quick picks so your stylist pulls the right shops, currency and cuts — ~25 seconds, no sign-up needed.</p>
         </div>
 
         <div class="ob-group">
@@ -788,7 +779,7 @@
       <!-- STEP 2: QUICK FIT -->
       <section class="ob-pane" data-ob-step="2" aria-label="Step 2: Quick fit" hidden>
         <div class="ob-head">
-          <p class="eyebrow" data-i18n="ob.step2_eyebrow">Step 2 of 4 · Quick fit</p>
+          <p class="eyebrow" data-i18n="ob.step2_eyebrow">Step 2 of 4</p>
           <h2 data-i18n-html="ob.step2_title_html">Dial in <em>your fit.</em></h2>
           <p class="ob-sub" data-i18n="ob.step2_sub">Everything here is optional — fill in what you know, skip what you don't.</p>
         </div>
@@ -830,7 +821,7 @@
       <!-- STEP 3: BUDGET & VIBE -->
       <section class="ob-pane" data-ob-step="3" aria-label="Step 3: Budget and vibe" hidden>
         <div class="ob-head">
-          <p class="eyebrow" data-i18n="ob.step3_eyebrow">Step 3 of 4 · Budget &amp; vibe</p>
+          <p class="eyebrow" data-i18n="ob.step3_eyebrow">Step 3 of 4</p>
           <h2 data-i18n-html="ob.step3_title_html">Set the <em>tone &amp; spend.</em></h2>
           <p class="ob-sub" data-i18n="ob.step3_sub">Your stylist will build complete looks under this cap and match your aesthetic.</p>
         </div>
@@ -863,9 +854,8 @@
       <!-- STEP 4: FAVORITE STORES -->
       <section class="ob-pane" data-ob-step="4" aria-label="Step 4: Favorite stores" hidden>
         <div class="ob-head">
-          <p class="eyebrow" data-i18n="ob.step4_eyebrow">Step 4 of 4 · Favorite stores</p>
+          <p class="eyebrow" data-i18n="ob.step4_eyebrow">Step 4 of 4</p>
           <h2 data-i18n-html="ob.step4_title_html">Pick your <em>favorite stores.</em></h2>
-          <p class="ob-sub" id="ob-stores-sub">Pick your favorite stores — or skip to shop all 13 stores.</p>
         </div>
 
         <div class="ob-group">
@@ -877,7 +867,7 @@
             </span>
           </div>
           <div class="ob-chips ob-chips--stores" id="ob-stores-list" role="group" aria-label="Favorite stores" data-i18n-aria="ob.stores_label"></div>
-          <p class="ob-stores-note" data-i18n="ob.stores_note">Your stylist and search will prioritize these first, and fall back to other local shops if nothing matches.</p>
+          <p class="ob-stores-note" id="ob-stores-note">Select favorites below, or leave blank to shop all 13 stores.</p>
         </div>
       </section>
     </div>
