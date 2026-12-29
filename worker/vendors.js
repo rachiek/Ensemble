@@ -2248,7 +2248,7 @@ export async function search(env, query, vendor = "", maxPrice = 0, limit = 10) 
   if (!query) return [];
   const profile = await loadProfile(env);
   const country = normalizeCountry(profile.country);
-  const target = String(profile.currency || "USD").toUpperCase();
+  const target = String(profile.currency || "ILS").toUpperCase();
   const gender = String(profile.gender || "neutral").toLowerCase();
   const cacheKey = `${country}|${query.toLowerCase()}|${vendor}|${maxPrice}|${limit}|${target}|${gender}`;
   const hit = searchCache.get(cacheKey);

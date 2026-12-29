@@ -35,7 +35,7 @@ def _price_varies_by_size(item: dict) -> bool:
 def present_item(item: dict, profile: dict) -> dict:
     """Add a size recommendation and convert the price into the brief's currency."""
     serialised = sizing.serialise_item(item, profile)
-    target = str(profile.get("currency") or "USD").upper()
+    target = str(profile.get("currency") or "ILS").upper()
     source = str(item.get("currency") or "USD").upper()
     top = float(item.get("price") or 0)
 
@@ -131,7 +131,7 @@ def outfit_payload(profile: dict) -> dict:
         "missing_ids": missing,
         "total": total,
         "budget": budget,
-        "currency": profile.get("currency") or "USD",
+        "currency": profile.get("currency") or "ILS",
         "remaining": _money(budget - total),
         "over_budget": bool(budget and total > budget),
         "palette": palette,
@@ -180,7 +180,7 @@ def compact_wardrobe(profile: dict, limit: int = 40) -> List[dict]:
     entries = vendors.refresh_items(
         list(wardrobe["items"].values())[-limit:], ttl=BRIEF_PRICE_TTL_SECONDS
     )
-    target = str(profile.get("currency") or "USD").upper()
+    target = str(profile.get("currency") or "ILS").upper()
     compact = []
     for item in entries:
         rec = sizing.recommend(item, profile)

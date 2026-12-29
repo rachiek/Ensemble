@@ -286,7 +286,7 @@ class Handler(BaseHTTPRequestHandler):
                     patch["country"] = requested
                 current = store.load_profile()
                 new_currency = str(patch.get("currency") or "").upper()
-                old_currency = str(current.get("currency") or "USD").upper()
+                old_currency = str(current.get("currency") or "ILS").upper()
                 # A currency-only switch keeps the same real budget; the brief
                 # form sends its budget explicitly, so only convert when it is absent.
                 if new_currency and new_currency != old_currency and "budget" not in patch:

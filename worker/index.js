@@ -487,7 +487,7 @@ async function handlePost(env, rawEnv, request, url, path, origin) {
       }
       const current = await loadProfile(env);
       const newCurrency = String(patch.currency || "").toUpperCase();
-      const oldCurrency = String(current.currency || "USD").toUpperCase();
+      const oldCurrency = String(current.currency || "ILS").toUpperCase();
       if (newCurrency && newCurrency !== oldCurrency && !("budget" in patch)) {
         patch.budget = Math.round(
           await convert(env, Number(current.budget || 0), oldCurrency, newCurrency),

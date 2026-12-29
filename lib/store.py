@@ -32,8 +32,8 @@ DEFAULT_PROFILE = {
     "underbust_cm": 74,
     "fit": "regular",          # fitted | regular | relaxed
     "country": "IL",           # IL | US — which shops search fans out over
-    "budget": 150,
-    "currency": "USD",
+    "budget": 500,
+    "currency": "ILS",
     "style_notes": "",
     "avoid": "",
 }

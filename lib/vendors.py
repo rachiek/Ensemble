@@ -1909,7 +1909,7 @@ def search(query: str, vendor: str = "", max_price: float = 0, limit: int = 10) 
         return []
     profile = store.load_profile()
     country = store.normalize_country(profile.get("country"))
-    target_currency = str(profile.get("currency") or "USD").upper()
+    target_currency = str(profile.get("currency") or "ILS").upper()
     gender = str(profile.get("gender") or "neutral").lower()
     cache_key = f"{country}|{query.lower()}|{vendor}|{max_price}|{limit}|{target_currency}|{gender}"
     now = time.time()

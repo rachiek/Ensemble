@@ -231,7 +231,12 @@ test("(a) Visitor isolation: ens_sid cookie, redacted public settings, isolated 
   assert.equal(data.owner, false);
   assert.equal(data.owner_auth_configured, true);
 
-  // Visitor sees clean default board, NOT owner's measurements or wardrobe
+  // Visitor sees clean default board in Israel / ILS, NOT owner's measurements or wardrobe
+  assert.equal(data.profile.country, "IL");
+  assert.equal(data.profile.currency, "ILS");
+  assert.equal(data.profile.budget, 500);
+  assert.equal(data.outfit.currency, "ILS");
+  assert.equal(data.saved.currency, "ILS");
   assert.notEqual(data.profile.name, ownerProfile.name);
   assert.notEqual(data.profile.bust_cm, ownerProfile.bust_cm);
   assert.notEqual(data.profile.style_notes, ownerProfile.style_notes);
@@ -994,4 +999,103 @@ test("vendors_removed is per-visitor scoped and Terminal X / shopify_html stores
   // Metrics reports stores_count === 17
   const metrics = await (await worker.fetch(new Request("https://ensemble.example.com/api/metrics"), env)).json();
   assert.equal(metrics.stores_count, 17);
+});
+
+test("first-time Israeli visitor /api/search returns native ILS prices, while explicit USD preference converts to USD", async () => {
+  const { env } = await seedFixtureEnv();
+
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    const href = String(url);
+    if (href.includes("open.er-api.com/v6/latest/USD")) {
+      return new Response(
+        JSON.stringify({
+          rates: { USD: 1, ILS: 3.7, EUR: 0.92, GBP: 0.79, CAD: 1.38, AUD: 1.52 },
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    }
+    if (href.includes("sacksfashion.com/search/suggest.json")) {
+      return new Response(
+        JSON.stringify({
+          resources: {
+            results: {
+              products: [
+                {
+                  handle: "synthetic-linen-blazer",
+                  title: "Synthetic Linen Blazer",
+                  price: "370.00",
+                  type: "jacket",
+                  tags: ["linen", "blazer"],
+                  featured_image: { url: "https://sacksfashion.com/cdn/synthetic-blazer.jpg" },
+                },
+              ],
+            },
+          },
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    }
+    throw new Error(`Unexpected external fetch in search test: ${href}`);
+  };
+
+  try {
+    // First-time visitor (no saved profile row in D1) gets default IL / ILS / 500
+    const boot = await worker.fetch(new Request("https://ensemble.example.com/api/bootstrap"), env);
+    assert.equal(boot.status, 200);
+    const sid = extractCookieValue(getSetCookies(boot), "ens_sid");
+    const bootData = await boot.json();
+    assert.equal(bootData.profile.country, "IL");
+    assert.equal(bootData.profile.currency, "ILS");
+    assert.equal(bootData.profile.budget, 500);
+    assert.equal(bootData.outfit.currency, "ILS");
+    assert.equal(bootData.saved.currency, "ILS");
+
+    // Searching an Israeli ILS store returns unconverted ILS price
+    const ilsSearchRes = await worker.fetch(
+      new Request("https://ensemble.example.com/api/search", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: `ens_sid=${sid}` },
+        body: JSON.stringify({ query: "linen blazer", vendor: "sacksfashion.com", limit: 5 }),
+      }),
+      env,
+    );
+    assert.equal(ilsSearchRes.status, 200);
+    const ilsSearch = await ilsSearchRes.json();
+    assert.equal(ilsSearch.results.length, 1);
+    assert.equal(ilsSearch.results[0].currency, "ILS");
+    assert.equal(ilsSearch.results[0].price, 370);
+
+    // Switching explicitly to USD converts both profile budget and search prices to USD
+    const prefRes = await worker.fetch(
+      new Request("https://ensemble.example.com/api/profile", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: `ens_sid=${sid}` },
+        body: JSON.stringify({ currency: "USD" }),
+      }),
+      env,
+    );
+    assert.equal(prefRes.status, 200);
+    const prefData = await prefRes.json();
+    assert.equal(prefData.profile.currency, "USD");
+    assert.equal(prefData.outfit.currency, "USD");
+    assert.equal(prefData.saved.currency, "USD");
+    assert.equal(prefData.profile.budget, Math.round(500 / 3.7));
+
+    const usdSearchRes = await worker.fetch(
+      new Request("https://ensemble.example.com/api/search", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: `ens_sid=${sid}` },
+        body: JSON.stringify({ query: "linen blazer", vendor: "sacksfashion.com", limit: 5 }),
+      }),
+      env,
+    );
+    assert.equal(usdSearchRes.status, 200);
+    const usdSearch = await usdSearchRes.json();
+    assert.equal(usdSearch.results.length, 1);
+    assert.equal(usdSearch.results[0].currency, "USD");
+    assert.equal(usdSearch.results[0].price, 100);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
 });

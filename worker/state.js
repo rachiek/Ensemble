@@ -31,7 +31,7 @@ const BRIEF_PRICE_TTL_MS = 6 * 60 * 60 * 1000;
 
 export async function presentItem(env, item, profile) {
   const serialised = serialiseItem(item, profile);
-  const target = String(profile.currency || "USD").toUpperCase();
+  const target = String(profile.currency || "ILS").toUpperCase();
   const source = String(item.currency || "USD").toUpperCase();
   const top = Number(item.price || 0);
 
@@ -97,7 +97,7 @@ export async function savedPayload(env, profile) {
     items,
     count: items.length,
     total,
-    currency: profile.currency || "USD",
+    currency: profile.currency || "ILS",
   };
 }
 
@@ -145,7 +145,7 @@ export async function outfitPayload(env, profile) {
     missing_ids: missing,
     total,
     budget,
-    currency: profile.currency || "USD",
+    currency: profile.currency || "ILS",
     remaining: money(budget - total),
     over_budget: Boolean(budget && total > budget),
     palette,
@@ -198,7 +198,7 @@ export async function compactWardrobe(env, profile, limit = 40) {
   const entries = await refreshItems(env, Object.values(wardrobe.items).slice(-limit), {
     ttl: BRIEF_PRICE_TTL_MS,
   });
-  const target = String(profile.currency || "USD").toUpperCase();
+  const target = String(profile.currency || "ILS").toUpperCase();
   return Promise.all(
     entries.map(async (item) => {
       const recommendation = recommend(item, profile);
