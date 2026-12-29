@@ -123,8 +123,9 @@ export const TOOLS = [
     name: "update_profile",
     description:
       "Update the client's brief: budget, currency, shopping country (IL or US), " +
-      "fit preference, gender, style notes, colours to avoid, shoe size, age, or body " +
-      "measurements in centimetres. Use when the client gives new information.",
+      "fit preference, gender, age range, style vibes, style notes, colours to avoid, " +
+      "shoe size, age, or body measurements in centimetres. Use when the client gives " +
+      "new information.",
     parameters: {
       type: "object",
       properties: {
@@ -133,6 +134,12 @@ export const TOOLS = [
         country: { type: "string", enum: ["IL", "US"] },
         fit: { type: "string", enum: ["fitted", "regular", "relaxed", "oversized"] },
         gender: { type: "string", enum: ["female", "male", "neutral"] },
+        age_range: { type: "string", enum: ["18-24", "25-34", "35-44", "45+", ""] },
+        style_vibes: {
+          type: "array",
+          items: { type: "string" },
+          description: "Up to 2 style vibes, e.g. ['Minimalist', 'Night out'].",
+        },
         style_notes: { type: "string" },
         avoid: { type: "string" },
         bust_cm: { type: "number" },
@@ -200,6 +207,10 @@ export async function systemPrompt(env, profile) {
     shoe_size: profile.shoe_size || "",
     shoe_size_system: profile.shoe_size_system || (country === "US" ? "US" : "EU"),
     ...(profile.age ? { age: profile.age } : {}),
+    ...(profile.age_range ? { age_range: profile.age_range } : {}),
+    ...(Array.isArray(profile.style_vibes) && profile.style_vibes.length
+      ? { style_vibes: profile.style_vibes }
+      : {}),
     body_shape: shape,
     gender: profile.gender,
     fit_preference: profile.fit,
@@ -241,6 +252,10 @@ export async function systemPrompt(env, profile) {
     "opinionated, playful, never stiff, generic or textbook.\n\n" +
     `CLIENT BRIEF\n${JSON.stringify(payload)}\n\n` +
     "DISCOVERY — GRILL GENTLY\n" +
+    "- Honor any age_range and style_vibes already listed in the brief when choosing " +
+    "silhouettes, tone, and pieces. Never re-ask profile preferences that are already " +
+    "filled in (such as country, gender, fit preference, budget, age range, style vibes, " +
+    "or shoe size) — focus only on what is missing for today's request.\n" +
     "- When the shopper's ask is broad or missing context (e.g. 'outfit for tonight', " +
     "'something cute for work', 'help me dress'), ask 2-3 punchy, quick-to-answer " +
     "questions before or alongside pulling pieces: occasion & venue, vibe/aesthetic " +
@@ -604,6 +619,10 @@ export async function executeTool(env, name, arguments_, profile) {
         shoe_size: updated.shoe_size,
         shoe_size_system: updated.shoe_size_system,
         ...(updated.age ? { age: updated.age } : {}),
+        ...(updated.age_range ? { age_range: updated.age_range } : {}),
+        ...(Array.isArray(updated.style_vibes) && updated.style_vibes.length
+          ? { style_vibes: updated.style_vibes }
+          : {}),
       };
     }
 

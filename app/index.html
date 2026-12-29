@@ -252,12 +252,21 @@
         <button type="button" data-unit="in">Inches</button>
       </div>
 
-      <div class="field-grid field-grid--two">
+      <div class="field-grid field-grid--three">
         <label class="field"><span>Gender</span>
           <select data-profile="gender" aria-label="Gender">
-            <option value="neutral">Neutral (any)</option>
-            <option value="female">Female</option>
-            <option value="male">Male</option>
+            <option value="neutral">Unisex / any</option>
+            <option value="female">Women</option>
+            <option value="male">Men</option>
+          </select>
+        </label>
+        <label class="field"><span>Age range <em>optional</em></span>
+          <select data-profile="age_range" aria-label="Age range">
+            <option value="">Not specified</option>
+            <option value="18-24">18–24</option>
+            <option value="25-34">25–34</option>
+            <option value="35-44">35–44</option>
+            <option value="45+">45+</option>
           </select>
         </label>
         <label class="field"><span>Fit preference</span>
@@ -268,6 +277,17 @@
             <option value="oversized">Oversized</option>
           </select>
         </label>
+      </div>
+
+      <div class="field field--block">
+        <span>Style vibe <em>optional · pick up to 2</em></span>
+        <div class="vibe-chips" id="profile-vibes" role="group" aria-label="Style vibe">
+          <button type="button" class="vibe-chip" data-profile-vibe="Everyday" aria-pressed="false">Everyday</button>
+          <button type="button" class="vibe-chip" data-profile-vibe="Smart" aria-pressed="false">Smart</button>
+          <button type="button" class="vibe-chip" data-profile-vibe="Night out" aria-pressed="false">Night out</button>
+          <button type="button" class="vibe-chip" data-profile-vibe="Minimalist" aria-pressed="false">Minimalist</button>
+          <button type="button" class="vibe-chip" data-profile-vibe="Streetwear" aria-pressed="false">Streetwear</button>
+        </div>
       </div>
 
       <div class="field-grid" id="measurement-fields">
@@ -502,6 +522,158 @@
       <div class="owner-session-bar is-hidden" id="owner-session-bar">
         <span class="owner-session-bar__label">Signed in as owner</span>
         <button type="button" class="text-link text-link--danger" id="btn-owner-logout">Sign out (owner)</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal modal--onboarding" id="modal-onboarding" data-custom-escape="true" aria-hidden="true">
+  <div class="modal__backdrop" data-ob-skip></div>
+  <div class="modal__card onboarding-card" role="dialog" aria-modal="true" aria-labelledby="ob-title">
+    <div class="ob-progress" aria-hidden="true"><i id="ob-progress-bar" style="width: 33.33%"></i></div>
+
+    <div class="ob-topbar">
+      <ol class="ob-steps" aria-label="Onboarding steps">
+        <li><button type="button" class="ob-step is-active" data-ob-jump="1"><span>01</span> Where &amp; who</button></li>
+        <li><button type="button" class="ob-step" data-ob-jump="2"><span>02</span> Quick fit</button></li>
+        <li><button type="button" class="ob-step" data-ob-jump="3"><span>03</span> Budget &amp; vibe</button></li>
+      </ol>
+      <button type="button" class="icon-btn ob-close" data-ob-skip aria-label="Skip onboarding">×</button>
+    </div>
+
+    <div class="ob-body">
+      <!-- STEP 1: WHERE & WHO -->
+      <section class="ob-pane is-active" data-ob-step="1" aria-label="Step 1: Where and who">
+        <div class="ob-head">
+          <p class="eyebrow">Step 1 of 3 · Where &amp; who</p>
+          <h2 id="ob-title">Welcome to the <em>fitting room.</em></h2>
+          <p class="ob-sub">Three quick picks so your stylist pulls the right shops, currency and cuts — ~20 seconds, private to your session.</p>
+        </div>
+
+        <div class="ob-group">
+          <span class="ob-label">Where are you shopping?</span>
+          <div class="ob-country-grid" role="group" aria-label="Shopping country">
+            <button type="button" class="ob-country" data-ob-country="IL" aria-pressed="true">
+              <span class="ob-country__mark" aria-hidden="true">₪</span>
+              <span class="ob-country__info">
+                <strong>Israel</strong>
+                <small>ILS · Israeli &amp; local shops</small>
+              </span>
+            </button>
+            <button type="button" class="ob-country" data-ob-country="US" aria-pressed="false">
+              <span class="ob-country__mark" aria-hidden="true">$</span>
+              <span class="ob-country__info">
+                <strong>United States</strong>
+                <small>USD · US shops</small>
+              </span>
+            </button>
+          </div>
+        </div>
+
+        <div class="ob-group">
+          <span class="ob-label">Shopping for</span>
+          <div class="ob-seg" role="group" aria-label="Gender">
+            <button type="button" class="ob-seg__btn" data-ob-gender="female" aria-pressed="false">Women</button>
+            <button type="button" class="ob-seg__btn" data-ob-gender="male" aria-pressed="false">Men</button>
+            <button type="button" class="ob-seg__btn" data-ob-gender="neutral" aria-pressed="true">Unisex</button>
+          </div>
+        </div>
+
+        <div class="ob-group">
+          <span class="ob-label">Age range <em>optional</em></span>
+          <div class="ob-chips" role="group" aria-label="Age range">
+            <button type="button" class="ob-chip" data-ob-age="18-24" aria-pressed="false">18–24</button>
+            <button type="button" class="ob-chip" data-ob-age="25-34" aria-pressed="false">25–34</button>
+            <button type="button" class="ob-chip" data-ob-age="35-44" aria-pressed="false">35–44</button>
+            <button type="button" class="ob-chip" data-ob-age="45+" aria-pressed="false">45+</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- STEP 2: QUICK FIT -->
+      <section class="ob-pane" data-ob-step="2" aria-label="Step 2: Quick fit" hidden>
+        <div class="ob-head">
+          <p class="eyebrow">Step 2 of 3 · Quick fit</p>
+          <h2>Dial in <em>your fit.</em></h2>
+          <p class="ob-sub">Everything here is optional — fill in what you know, skip what you don't.</p>
+        </div>
+
+        <div class="ob-group">
+          <span class="ob-label">Fit preference</span>
+          <div class="ob-seg" role="group" aria-label="Fit preference">
+            <button type="button" class="ob-seg__btn" data-ob-fit="fitted" aria-pressed="false">Fitted</button>
+            <button type="button" class="ob-seg__btn" data-ob-fit="regular" aria-pressed="true">Regular</button>
+            <button type="button" class="ob-seg__btn" data-ob-fit="relaxed" aria-pressed="false">Relaxed</button>
+          </div>
+        </div>
+
+        <div class="ob-group">
+          <label class="ob-label" for="ob-shoe-size">Shoe size <em>optional</em></label>
+          <div class="ob-shoe-row">
+            <input id="ob-shoe-size" class="ob-input" type="text" inputmode="decimal" placeholder="38" autocomplete="off" />
+            <div class="ob-inline-toggle" role="group" aria-label="Shoe size system">
+              <button type="button" class="is-active" data-ob-shoe-sys="EU" aria-pressed="true">EU</button>
+              <button type="button" data-ob-shoe-sys="US" aria-pressed="false">US</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="ob-group">
+          <div class="ob-label-row">
+            <span class="ob-label">Measurements <em>optional</em></span>
+            <span class="ob-unit-note" id="ob-measure-unit-hint">in cm</span>
+          </div>
+          <div class="field-grid ob-measure-grid">
+            <label class="field field--unit"><span>Height</span><input type="number" step="0.1" min="0" inputmode="decimal" data-ob-measure="height_cm" placeholder="168" /><i class="unit" data-ob-unit>cm</i></label>
+            <label class="field field--unit"><span>Chest / bust</span><input type="number" step="0.1" min="0" inputmode="decimal" data-ob-measure="bust_cm" placeholder="88" /><i class="unit" data-ob-unit>cm</i></label>
+            <label class="field field--unit"><span>Waist</span><input type="number" step="0.1" min="0" inputmode="decimal" data-ob-measure="waist_cm" placeholder="68" /><i class="unit" data-ob-unit>cm</i></label>
+            <label class="field field--unit"><span>Hips</span><input type="number" step="0.1" min="0" inputmode="decimal" data-ob-measure="hips_cm" placeholder="96" /><i class="unit" data-ob-unit>cm</i></label>
+          </div>
+        </div>
+      </section>
+
+      <!-- STEP 3: BUDGET & VIBE -->
+      <section class="ob-pane" data-ob-step="3" aria-label="Step 3: Budget and vibe" hidden>
+        <div class="ob-head">
+          <p class="eyebrow">Step 3 of 3 · Budget &amp; vibe</p>
+          <h2>Set the <em>tone &amp; spend.</em></h2>
+          <p class="ob-sub">Your stylist will build complete looks under this cap and match your aesthetic.</p>
+        </div>
+
+        <div class="ob-group">
+          <label class="ob-label" for="ob-budget-input">Per-outfit budget</label>
+          <div class="ob-budget-box">
+            <span class="ob-budget-box__sym" id="ob-budget-symbol" aria-hidden="true">₪</span>
+            <input id="ob-budget-input" type="number" min="0" step="1" inputmode="numeric" value="500" />
+            <span class="ob-budget-box__code" id="ob-budget-code">ILS</span>
+          </div>
+          <div class="ob-presets" id="ob-budget-presets" role="group" aria-label="Budget presets"></div>
+        </div>
+
+        <div class="ob-group">
+          <div class="ob-label-row">
+            <span class="ob-label">Style vibe <em>optional · pick 1–2</em></span>
+            <span class="ob-unit-note" id="ob-vibe-count">0 / 2</span>
+          </div>
+          <div class="ob-chips ob-chips--vibe" role="group" aria-label="Style vibes">
+            <button type="button" class="ob-chip" data-ob-vibe="Everyday" aria-pressed="false">Everyday</button>
+            <button type="button" class="ob-chip" data-ob-vibe="Smart" aria-pressed="false">Smart</button>
+            <button type="button" class="ob-chip" data-ob-vibe="Night out" aria-pressed="false">Night out</button>
+            <button type="button" class="ob-chip" data-ob-vibe="Minimalist" aria-pressed="false">Minimalist</button>
+            <button type="button" class="ob-chip" data-ob-vibe="Streetwear" aria-pressed="false">Streetwear</button>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <div class="ob-foot">
+      <div class="ob-foot__left">
+        <button type="button" class="btn btn--ghost btn--sm is-hidden" id="ob-back">← Back</button>
+        <button type="button" class="text-link ob-skip-link" id="ob-skip" data-ob-skip>Skip for now</button>
+      </div>
+      <div class="ob-foot__right">
+        <button type="button" class="btn btn--primary" id="ob-next">Continue →</button>
+        <button type="button" class="btn btn--oxblood is-hidden" id="ob-finish">Meet my stylist</button>
       </div>
     </div>
   </div>

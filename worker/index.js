@@ -480,6 +480,9 @@ async function handlePost(env, rawEnv, request, url, path, origin) {
 
     if (path === "/api/profile") {
       const patch = { ...body };
+      if ("budget_per_outfit" in patch && !("budget" in patch)) {
+        patch.budget = patch.budget_per_outfit;
+      }
       if ("country" in patch) {
         const requested = String(patch.country || "").trim().toUpperCase();
         if (!Object.prototype.hasOwnProperty.call(COUNTRIES, requested)) {
@@ -490,7 +493,12 @@ async function handlePost(env, rawEnv, request, url, path, origin) {
       const current = await loadProfile(env);
       const newCurrency = String(patch.currency || "").toUpperCase();
       const oldCurrency = String(current.currency || "ILS").toUpperCase();
-      if (newCurrency && newCurrency !== oldCurrency && !("budget" in patch)) {
+      const hasExplicitBudget =
+        "budget" in patch &&
+        patch.budget !== undefined &&
+        patch.budget !== null &&
+        patch.budget !== "";
+      if (newCurrency && newCurrency !== oldCurrency && !hasExplicitBudget) {
         patch.budget = Math.round(
           await convert(env, Number(current.budget || 0), oldCurrency, newCurrency),
         );

@@ -14,12 +14,15 @@ export const DEFAULT_PROFILE = {
   shoe_size: "",
   shoe_size_system: "EU",
   age: null,
+  age_range: "",
   fit: "regular",
   country: "IL",
   budget: 500,
   currency: "ILS",
+  style_vibes: [],
   style_notes: "",
   avoid: "",
+  onboarding_completed: false,
 };
 
 export const DEFAULT_SETTINGS = {
@@ -371,6 +374,42 @@ export async function putDoc(env, key, value) {
 
 const SHOE_SYSTEMS = new Set(["EU", "US", "UK", "CM"]);
 
+export const AGE_RANGES = ["18-24", "25-34", "35-44", "45+"];
+const AGE_RANGE_SET = new Set(AGE_RANGES);
+
+export const STYLE_VIBES = ["Everyday", "Smart", "Night out", "Minimalist", "Streetwear"];
+const STYLE_VIBE_CANONICAL = new Map(STYLE_VIBES.map((v) => [v.toLowerCase(), v]));
+
+export function normalizeAgeRange(value) {
+  const cleaned = String(value || "")
+    .trim()
+    .replace(/[–—]/g, "-")
+    .replace(/\s+/g, "");
+  return AGE_RANGE_SET.has(cleaned) ? cleaned : "";
+}
+
+export function normalizeStyleVibes(value) {
+  const rawList = Array.isArray(value)
+    ? value
+    : typeof value === "string" && value.trim()
+      ? value.split(",")
+      : [];
+  const out = [];
+  const seen = new Set();
+  for (const entry of rawList) {
+    const trimmed = String(entry || "").trim().slice(0, 40);
+    if (!trimmed) continue;
+    const lower = trimmed.toLowerCase();
+    const canonical = STYLE_VIBE_CANONICAL.get(lower) || trimmed;
+    const key = canonical.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(canonical);
+    if (out.length >= 2) break;
+  }
+  return out;
+}
+
 export function defaultShoeSystem(country = "IL") {
   return normalizeCountry(country) === "US" ? "US" : "EU";
 }
@@ -408,6 +447,7 @@ export async function initGuestProfile(env, geoCountry = "") {
   const code = String(geoCountry || "").trim().toUpperCase() === "US" ? "US" : "IL";
   if (code !== "US") return null;
   const initial = defaultProfileForCountry("US");
+  initial.onboarding_completed = false;
   initial.updated_at = Math.floor(Date.now() / 1000);
   await putDoc(env, "profile", initial);
   return initial;
@@ -429,6 +469,15 @@ export async function loadProfile(env) {
         profile[key] = value;
       }
     }
+    // Legacy shopper profiles saved before onboarding shipped lack this key;
+    // treat them as already onboarded so existing visitors aren't re-prompted.
+    if (!Object.prototype.hasOwnProperty.call(stored, "onboarding_completed")) {
+      profile.onboarding_completed = true;
+    } else {
+      profile.onboarding_completed = Boolean(stored.onboarding_completed);
+    }
+  } else {
+    profile.onboarding_completed = false;
   }
   profile.country = normalizeCountry(profile.country, fallbackCountry);
   profile.shoe_size = profile.shoe_size === null || profile.shoe_size === undefined
@@ -441,28 +490,41 @@ export async function loadProfile(env) {
   } else {
     profile.age = null;
   }
+  profile.age_range = normalizeAgeRange(profile.age_range);
+  profile.style_vibes = normalizeStyleVibes(profile.style_vibes);
   return profile;
 }
 
 export async function saveProfile(env, patch) {
   const profile = await loadProfile(env);
   const previousCountry = normalizeCountry(profile.country);
-  for (const [key, value] of Object.entries(patch || {})) {
-    if (!Object.prototype.hasOwnProperty.call(DEFAULT_PROFILE, key)) continue;
-    if (key === "country") {
-      profile[key] = normalizeCountry(value, previousCountry);
-    } else if (key === "shoe_size") {
+  const safePatch = patch && typeof patch === "object" ? patch : {};
+  if (Object.prototype.hasOwnProperty.call(safePatch, "country")) {
+    profile.country = normalizeCountry(safePatch.country, previousCountry);
+  }
+  for (const [key, value] of Object.entries(safePatch)) {
+    if (key === "country" || !Object.prototype.hasOwnProperty.call(DEFAULT_PROFILE, key)) continue;
+    if (key === "shoe_size") {
       profile[key] = value === null || value === undefined ? "" : String(value).trim();
     } else if (key === "shoe_size_system") {
       profile[key] = normalizeShoeSystem(value, profile.country);
     } else if (key === "age") {
       const n = Number(value);
       profile[key] = value === null || value === "" || !Number.isFinite(n) || n <= 0 ? null : Math.round(n);
+    } else if (key === "age_range") {
+      profile[key] = normalizeAgeRange(value);
+    } else if (key === "style_vibes") {
+      profile[key] = normalizeStyleVibes(value);
+    } else if (key === "onboarding_completed") {
+      profile[key] = Boolean(value);
+    } else if (key === "budget") {
+      const n = Number(value);
+      if (Number.isFinite(n) && n >= 0) profile[key] = Math.round(n);
     } else {
       profile[key] = value;
     }
   }
-  if (!("shoe_size_system" in (patch || {})) && profile.country !== previousCountry && !profile.shoe_size) {
+  if (!("shoe_size_system" in safePatch) && profile.country !== previousCountry && !profile.shoe_size) {
     profile.shoe_size_system = defaultShoeSystem(profile.country);
   }
   profile.updated_at = Math.floor(Date.now() / 1000);

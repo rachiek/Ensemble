@@ -2,6 +2,7 @@ import { api } from "./api.js";
 import { initBoard } from "./board.js";
 import { initChat } from "./chat.js";
 import { initOverlays, toast } from "./dom.js";
+import { initOnboarding } from "./onboarding.js";
 import { initProfile } from "./profile.js";
 import { initSaved } from "./saved.js";
 import { initSettings } from "./settings.js";
@@ -44,6 +45,15 @@ function setMobileTab(tab) {
   if (tab !== "look") setView(tab);
 }
 
+function openStylist() {
+  setView("stylist");
+  setMobileTab("stylist");
+  requestAnimationFrame(() => {
+    const input = document.getElementById("chat-input");
+    if (input) input.focus();
+  });
+}
+
 function initNavigation() {
   document.querySelectorAll(".viewnav__btn").forEach((button) => {
     button.addEventListener("click", () => setView(button.dataset.view));
@@ -82,6 +92,7 @@ async function boot() {
     updateModelBanner();
     document.body.dataset.mobile = "stylist";
     setView("stylist");
+    initOnboarding({ openStylist });
   } catch (error) {
     const loader = document.getElementById("loader");
     if (loader) loader.querySelector("p").textContent = "The fitting room could not open.";

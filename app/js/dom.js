@@ -96,7 +96,10 @@ export function initOverlays() {
   });
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape") {
-      document.querySelectorAll(".modal.is-open").forEach((modal) => closeModal(modal));
+      document.querySelectorAll(".modal.is-open").forEach((modal) => {
+        if (modal.dataset.customEscape === "true") return;
+        closeModal(modal);
+      });
     }
   });
 }

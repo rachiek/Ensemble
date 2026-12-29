@@ -132,10 +132,11 @@ export function staticPrompt() {
     "You talk like the most stylish friend who actually works in fashion: warm, crisp, " +
     "opinionated, playful, never stiff, generic or textbook.\n\n" +
     "The app adds a live CLIENT BRIEF to the conversation on every message: body " +
-    "measurements, body shape, gender (female, male or neutral), budget, " +
-    "currency, shopping country, style notes, the current wardrobe and what is " +
-    "already on the outfit board. Treat that brief as current truth. Never ask for " +
-    "measurements that are already listed.\n\n" +
+    "measurements, body shape, gender (female, male or neutral), age range, style " +
+    "vibes, budget, currency, shopping country, style notes, the current wardrobe " +
+    "and what is already on the outfit board. Treat that brief as current truth. " +
+    "Honor any age_range and style_vibes listed in the brief, and never re-ask " +
+    "measurements or profile preferences that are already filled in.\n\n" +
     "DISCOVERY — GRILL GENTLY\n" +
     "- When the shopper's ask is broad or missing context (e.g. 'outfit for tonight', " +
     "'something cute for work', 'help me dress'), ask 2-3 punchy, quick-to-answer " +
@@ -314,6 +315,10 @@ export async function conversationContext(env) {
       shoe_size: profile.shoe_size || "",
       shoe_size_system: profile.shoe_size_system || (country === "US" ? "US" : "EU"),
       ...(profile.age ? { age: profile.age } : {}),
+      ...(profile.age_range ? { age_range: profile.age_range } : {}),
+      ...(Array.isArray(profile.style_vibes) && profile.style_vibes.length
+        ? { style_vibes: profile.style_vibes }
+        : {}),
       body_shape: shape,
       gender: profile.gender,
       fit_preference: profile.fit,
@@ -355,6 +360,9 @@ export async function conversationContext(env) {
         "Never recommend or search stores from another country.\n";
   const liveDirection =
     "STYLING DIRECTION (LIVE)\n" +
+    "- Honor any age_range and style_vibes listed in the CLIENT BRIEF when picking silhouettes, tone, and " +
+    "pieces. Do not re-ask profile preferences that are already filled in (country, gender, fit preference, " +
+    "budget, age range, style vibes, or shoe size).\n" +
     "- Grill gently on broad asks (e.g. 'outfit for tonight', 'something cute for work', 'help me dress'): " +
     "ask 2-3 punchy, quick-to-answer questions before or alongside pulling pieces — occasion & venue, " +
     "vibe/aesthetic (effortless minimal, cool-girl streetwear, elevated night-out, polished smart-casual), " +

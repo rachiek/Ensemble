@@ -4,7 +4,28 @@ import { beginProfileEdit, endProfileEdit, money, onChange, patch, state } from 
 
 let unit = "cm";
 let shoeSystem = "EU";
+let selectedVibes = [];
 let savingProfile = false;
+
+function renderProfileVibes() {
+  document.querySelectorAll("[data-profile-vibe]").forEach((btn) => {
+    const active = selectedVibes.includes(btn.dataset.profileVibe);
+    btn.classList.toggle("is-active", active);
+    btn.setAttribute("aria-pressed", active ? "true" : "false");
+  });
+}
+
+function toggleProfileVibe(vibe) {
+  if (!vibe) return;
+  const idx = selectedVibes.indexOf(vibe);
+  if (idx >= 0) {
+    selectedVibes.splice(idx, 1);
+  } else {
+    if (selectedVibes.length >= 2) selectedVibes.shift();
+    selectedVibes.push(vibe);
+  }
+  renderProfileVibes();
+}
 
 function measureInputs() {
   return Array.from(document.querySelectorAll("[data-measure]"));
@@ -48,6 +69,10 @@ function fillProfileForm(profile, preferredUnit) {
   if (fit) fit.value = source.fit || "regular";
   const gender = document.querySelector('[data-profile="gender"]');
   if (gender) gender.value = source.gender || "neutral";
+  const ageRange = document.querySelector('[data-profile="age_range"]');
+  if (ageRange) ageRange.value = source.age_range || "";
+  selectedVibes = Array.isArray(source.style_vibes) ? [...source.style_vibes].slice(0, 2) : [];
+  renderProfileVibes();
   const notes = document.querySelector('[data-profile="style_notes"]');
   if (notes) notes.value = source.style_notes || "";
   const avoid = document.querySelector('[data-profile="avoid"]');
@@ -75,6 +100,8 @@ function readProfileForm() {
     shoe_size_system: shoeSystem,
     fit: document.querySelector('[data-profile="fit"]')?.value || "regular",
     gender: document.querySelector('[data-profile="gender"]')?.value || "neutral",
+    age_range: document.querySelector('[data-profile="age_range"]')?.value || "",
+    style_vibes: [...selectedVibes],
     style_notes: document.querySelector('[data-profile="style_notes"]')?.value?.trim() || "",
     avoid: document.querySelector('[data-profile="avoid"]')?.value?.trim() || "",
   };
@@ -175,6 +202,10 @@ export function initProfile() {
   document.getElementById("profile-form")?.addEventListener("submit", saveProfile);
   document.querySelectorAll(".unit-toggle [data-unit]").forEach((button) => {
     button.addEventListener("click", () => switchUnit(button.dataset.unit));
+  });
+  document.getElementById("profile-vibes")?.addEventListener("click", (event) => {
+    const chip = event.target.closest("[data-profile-vibe]");
+    if (chip) toggleProfileVibe(chip.dataset.profileVibe);
   });
   document.getElementById("link-reset-profile")?.addEventListener("click", (event) => {
     event.preventDefault();

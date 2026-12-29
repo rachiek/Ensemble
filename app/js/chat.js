@@ -155,6 +155,7 @@ export function renderChat() {
 
   const signature = `${p2bState.status}:${messages.length}:${messages[messages.length - 1]?.id || ""}`;
   if (intro) intro.classList.toggle("is-hidden", messages.length > 0 || (p2bEnabled() && !p2bReady()));
+  renderPromptChips();
   updateEngineLabel();
 
   if (signature !== lastSignature) {
@@ -212,8 +213,66 @@ function autoGrow(textarea) {
   textarea.style.height = `${Math.min(150, textarea.scrollHeight)}px`;
 }
 
+const PROMPT_CHIPS_BY_MARKET = {
+  IL: [
+    {
+      label: "Tel Aviv night out · ₪450",
+      prompt: "Build me a Tel Aviv night-out outfit under ₪450 — effortless, sharp, not overdone.",
+    },
+    {
+      label: "Effortless brunch · ₪350",
+      prompt: "Put together an effortless Friday brunch look in breathable fabrics under ₪350.",
+    },
+    {
+      label: "Smart-casual office · ₪500",
+      prompt: "I need a smart-casual office outfit — polished, modern and comfortable under ₪500.",
+    },
+    {
+      label: "Weekend casual · ₪350",
+      prompt: "Make me an easy weekend casual look mixing textures with one standout piece under ₪350.",
+    },
+  ],
+  US: [
+    {
+      label: "Night out · $150",
+      prompt: "Build me a night-out outfit under $150 — effortless, sharp, not overdone.",
+    },
+    {
+      label: "Weekend brunch · $120",
+      prompt: "Put together an effortless weekend brunch look in breathable fabrics under $120.",
+    },
+    {
+      label: "Smart-casual office · $180",
+      prompt: "I need a smart-casual office outfit — polished, modern and comfortable under $180.",
+    },
+    {
+      label: "Effortless weekend · $120",
+      prompt: "Make me an easy weekend casual look mixing textures with one standout piece under $120.",
+    },
+  ],
+};
+
+let lastPromptMarket = "";
+
+function renderPromptChips() {
+  const wrap = document.getElementById("prompt-chips");
+  if (!wrap) return;
+  const currency = String(state.profile?.currency || "ILS").toUpperCase();
+  const country = String(state.profile?.country || "IL").toUpperCase();
+  const market = currency === "USD" || (country === "US" && currency !== "ILS") ? "US" : "IL";
+  if (market === lastPromptMarket) return;
+  lastPromptMarket = market;
+  const chips = PROMPT_CHIPS_BY_MARKET[market] || PROMPT_CHIPS_BY_MARKET.IL;
+  wrap.innerHTML = chips
+    .map(
+      (item) =>
+        `<button class="chip" data-prompt="${escapeHtml(item.prompt)}">${escapeHtml(item.label)}</button>`,
+    )
+    .join("");
+}
+
 function isEditingProfileModal() {
-  for (const id of ["modal-profile", "modal-budget", "modal-settings"]) {
+  for (const id of ["modal-profile", "modal-budget", "modal-settings", "modal-onboarding"]) {
     if (document.getElementById(id)?.classList.contains("is-open")) return true;
   }
   return false;
