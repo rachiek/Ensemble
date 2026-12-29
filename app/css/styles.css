@@ -34,6 +34,10 @@ html, body {
 }
 
 body {
+  height: 100%;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
   background: var(--paper);
   color: var(--ink);
   font-family: var(--sans);
@@ -78,6 +82,7 @@ button { cursor: pointer; }
 .masthead {
   position: relative;
   z-index: 5;
+  flex-shrink: 0;
   height: var(--masthead-h);
   display: flex;
   align-items: center;
@@ -275,22 +280,26 @@ button { cursor: pointer; }
 .workspace {
   position: relative;
   z-index: 1;
+  flex: 1 1 auto;
+  min-height: 0;
+  height: auto;
   display: grid;
   grid-template-columns: minmax(400px, 46%) minmax(0, 1fr);
-  height: calc(100vh - var(--masthead-h));
+  grid-template-rows: minmax(0, 1fr);
 }
 
 .col { min-height: 0; display: flex; flex-direction: column; }
 
 .col--left { border-right: 1px solid var(--line); background: rgba(250, 247, 240, 0.5); }
 
-.view { display: none; flex-direction: column; min-height: 0; height: 100%; }
+.view { display: none; flex-direction: column; flex: 1 1 auto; min-height: 0; height: 100%; }
 .view.is-active { display: flex; }
 
 /* ---------- chat ---------- */
 
 .chat-scroll {
-  flex: 1;
+  flex: 1 1 auto;
+  min-height: 0;
   overflow-y: auto;
   padding: 40px clamp(24px, 4vw, 52px) 18px;
   scrollbar-width: thin;
@@ -433,6 +442,7 @@ button.action-pill:hover { color: var(--ink); border-color: var(--line-strong); 
 .typing__label { font-size: 11px; color: var(--muted); font-style: italic; }
 
 .composer {
+  flex-shrink: 0;
   margin: 0 clamp(20px, 4vw, 52px);
   border-top: 1px solid var(--line);
   padding: 16px 0 6px;
@@ -471,6 +481,7 @@ button.action-pill:hover { color: var(--ink); border-color: var(--line-strong); 
 }
 
 .composer__foot {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -482,7 +493,8 @@ button.action-pill:hover { color: var(--ink); border-color: var(--line-strong); 
 /* ---------- wardrobe ---------- */
 
 .wardrobe-scroll {
-  flex: 1;
+  flex: 1 1 auto;
+  min-height: 0;
   overflow-y: auto;
   padding: 30px clamp(20px, 4vw, 46px) 40px;
 }
@@ -1433,6 +1445,7 @@ button.action-pill:hover { color: var(--ink); border-color: var(--line-strong); 
   position: relative;
   width: 100%; max-width: 540px;
   max-height: calc(100vh - 48px);
+  max-height: calc(100dvh - 48px);
   background: var(--paper-light);
   box-shadow: 0 30px 80px -20px rgba(0,0,0,.5);
   border-radius: 2px;
@@ -1682,8 +1695,8 @@ button.action-pill:hover { color: var(--ink); border-color: var(--line-strong); 
   .budget-chip__label { display: none; }
   .budget-chip__value { font-size: 14.5px; }
 
-  .workspace { display: block; height: calc(100vh - var(--masthead-h) - 58px); }
-  .col { height: 100%; }
+  .workspace { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; height: auto; }
+  .col { flex: 1 1 auto; min-height: 0; height: auto; }
   .col--left { border-right: 0; }
   .col--look { display: none; }
 
@@ -1694,8 +1707,11 @@ button.action-pill:hover { color: var(--ink); border-color: var(--line-strong); 
   body[data-mobile="look"] .mobilenav { display: flex; }
 
   .mobilenav {
-    position: fixed; bottom: 0; left: 0; right: 0;
-    height: 58px;
+    position: static;
+    flex-shrink: 0;
+    height: auto;
+    min-height: 58px;
+    padding-bottom: env(safe-area-inset-bottom);
     z-index: 20;
     background: rgba(244, 239, 229, 0.96);
     backdrop-filter: blur(10px);
@@ -1705,6 +1721,7 @@ button.action-pill:hover { color: var(--ink); border-color: var(--line-strong); 
   }
   .mobilenav__btn {
     flex: 1; background: none; border: 0;
+    min-height: 58px;
     font-size: 9.5px; letter-spacing: 0.13em; text-transform: uppercase;
     color: var(--muted);
     position: relative;
@@ -1717,6 +1734,8 @@ button.action-pill:hover { color: var(--ink); border-color: var(--line-strong); 
 
   .chat-scroll { padding: 24px 18px 12px; }
   .composer { margin: 0 16px; padding-top: 12px; }
+  .composer textarea { font-size: 16px; }
+  .composer__foot { padding: 0 16px 10px; }
   .composer__hint { display: none; }
   .chat-intro h2 { font-size: 27px; }
   .look-head { padding: 16px 18px 13px; align-items: center; }
@@ -1730,7 +1749,7 @@ button.action-pill:hover { color: var(--ink); border-color: var(--line-strong); 
   .harmony__score { width: 40px; height: 40px; font-size: 16px; }
   .harmony__label { font-size: 7px; max-width: 62px; }
   .look-head h2 { font-size: 24px; }
-  .col--look { overflow-y: auto; padding-bottom: 58px; }
+  .col--look { overflow-y: auto; padding-bottom: 0; }
   .look-canvas { padding: 16px 18px 10px; flex: 0 0 auto; min-height: 0; overflow: visible; }
   .look-meta { padding: 14px 18px 24px; flex: 0 0 auto; max-height: none; overflow: visible; }
   .look-grid { gap: 12px; }
@@ -1740,14 +1759,15 @@ button.action-pill:hover { color: var(--ink); border-color: var(--line-strong); 
   .look-summary-bar { flex-direction: column; gap: 12px; }
   .palette-row { align-items: flex-start; }
   .palette { justify-content: flex-start; }
-  .wardrobe-scroll { padding: 20px 16px 90px; }
+  .wardrobe-scroll { padding: 20px 16px 28px; }
   .result-grid { grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 16px 10px; }
   .result-card__add { opacity: 1; transform: none; }
   .saved-row { grid-template-columns: 72px minmax(0, 1fr); gap: 11px; padding: 10px; }
   .saved-row__tools { grid-column: 1 / -1; flex-direction: row; justify-content: flex-end; }
   .saved-cart { padding: 14px; }
+  .toast { bottom: calc(70px + env(safe-area-inset-bottom)); }
   .modal { padding: 0; align-items: flex-end; }
-  .modal__card { max-height: 92vh; border-radius: 8px 8px 0 0; }
+  .modal__card { max-height: 92vh; max-height: 92dvh; border-radius: 8px 8px 0 0; padding-bottom: env(safe-area-inset-bottom); }
   .field-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 

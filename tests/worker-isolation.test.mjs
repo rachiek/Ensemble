@@ -1,5 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 import worker from "../worker/index.js";
 import { hmacHex } from "../worker/crypto.js";
@@ -1098,4 +1101,78 @@ test("first-time Israeli visitor /api/search returns native ILS prices, while ex
   } finally {
     globalThis.fetch = origFetch;
   }
+});
+
+test("mobile stylist chat composer layout invariants (no 100vh clipping behind mobilenav)", () => {
+  const __dirname = path.dirname(fileURLToPath(import.meta.url));
+  const repoRoot = path.resolve(__dirname, "..");
+  const html = fs.readFileSync(path.join(repoRoot, "app/index.html"), "utf8");
+  const css = fs.readFileSync(path.join(repoRoot, "app/css/styles.css"), "utf8");
+
+  // Viewport meta enables dynamic keyboard resize and safe-area cover
+  const viewportMatch = html.match(/<meta\s+name="viewport"\s+content="([^"]+)"/i);
+  assert.ok(viewportMatch, "viewport meta tag should exist");
+  assert.match(viewportMatch[1], /viewport-fit=cover/);
+  assert.match(viewportMatch[1], /interactive-widget=resizes-content/);
+
+  // #composer and #chat-input live inside #view-stylist, and .mobilenav follows .workspace
+  const stylistStart = html.indexOf('id="view-stylist"');
+  const wardrobeStart = html.indexOf('id="view-wardrobe"');
+  assert.ok(stylistStart > -1 && wardrobeStart > stylistStart, "#view-stylist precedes #view-wardrobe");
+  const stylistSection = html.slice(stylistStart, wardrobeStart);
+  assert.match(stylistSection, /<form[^>]+id="composer"/);
+  assert.match(stylistSection, /<textarea[^>]+id="chat-input"/);
+  const workspaceClose = html.indexOf("</main>");
+  const mobileNavStart = html.indexOf('<nav class="mobilenav"');
+  assert.ok(workspaceClose > -1 && mobileNavStart > workspaceClose, ".mobilenav follows </main>");
+
+  // Helper to extract a single top-level or scoped CSS rule block
+  const extractRule = (source, selectorRegex) => {
+    const match = source.match(new RegExp(`${selectorRegex}\\s*\\{([^}]*)\\}`));
+    return match ? match[1] : "";
+  };
+
+  // body is a 100dvh flex column; masthead doesn't shrink; workspace flexes with no 100vh math
+  const bodyRule = extractRule(css, "\\nbody");
+  assert.match(bodyRule, /height:\s*100dvh/);
+  assert.match(bodyRule, /display:\s*flex/);
+  assert.match(bodyRule, /flex-direction:\s*column/);
+
+  const mastheadRule = extractRule(css, "\\.masthead");
+  assert.match(mastheadRule, /flex-shrink:\s*0/);
+
+  const workspaceRule = extractRule(css, "\\.workspace");
+  assert.match(workspaceRule, /flex:\s*1\s+1\s+auto/);
+  assert.match(workspaceRule, /min-height:\s*0/);
+  assert.doesNotMatch(workspaceRule, /100vh/);
+
+  // Chat scroll shrinks cleanly while composer and footer stay pinned
+  const chatScrollRule = extractRule(css, "\\.chat-scroll");
+  assert.match(chatScrollRule, /min-height:\s*0/);
+
+  const composerRule = extractRule(css, "\\.composer");
+  assert.match(composerRule, /flex-shrink:\s*0/);
+
+  const composerFootRule = extractRule(css, "\\.composer__foot");
+  assert.match(composerFootRule, /flex-shrink:\s*0/);
+
+  // Mobile media query keeps workspace flex-sized (no 100vh) and mobilenav in-flow with safe area
+  const mobileStart = css.indexOf("@media (max-width: 880px)");
+  const smallMobileStart = css.indexOf("@media (max-width: 560px)");
+  assert.ok(mobileStart > -1 && smallMobileStart > mobileStart, "mobile @media (max-width: 880px) block exists");
+  const mobileCss = css.slice(mobileStart, smallMobileStart);
+
+  const mobileWorkspaceRule = extractRule(mobileCss, "\\.workspace");
+  assert.match(mobileWorkspaceRule, /flex:\s*1\s+1\s+auto/);
+  assert.match(mobileWorkspaceRule, /min-height:\s*0/);
+  assert.doesNotMatch(mobileWorkspaceRule, /100vh/);
+
+  const mobileNavRule = extractRule(mobileCss, "\\n\\s*\\.mobilenav");
+  assert.match(mobileNavRule, /position:\s*static/);
+  assert.match(mobileNavRule, /flex-shrink:\s*0/);
+  assert.match(mobileNavRule, /padding-bottom:\s*env\(safe-area-inset-bottom\)/);
+  assert.doesNotMatch(mobileNavRule, /position:\s*fixed/);
+
+  const mobileTextareaRule = extractRule(mobileCss, "\\.composer textarea");
+  assert.match(mobileTextareaRule, /font-size:\s*16px/);
 });
