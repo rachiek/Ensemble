@@ -10,10 +10,11 @@
 
 import { api } from "./api.js";
 
-const SDK_URL = "https://esm.sh/alice-and-bot@1.0.94";
+const SDK_URL = "https://esm.sh/alice-and-bot@1.0.120";
 const IDENTITY_KEY = "ensemble.p2b.identity.v1";
 const CONVO_KEY = "ensemble.p2b.conversation.v1";
 const POLL_MS = 2500;
+const REPLY_TIMEOUT_MS = 120000;
 
 let sdk = null;
 let credentials = null;
@@ -55,6 +56,7 @@ function snapshotKey(snap = snapshot()) {
     snap.status,
     snap.error,
     snap.waiting,
+    snap.timedOut,
     (snap.thread || []).map((m) => [m.id, m.role, m.content, m.ts]),
   ]);
 }
@@ -72,11 +74,13 @@ function notify() {
 }
 
 export function snapshot() {
+  const elapsed = pendingSince ? Date.now() - pendingSince : 0;
   return {
     status,
     error,
     thread,
-    waiting: Boolean(pendingSince) && Date.now() - pendingSince < 120000,
+    waiting: Boolean(pendingSince) && elapsed < REPLY_TIMEOUT_MS,
+    timedOut: Boolean(pendingSince) && elapsed >= REPLY_TIMEOUT_MS,
   };
 }
 
@@ -97,9 +101,20 @@ async function ensureIdentity() {
     stored.privateSignKey &&
     stored.privateEncryptKey
   ) {
+    if (!stored.privatePqEncryptKey && typeof sdk.upgradeCredentialsToPq === "function") {
+      try {
+        const upgraded = await sdk.upgradeCredentialsToPq(stored);
+        if (upgraded?.success && upgraded.credentials) {
+          saveJson(IDENTITY_KEY, upgraded.credentials);
+          return upgraded.credentials;
+        }
+      } catch (err) {
+        console.warn("Could not upgrade stored chat identity to PQ", err);
+      }
+    }
     return stored;
   }
-  const created = await sdk.createIdentity("Ensemble client");
+  const created = await sdk.createIdentity("Ensemble client", undefined, "person");
   saveJson(IDENTITY_KEY, created);
   return created;
 }
@@ -138,7 +153,7 @@ async function createConversation() {
     throw new Error(created?.error || "Could not start the Alice & Bot conversation.");
   }
   conversationId = created.conversationId;
-  saveJson(CONVO_KEY, { botKey, id: conversationId });
+  saveJson(CONVO_KEY, { botKey, id: conversationId, pq: true });
   await bindSession(conversationId);
   return conversationId;
 }
@@ -154,7 +169,10 @@ async function ensureConversation() {
     await bindSession(conversationId);
     return conversationId;
   }
-  const existing = await sdk.getConversations([credentials.publicSignKey, botKey]);
+  const existing = await sdk.getConversations(
+    [credentials.publicSignKey, botKey],
+    credentials,
+  );
   let id = Array.isArray(existing) && existing.length ? existing[0].id : "";
   if (!id) {
     return createConversation();
@@ -245,6 +263,17 @@ export async function start(config) {
       // Hydrate history silently before flipping to "ready" so listeners see
       // one loading -> ready transition instead of treating history as a new turn.
       await refresh({ silent: true });
+      const storedConvo = loadJson(CONVO_KEY);
+      if (storedConvo && storedConvo.id === conversationId && !storedConvo.pq) {
+        const hasAssistantReply = thread.some((m) => m.role === "assistant");
+        if (hasAssistantReply) {
+          saveJson(CONVO_KEY, { botKey, id: conversationId, pq: true });
+        } else {
+          // Pre-PQ conversations wrapped with legacy RSA cannot be read by PQ-only bots.
+          await createConversation();
+          await refresh({ silent: true });
+        }
+      }
       status = "ready";
       error = "";
       notify();

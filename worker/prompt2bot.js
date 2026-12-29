@@ -462,8 +462,12 @@ async function readBinding(env, key) {
 
 async function writeBinding(env, key, record) {
   if (env.CACHE) {
-    await env.CACHE.put(key, JSON.stringify(record), { expirationTtl: P2B_SESSION_TTL });
-    return;
+    try {
+      await env.CACHE.put(key, JSON.stringify(record), { expirationTtl: P2B_SESSION_TTL });
+      return;
+    } catch {
+      // fall through to D1 fallback (e.g. if KV key exceeds 512 bytes)
+    }
   }
   await putDoc(env, key, {
     ...record,
@@ -481,7 +485,7 @@ async function shortHash(seed) {
 
 export async function bindSession(env, { conversationId = "", publicKey = "" } = {}) {
   const convId = String(conversationId || "").trim().slice(0, 256);
-  const pubKey = String(publicKey || "").trim().slice(0, 256);
+  const pubKey = String(publicKey || "").trim().slice(0, 1024);
   if (!convId && !pubKey) {
     return { ok: false, status: 400, error: "Missing conversation_id or public_key." };
   }

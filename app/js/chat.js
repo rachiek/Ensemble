@@ -135,12 +135,13 @@ function messageMarkup(message) {
   </div>`;
 }
 
-function noticeMarkup(title, text, retry = false) {
+function noticeMarkup(title, text, retry = false, reset = false) {
   const actions = [
     state.owner
       ? `<button type="button" class="action-pill" data-open-settings="engine">${escapeHtml(t("chat.open_settings"))}</button>`
       : "",
     retry ? `<button type="button" class="action-pill" data-retry-chat>${escapeHtml(t("chat.retry"))}</button>` : "",
+    reset ? `<button type="button" class="action-pill" data-reset-chat>${escapeHtml(t("chat.new_chat_retry"))}</button>` : "",
   ]
     .filter(Boolean)
     .join("");
@@ -192,6 +193,13 @@ export function renderChat() {
       p2bState.error || t("chat.p2b_error"),
       true,
     );
+  } else if (p2bEnabled() && p2bState.timedOut) {
+    html += noticeMarkup(
+      t("chat.stylist_label"),
+      t("chat.p2b_timeout"),
+      false,
+      true,
+    );
   }
   if (chatLimitNotice) {
     html += limitNoticeMarkup(chatLimitNotice);
@@ -201,7 +209,7 @@ export function renderChat() {
     el.innerHTML = html;
   }
 
-  const signature = `${p2bState.status}:${messages.length}:${messages[messages.length - 1]?.id || ""}:${chatLimitNotice}`;
+  const signature = `${p2bState.status}:${Boolean(p2bState.timedOut)}:${messages.length}:${messages[messages.length - 1]?.id || ""}:${chatLimitNotice}`;
   if (intro) intro.classList.toggle("is-hidden", messages.length > 0 || Boolean(chatLimitNotice) || (p2bEnabled() && !p2bReady()));
   renderPromptChips();
   updateEngineLabel();
@@ -582,6 +590,9 @@ export function initChat() {
     if (event.target.closest("[data-open-plans]")) openPlans();
     if (event.target.closest("[data-retry-chat]")) {
       p2bStart(state.settings?.prompt2bot || {});
+    }
+    if (event.target.closest("[data-reset-chat]")) {
+      document.dispatchEvent(new CustomEvent("ensemble:chat-reset"));
     }
     const suggestion = event.target.closest("[data-suggest]");
     if (suggestion) sendMessage(suggestion.dataset.suggest || "");
