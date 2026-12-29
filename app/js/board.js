@@ -31,6 +31,11 @@ function harmonyMarkup(outfit) {
   const wrap = document.getElementById("harmony");
   if (!scoreEl || !labelEl || !wrap) return;
 
+  const key = JSON.stringify([palette?.score || 0, palette?.label || ""]);
+  if (scoreEl === lastHarmonyNode && key === lastHarmonyKey) return;
+  lastHarmonyNode = scoreEl;
+  lastHarmonyKey = key;
+
   if (!palette || !palette.score) {
     wrap.classList.add("harmony--empty");
     scoreEl.textContent = "—";
@@ -161,6 +166,86 @@ let renderError = "";
 let renderRateLimited = false;
 let lastOutfitKey = "";
 let lastLookbookKey = "";
+let lastLookbookNode = null;
+let lastBoardGridKey = "";
+let lastBoardGridNode = null;
+let lastHarmonyKey = "";
+let lastHarmonyNode = null;
+let lastPaletteHtml = "";
+let lastPaletteNode = null;
+let lastSizesKey = "";
+let lastSizesNode = null;
+let lastBudgetCaptionKey = "";
+let lastBudgetCaptionNode = null;
+
+function profileBoardFingerprint() {
+  const p = state.profile;
+  if (!p) return null;
+  return {
+    currency: p.currency || "",
+    country: p.country || "",
+    fit: p.fit || "",
+    shoe_size: p.shoe_size ?? "",
+    shoe_size_system: p.shoe_size_system || "",
+    height_cm: p.height_cm ?? "",
+    bust_cm: p.bust_cm ?? "",
+    waist_cm: p.waist_cm ?? "",
+    hips_cm: p.hips_cm ?? "",
+    inseam_cm: p.inseam_cm ?? "",
+    shoulder_cm: p.shoulder_cm ?? "",
+    underbust_cm: p.underbust_cm ?? "",
+  };
+}
+
+function boardGridKey(outfit, items) {
+  if (boardView === "mannequin") {
+    return JSON.stringify([
+      "mannequin",
+      items.length,
+      outfit.item_ids || [],
+      outfit.render || null,
+      Boolean(outfit.render_stale),
+      renderBusy,
+      renderError,
+      renderRateLimited,
+      Boolean(state.owner),
+      imageSettings(),
+    ]);
+  }
+  return JSON.stringify([
+    "cards",
+    outfitCurrency(),
+    profileBoardFingerprint(),
+    items.map((item) => ({
+      id: item.id,
+      title: item.title,
+      vendor: item.vendor,
+      image: item.image,
+      url: item.url,
+      price: item.price,
+      price_overridden: Boolean(item.price_overridden),
+      price_is_from: Boolean(item.price_is_from),
+      size_price: item.size_price ?? null,
+      cart_url: item.cart_url || "",
+      can_cart: Boolean(item.can_cart),
+      size_recommendation: item.size_recommendation || null,
+    })),
+  ]);
+}
+
+function syncSavedCardButtons(grid) {
+  if (!grid || boardView !== "cards") return;
+  const savedIds = new Set((state.saved?.items || []).map((piece) => piece.id));
+  grid.querySelectorAll("[data-save-board]").forEach((btn) => {
+    const id = btn.dataset.saveBoard;
+    const isSaved = savedIds.has(id);
+    btn.classList.toggle("is-saved", isSaved);
+    btn.setAttribute("aria-pressed", isSaved ? "true" : "false");
+    btn.title = isSaved ? "Remove from saved pieces" : "Save this piece";
+    const nextLabel = isSaved ? "Saved" : "Save";
+    if (btn.textContent !== nextLabel) btn.textContent = nextLabel;
+  });
+}
 
 /* ---------------- saved looks ---------------- */
 
@@ -212,7 +297,8 @@ function renderLookbook() {
   const looks = state.looks?.items || [];
   const activeId = activeSavedLook()?.id || "";
   const key = JSON.stringify([activeId, looks]);
-  if (key === lastLookbookKey) return;
+  if (rail === lastLookbookNode && key === lastLookbookKey) return;
+  lastLookbookNode = rail;
   lastLookbookKey = key;
   box.classList.toggle("is-hidden", looks.length === 0);
   if (!looks.length) {
@@ -546,9 +632,17 @@ export function renderBoard() {
 
   renderLookbook();
 
+  const nextGridKey = boardGridKey(outfit, items);
+  const gridNeedsRebuild = grid !== lastBoardGridNode || nextGridKey !== lastBoardGridKey;
+
   if (boardView === "mannequin") {
-    grid.className = "look-grid look-grid--board";
-    grid.innerHTML = mannequinMarkup(outfit, items);
+    grid.classList.toggle("look-grid--board", true);
+    grid.classList.toggle("look-grid--single", false);
+    if (gridNeedsRebuild) {
+      lastBoardGridNode = grid;
+      lastBoardGridKey = nextGridKey;
+      grid.innerHTML = mannequinMarkup(outfit, items);
+    }
 
     const label = ensureLabel(canvas);
     label.hidden = items.length === 0;
@@ -556,9 +650,15 @@ export function renderBoard() {
     label.dataset.default = status;
     label.textContent = status;
   } else {
-    grid.className = "look-grid";
+    grid.classList.toggle("look-grid--board", false);
     grid.classList.toggle("look-grid--single", items.length === 1);
-    grid.innerHTML = items.map(cardMarkup).join("");
+    if (gridNeedsRebuild) {
+      lastBoardGridNode = grid;
+      lastBoardGridKey = nextGridKey;
+      grid.innerHTML = items.map(cardMarkup).join("");
+    } else {
+      syncSavedCardButtons(grid);
+    }
     const label = document.getElementById("board-label");
     if (label) label.hidden = true;
   }
@@ -574,7 +674,14 @@ export function renderBoard() {
   }
 
   const paletteEl = document.getElementById("palette");
-  if (paletteEl) paletteEl.innerHTML = paletteSwatches(outfit);
+  if (paletteEl) {
+    const swatchesHtml = paletteSwatches(outfit);
+    if (paletteEl !== lastPaletteNode || swatchesHtml !== lastPaletteHtml) {
+      lastPaletteNode = paletteEl;
+      lastPaletteHtml = swatchesHtml;
+      paletteEl.innerHTML = swatchesHtml;
+    }
+  }
 
   const total = Number(outfit.total) || 0;
   const budget = Number(outfit.budget) || 0;
@@ -593,12 +700,17 @@ export function renderBoard() {
 
   const caption = document.getElementById("budget-caption");
   if (caption) {
-    if (!budget) {
-      caption.innerHTML = `No cap yet — <button type="button" class="text-link" data-open-budget>set a budget</button>.`;
-    } else if (outfit.over_budget) {
-      caption.textContent = `Over by ${money(total - budget, currency)} — ask the stylist to swap something.`;
-    } else {
-      caption.textContent = `${money(budget - total, currency)} remaining — room for an accessory.`;
+    const captionKey = JSON.stringify([budget, total, Boolean(outfit.over_budget), currency]);
+    if (caption !== lastBudgetCaptionNode || captionKey !== lastBudgetCaptionKey) {
+      lastBudgetCaptionNode = caption;
+      lastBudgetCaptionKey = captionKey;
+      if (!budget) {
+        caption.innerHTML = `No cap yet — <button type="button" class="text-link" data-open-budget>set a budget</button>.`;
+      } else if (outfit.over_budget) {
+        caption.textContent = `Over by ${money(total - budget, currency)} — ask the stylist to swap something.`;
+      } else {
+        caption.textContent = `${money(budget - total, currency)} remaining — room for an accessory.`;
+      }
     }
   }
 
@@ -609,20 +721,25 @@ export function renderBoard() {
     if (sizeCountEl) {
       sizeCountEl.textContent = sizes.length ? `(${sizes.length})` : "";
     }
-    sizesEl.innerHTML = sizes.length
-      ? sizes
-          .map((row) => {
-            const low = row.confidence < 0.55;
-            return `<div class="size-row">
+    const sizesKey = JSON.stringify(sizes);
+    if (sizesEl !== lastSizesNode || sizesKey !== lastSizesKey) {
+      lastSizesNode = sizesEl;
+      lastSizesKey = sizesKey;
+      sizesEl.innerHTML = sizes.length
+        ? sizes
+            .map((row) => {
+              const low = row.confidence < 0.55;
+              return `<div class="size-row">
               <span class="size-row__title" dir="auto" title="${escapeHtml(row.title)}">${escapeHtml(row.title)}</span>
               <span class="size-row__size ${low ? "low" : ""}">${escapeHtml(row.size)}</span>
               <span class="size-row__note">${escapeHtml(row.note || "")}${
                 row.alternate ? ` · also consider ${escapeHtml(row.alternate)}` : ""
               }</span>
             </div>`;
-          })
-          .join("")
-      : EMPTY_SIZES;
+            })
+            .join("")
+        : EMPTY_SIZES;
+    }
   }
 
   updateChrome(outfit);

@@ -17,7 +17,22 @@ let lastSignature = "";
 let lastP2bKey = "";
 let syncing = false;
 let syncAgain = false;
+let syncTimers = [];
 let p2bState = p2bSnapshot();
+
+function clearSyncTimers() {
+  for (const timer of syncTimers) clearTimeout(timer);
+  syncTimers = [];
+}
+
+function sameJson(a, b) {
+  if (a === b) return true;
+  try {
+    return JSON.stringify(a) === JSON.stringify(b);
+  } catch {
+    return false;
+  }
+}
 
 const TYPING_LABELS = [
   "reading the room",
@@ -151,7 +166,10 @@ export function renderChat() {
       true,
     );
   }
-  el.innerHTML = html;
+  if (el.__lastMessagesHtml !== html) {
+    el.__lastMessagesHtml = html;
+    el.innerHTML = html;
+  }
 
   const signature = `${p2bState.status}:${messages.length}:${messages[messages.length - 1]?.id || ""}`;
   if (intro) intro.classList.toggle("is-hidden", messages.length > 0 || (p2bEnabled() && !p2bReady()));
@@ -298,7 +316,7 @@ async function syncBoard() {
       return;
     }
     const editingModal = isEditingProfileModal();
-    patch({
+    const candidate = {
       ...(editingModal ? {} : { profile: data.profile }),
       wardrobe: data.wardrobe,
       outfit: data.outfit,
@@ -306,7 +324,16 @@ async function syncBoard() {
       ...(data.looks ? { looks: data.looks } : {}),
       ...(data.vendors && !editingModal ? { vendors: data.vendors } : {}),
       ...(data.settings ? { settings: data.settings } : {}),
-    });
+    };
+    const updates = {};
+    for (const [key, value] of Object.entries(candidate)) {
+      if (!sameJson(state[key], value)) {
+        updates[key] = value;
+      }
+    }
+    if (Object.keys(updates).length > 0) {
+      patch(updates);
+    }
   } catch (error) {
     console.warn("Could not refresh the board after a bot turn.", error);
   } finally {
@@ -473,17 +500,27 @@ export function initChat() {
     p2bState = next;
     renderChat();
     updateTyping();
-    const grew = next.thread.length > (previous.thread?.length || 0);
-    const last = next.thread[next.thread.length - 1];
-    if (grew && last?.role === "assistant") {
+    // Only sync the board when a new assistant reply arrives AFTER initial
+    // history hydration has already settled into "ready".
+    if (previous.status !== "ready" || next.status !== "ready") return;
+    const prevThread = previous.thread || [];
+    const nextThread = next.thread || [];
+    const prevLast = prevThread[prevThread.length - 1];
+    const last = nextThread[nextThread.length - 1];
+    const hasNewMessage =
+      nextThread.length > prevThread.length ||
+      (Boolean(last?.id) && last.id !== prevLast?.id);
+    if (hasNewMessage && last?.role === "assistant") {
+      clearSyncTimers();
       syncBoard();
       // A tool write can land a beat after the reply; read again as it settles.
-      setTimeout(syncBoard, 1200);
-      setTimeout(syncBoard, 3500);
+      syncTimers.push(setTimeout(syncBoard, 1200));
+      syncTimers.push(setTimeout(syncBoard, 3500));
     }
   });
 
   document.addEventListener("ensemble:chat-reset", () => {
+    clearSyncTimers();
     p2bReset();
     renderChat();
     toast("Started a new prompt2bot conversation.");

@@ -30,6 +30,7 @@ let thread = [];
 let pendingSince = 0;
 let pendingCount = 0;
 let forceNewConversation = false;
+let lastNotifiedKey = "";
 const listeners = new Set();
 
 function loadJson(key) {
@@ -49,10 +50,21 @@ function saveJson(key, value) {
   }
 }
 
+function snapshotKey(snap = snapshot()) {
+  return JSON.stringify([
+    snap.status,
+    snap.error,
+    snap.waiting,
+    (snap.thread || []).map((m) => [m.id, m.role, m.content, m.ts]),
+  ]);
+}
+
 function notify() {
+  const snap = snapshot();
+  lastNotifiedKey = snapshotKey(snap);
   for (const fn of listeners) {
     try {
-      fn(snapshot());
+      fn(snap);
     } catch (err) {
       console.error(err);
     }
@@ -174,8 +186,8 @@ function normalise(messages) {
     .sort((a, b) => a.ts - b.ts);
 }
 
-export async function refresh() {
-  if (!conversationId || !credentials || !sdk) return;
+export async function refresh({ silent = false } = {}) {
+  if (!conversationId || !credentials || !sdk) return false;
   const result = await sdk.getDecryptedMessages({
     conversationId,
     limit: 100,
@@ -188,7 +200,10 @@ export async function refresh() {
   const assistantCount = next.filter((message) => message.role === "assistant").length;
   if (pendingSince && assistantCount > pendingCount) pendingSince = 0;
   thread = next;
+  if (silent) return false;
+  if (snapshotKey() === lastNotifiedKey) return false;
   notify();
+  return true;
 }
 
 async function resolveBotKey(raw) {
@@ -199,6 +214,10 @@ async function resolveBotKey(raw) {
     if (resolved && resolved.publicSignKey) return resolved.publicSignKey;
   }
   return value;
+}
+
+export function __setSdk(customSdk) {
+  sdk = customSdk || null;
 }
 
 export async function start(config) {
@@ -223,7 +242,9 @@ export async function start(config) {
       credentials = await ensureIdentity();
       botKey = await resolveBotKey(config.public_id);
       await ensureConversation();
-      await refresh();
+      // Hydrate history silently before flipping to "ready" so listeners see
+      // one loading -> ready transition instead of treating history as a new turn.
+      await refresh({ silent: true });
       status = "ready";
       error = "";
       notify();
@@ -284,13 +305,14 @@ export function stop() {
   pendingCount = 0;
   status = "idle";
   error = "";
+  lastNotifiedKey = "";
   notify();
 }
 
 function startPolling() {
   stopPolling();
   pollTimer = setInterval(async () => {
-    if (document.visibilityState === "hidden" || polling) return;
+    if ((typeof document !== "undefined" && document.visibilityState === "hidden") || polling) return;
     polling = true;
     try {
       await refresh();
@@ -301,6 +323,7 @@ function startPolling() {
       polling = false;
     }
   }, POLL_MS);
+  if (typeof pollTimer?.unref === "function") pollTimer.unref();
 }
 
 function stopPolling() {
