@@ -726,26 +726,81 @@ test("(d) Visitor rate limits (render & chat), owner unlimited, and owner-only 4
   }
 });
 
-test("(e) Stylist prompts include gentle grilling and trendier editorial POV", async () => {
+test("(e) Stylist prompts include gentle grilling, 2026 editorial craft, and smart store search", async () => {
   const { env } = await seedFixtureEnv();
   const staticText = p2b.staticPrompt();
-  assert.ok(staticText.includes("GRILL GENTLY"));
-  assert.ok(staticText.includes("Tel Aviv"));
-  assert.ok(staticText.includes("wide-leg"));
-  assert.ok(staticText.includes("surprise me"));
+  for (const needle of [
+    "GRILL GENTLY",
+    "surprise me",
+    "2026 TRENDY EDITORIAL POV",
+    "wide-leg",
+    "barrel-leg",
+    "skinny jeans + long tunic",
+    "Texture juxtaposition",
+    "espresso brown",
+    "oxblood/burgundy",
+    "wrong shoe",
+    "Tel Aviv",
+    "Belle & Sue",
+    "Terminal X",
+    "STORE SEARCH CRAFT",
+    "wide leg jeans",
+    "oversized blazer",
+    "satin slip skirt",
+    "suede bag",
+    "styling trick",
+    "Translate every live trend check",
+  ]) {
+    assert.ok(staticText.includes(needle), `staticPrompt missing: ${needle}`);
+  }
 
   const ctx = await p2b.conversationContext(Object.assign(Object.create(env), { _scope: "u:test:", _isOwner: false }));
-  assert.ok(ctx.includes("STYLING DIRECTION (LIVE)"));
-  assert.ok(ctx.includes("Grill gently"));
-  assert.ok(ctx.includes("Tel Aviv"));
+  for (const needle of [
+    "STYLING DIRECTION (LIVE)",
+    "Grill gently",
+    "2026 silhouette & proportion craft",
+    "barrel-leg",
+    "skinny jeans + long tunic",
+    "espresso brown",
+    "wrong shoe",
+    "Tel Aviv",
+    "Belle & Sue",
+    "Terminal X",
+    "Smart search craft",
+    "wide leg jeans",
+    "oversized blazer",
+    "suede bag",
+    "styling trick",
+  ]) {
+    assert.ok(ctx.includes(needle), `conversationContext missing: ${needle}`);
+  }
 
   const sys = await stylist.systemPrompt(
     Object.assign(Object.create(env), { _scope: "u:test:", _isOwner: false }),
     { country: "IL", currency: "ILS", budget: 300, gender: "female", fit: "regular" },
   );
-  assert.ok(sys.includes("GRILL GENTLY"));
-  assert.ok(sys.includes("TRENDY EDITORIAL POV"));
-  assert.ok(sys.includes("Tel Aviv"));
+  for (const needle of [
+    "GRILL GENTLY",
+    "TRENDY EDITORIAL POV",
+    "2026 TRENDY EDITORIAL POV",
+    "barrel-leg",
+    "skinny jeans + long tunic",
+    "Texture juxtaposition",
+    "espresso brown",
+    "oxblood/burgundy",
+    "wrong shoe",
+    "Tel Aviv",
+    "Belle & Sue",
+    "Terminal X",
+    "STORE SEARCH CRAFT",
+    "wide leg jeans",
+    "oversized blazer",
+    "satin slip skirt",
+    "suede bag",
+    "styling trick",
+  ]) {
+    assert.ok(sys.includes(needle), `systemPrompt missing: ${needle}`);
+  }
 });
 
 test("(f) p2b render_mannequin operates in scoped toolEnv and p2b session works with D1 fallback", async () => {
