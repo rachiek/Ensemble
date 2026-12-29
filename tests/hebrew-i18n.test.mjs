@@ -99,18 +99,24 @@ function extractCookieValue(res, name) {
   return "";
 }
 
-test("1. Language defaults by country (IL -> he, US -> en) and explicit override persistence", async () => {
-  assert.equal(store.DEFAULT_PROFILE.language, "he");
-  assert.equal(store.defaultProfileForCountry("IL").language, "he");
+test("1. Default language is English (en) for both IL & US (keeping IL stores + ILS), and explicit Hebrew persists", async () => {
+  assert.equal(store.DEFAULT_PROFILE.language, "en");
+  assert.equal(store.defaultLanguageForCountry("IL"), "en");
+  assert.equal(store.defaultLanguageForCountry("US"), "en");
+  assert.equal(store.defaultProfileForCountry("IL").language, "en");
+  assert.equal(store.defaultProfileForCountry("IL").country, "IL");
+  assert.equal(store.defaultProfileForCountry("IL").currency, "ILS");
   assert.equal(store.defaultProfileForCountry("US").language, "en");
+  assert.equal(store.defaultProfileForCountry("US").country, "US");
+  assert.equal(store.defaultProfileForCountry("US").currency, "USD");
   assert.equal(store.normalizeLanguage("HE", "US"), "he");
   assert.equal(store.normalizeLanguage("EN", "IL"), "en");
-  assert.equal(store.normalizeLanguage("fr", "IL"), "he");
+  assert.equal(store.normalizeLanguage("fr", "IL"), "en");
   assert.equal(store.normalizeLanguage("fr", "US"), "en");
 
   const env = createEnv();
 
-  // Brand-new IL visitor gets language: "he"
+  // Brand-new IL visitor lands in English (en), while keeping IL country, ILS currency, and 15 Israeli stores!
   const ilBoot = await worker.fetch(
     requestWithCf("https://ensemble.example.com/api/bootstrap", {}, { country: "IL" }),
     env,
@@ -118,9 +124,11 @@ test("1. Language defaults by country (IL -> he, US -> en) and explicit override
   const ilSid = extractCookieValue(ilBoot, "ens_sid");
   const ilData = await ilBoot.json();
   assert.equal(ilData.profile.country, "IL");
-  assert.equal(ilData.profile.language, "he");
+  assert.equal(ilData.profile.currency, "ILS");
+  assert.equal(ilData.profile.language, "en");
+  assert.equal(ilData.vendors.length, 15);
 
-  // Brand-new US visitor gets language: "en"
+  // Brand-new US visitor gets language: "en", country: "US", currency: "USD"
   const usBoot = await worker.fetch(
     requestWithCf("https://ensemble.example.com/api/bootstrap", {}, { country: "US" }),
     env,
@@ -128,21 +136,35 @@ test("1. Language defaults by country (IL -> he, US -> en) and explicit override
   const usSid = extractCookieValue(usBoot, "ens_sid");
   const usData = await usBoot.json();
   assert.equal(usData.profile.country, "US");
+  assert.equal(usData.profile.currency, "USD");
   assert.equal(usData.profile.language, "en");
 
-  // IL shopper explicitly switches to English -> stays "en" across partial saves and reload!
-  const setEn = await worker.fetch(
+  // Switching country US -> IL does NOT unexpectedly force Hebrew
+  const usToIl = await worker.fetch(
     new Request("https://ensemble.example.com/api/profile", {
       method: "POST",
-      headers: { "Content-Type": "application/json", Cookie: `ens_sid=${ilSid}` },
-      body: JSON.stringify({ language: "en" }),
+      headers: { "Content-Type": "application/json", Cookie: `ens_sid=${usSid}` },
+      body: JSON.stringify({ country: "IL", currency: "ILS" }),
     }),
     env,
   );
-  assert.equal(setEn.status, 200);
-  assert.equal((await setEn.json()).profile.language, "en");
+  const usToIlData = await usToIl.json();
+  assert.equal(usToIlData.profile.country, "IL");
+  assert.equal(usToIlData.profile.language, "en");
 
-  // Subsequent partial update (budget only) MUST preserve explicit "en"
+  // IL shopper explicitly switches to Hebrew -> stays "he" across partial saves, country switches, and reload!
+  const setHe = await worker.fetch(
+    new Request("https://ensemble.example.com/api/profile", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: `ens_sid=${ilSid}` },
+      body: JSON.stringify({ language: "he" }),
+    }),
+    env,
+  );
+  assert.equal(setHe.status, 200);
+  assert.equal((await setHe.json()).profile.language, "he");
+
+  // Subsequent partial update (budget only) MUST preserve explicit "he"
   const budgetSave = await worker.fetch(
     new Request("https://ensemble.example.com/api/profile", {
       method: "POST",
@@ -153,28 +175,28 @@ test("1. Language defaults by country (IL -> he, US -> en) and explicit override
   );
   const afterBudget = await budgetSave.json();
   assert.equal(afterBudget.profile.country, "IL");
-  assert.equal(afterBudget.profile.language, "en");
+  assert.equal(afterBudget.profile.language, "he");
   assert.equal(afterBudget.profile.budget, 650);
 
-  // Reload still returns "en"
+  // Reload still returns "he"
   const ilReload = await worker.fetch(
     new Request("https://ensemble.example.com/api/state", {
       headers: { Cookie: `ens_sid=${ilSid}` },
     }),
     env,
   );
-  assert.equal((await ilReload.json()).profile.language, "en");
+  assert.equal((await ilReload.json()).profile.language, "he");
 
-  // US shopper explicitly switches to Hebrew -> stays "he"
-  const setHe = await worker.fetch(
+  // Switching back to English persists cleanly too
+  const setEn = await worker.fetch(
     new Request("https://ensemble.example.com/api/profile", {
       method: "POST",
-      headers: { "Content-Type": "application/json", Cookie: `ens_sid=${usSid}` },
-      body: JSON.stringify({ language: "he" }),
+      headers: { "Content-Type": "application/json", Cookie: `ens_sid=${ilSid}` },
+      body: JSON.stringify({ language: "en" }),
     }),
     env,
   );
-  assert.equal((await setHe.json()).profile.language, "he");
+  assert.equal((await setEn.json()).profile.language, "en");
 });
 
 test("2. englishQuery() translates Hebrew search terms for English-indexed stores while keeping Hebrew stores native", async () => {
@@ -321,7 +343,7 @@ test("4. colors.js, sizing.js, and limitExceededMessage localize cleanly into He
     { ...profileHe, shoe_size: "" },
   );
   assert.equal(noShoeHe.recommended, null);
-  assert.equal(noShoeHe.size, "הגדר מידת נעליים");
+  assert.equal(noShoeHe.size, "הגדרת מידת נעליים");
 
   const dressHe = sizing.recommend(
     { category: "dress", domain: "sacksfashion.com", sizes: ["XS", "S", "M", "L"] },
@@ -401,24 +423,39 @@ test("5. Frontend i18n completeness, RTL/LTR HTML wiring, Hebrew fonts, and CSS 
   assert.equal(i18n.t("header.pro_early_access", {}, "he"), "Pro · גישה מוקדמת");
   assert.equal(i18n.t("plans.upgrade_cta", { price: "₪19" }, "en"), "Upgrade to Pro — ₪19/mo");
   assert.equal(i18n.t("plans.upgrade_cta", { price: "₪19" }, "he"), "שדרוג ל-Pro — ₪19 לחודש");
-  assert.match(i18n.t("plans.early_title", {}, "he"), /Pro בחינם/);
+  assert.match(i18n.t("plans.early_title", {}, "he"), /Pro.*בחינם/);
   assert.match(i18n.t("plans.active_title", { mannequins: 10, messages: 100 }, "he"), /10.*100/);
   assert.match(i18n.t("plans.active_title", { mannequins: 10, messages: 100 }, "en"), /10.*100/);
   assert.equal(i18n.tCountry("IL", "he"), "ישראל");
   assert.equal(i18n.tCountry("US", "he"), "ארצות הברית");
+  assert.notEqual(i18n.t("category.bottom", {}, "he"), "תחתון");
 
-  // HTML includes Hebrew Google Fonts, zero-flash ens_lang script, and all 3 language controls
-  assert.match(html, /family=.*Frank\+Ruhl\+Libre/);
-  assert.match(html, /family=.*Heebo/);
+  // HTML includes chic editorial Hebrew Google Fonts (Noto Serif Hebrew + Assistant) alongside Cormorant Garamond + DM Sans,
+  // and does NOT load Frank Ruhl Libre or Heebo
+  assert.match(html, /family=.*Cormorant\+Garamond/);
+  assert.match(html, /family=.*DM\+Sans/);
+  assert.match(html, /family=.*Noto\+Serif\+Hebrew:wght@200;300;400;500;600/);
+  assert.match(html, /family=.*Assistant:wght@300;400;500;600;700/);
+  assert.doesNotMatch(html, /Frank\+Ruhl\+Libre/);
+  assert.doesNotMatch(html, /Heebo/);
   assert.match(html, /localStorage\.getItem\("ens_lang"\)/);
   assert.match(html, /id="btn-lang-toggle"/);
   assert.match(html, /id="language-switch"/);
   assert.match(html, /data-ob-lang="he"/);
   assert.match(html, /data-ob-lang="en"/);
 
-  // CSS includes [dir="rtl"] Hebrew font stack, directional overrides, and bidi isolation
-  assert.match(css, /\[dir="rtl"\][\s\S]*Frank Ruhl Libre/);
-  assert.match(css, /\[dir="rtl"\][\s\S]*Heebo/);
+  // Onboarding defaults to English and never forces Hebrew on country switch
+  const onboardingJs = fs.readFileSync(path.join(root, "app/js/onboarding.js"), "utf8");
+  assert.match(onboardingJs, /language:\s*"en"/);
+  assert.doesNotMatch(onboardingJs, /selectLanguage\(code === "US" \? "en" : "he"/);
+
+  // CSS includes [dir="rtl"] editorial Hebrew font stack (Cormorant Garamond first + Noto Serif Hebrew, DM Sans first + Assistant),
+  // disables synthetic RTL italics, and keeps directional overrides + bidi isolation
+  assert.match(css, /\[dir="rtl"\][\s\S]*--serif:\s*"Cormorant Garamond",\s*"Noto Serif Hebrew"/);
+  assert.match(css, /\[dir="rtl"\][\s\S]*--sans:\s*"DM Sans",\s*"Assistant"/);
+  assert.doesNotMatch(css, /Frank Ruhl Libre/);
+  assert.doesNotMatch(css, /Heebo/);
+  assert.match(css, /\[dir="rtl"\]\s+em,[\s\S]*font-style:\s*normal/);
   assert.match(css, /\[dir="rtl"\] \.masthead__tools/);
   assert.match(css, /\[dir="rtl"\] \.col--left/);
   assert.match(css, /\[dir="rtl"\] \.field--unit input/);

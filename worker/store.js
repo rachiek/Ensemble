@@ -17,7 +17,7 @@ export const DEFAULT_PROFILE = {
   age_range: "",
   fit: "regular",
   country: "IL",
-  language: "he",
+  language: "en",
   budget: 500,
   currency: "ILS",
   style_vibes: [],
@@ -564,8 +564,8 @@ export function normalizeShoeSystem(value, country = "IL") {
   return SHOE_SYSTEMS.has(code) ? code : defaultShoeSystem(country);
 }
 
-export function defaultLanguageForCountry(country = "IL") {
-  return normalizeCountry(country) === "US" ? "en" : "he";
+export function defaultLanguageForCountry(_country = "IL") {
+  return "en";
 }
 
 export function normalizeLanguage(value, country = "IL") {
@@ -586,7 +586,7 @@ export function defaultProfileForCountry(country = "IL") {
     profile.shoe_size_system = "US";
   } else {
     profile.country = "IL";
-    profile.language = "he";
+    profile.language = "en";
     profile.currency = "ILS";
     profile.budget = 500;
     profile.unit = "cm";
@@ -1627,18 +1627,18 @@ export function limitExceededMessage(check, lang = "en") {
   const isHe = String(lang || "").toLowerCase() === "he";
   if (!check) {
     return isHe
-      ? "הגעת למכסה היומית. נסה שוב מחר."
+      ? "הגעת למכסה היומית. ניפגש שוב מחר."
       : "Daily limit reached. Try again tomorrow.";
   }
   const isRender = check.bucket === "render";
   if (check.reason === "global_limit") {
     if (isRender) {
       return isHe
-        ? `המכסה היומית של תצוגות הבובה באתר (${check.globalLimit} ביום) הגיעה למקסימום. נסה שוב מחר.`
+        ? `מכסת הדמיות הלוק היומית בסטודיו (${check.globalLimit} ביום) התמלאה להיום. נסו שוב מחר.`
         : `Today's site-wide mannequin preview limit (${check.globalLimit} per day) has been reached. Try again tomorrow.`;
     }
     return isHe
-      ? `המכסה היומית של הודעות הסטייליסט באתר (${check.globalLimit} ביום) הגיעה למקסימום. נסה שוב מחר.`
+      ? `מכסת הודעות הסטיילינג היומית באתר (${check.globalLimit} ביום) התמלאה להיום. נסו שוב מחר.`
       : `Today's site-wide stylist message limit (${check.globalLimit} per day) has been reached. Try again tomorrow.`;
   }
   const isPro = isProTier(check.tier);
@@ -1646,20 +1646,20 @@ export function limitExceededMessage(check, lang = "en") {
   if (isRender) {
     if (isPro) {
       return isHe
-        ? `הגעת למכסה היומית של תצוגות הבובה (${check.userLimit} ביום בתוכנית ${planName}). נסה שוב מחר.`
+        ? `ניצלת את מכסת הדמיות הלוק להיום (${check.userLimit} ביום בתוכנית ${planName}). ניפגש שוב מחר.`
         : `Daily mannequin preview limit reached (${check.userLimit} per day on ${planName}). Try again tomorrow.`;
     }
     return isHe
-      ? `הגעת למכסה היומית של תצוגות הבובה (${check.userLimit} ביום בתוכנית ${planName}). שדרג ל-Ensemble Pro לעוד תצוגות ביום, או נסה שוב מחר.`
+      ? `ניצלת את מכסת הדמיות הלוק להיום (${check.userLimit} ביום בתוכנית ${planName}). אפשר לשדרג ל-Ensemble Pro לעוד הדמיות ביום, או לחזור מחר.`
       : `Daily mannequin preview limit reached (${check.userLimit} per day on ${planName}). Upgrade to Ensemble Pro for more daily previews, or try again tomorrow.`;
   }
   if (isPro) {
     return isHe
-      ? `הגעת למכסה היומית של הודעות הסטייליסט (${check.userLimit} הודעות ביום בתוכנית ${planName}). נסה שוב מחר.`
+      ? `ניצלת את מכסת הודעות הסטיילינג להיום (${check.userLimit} הודעות ביום בתוכנית ${planName}). ניפגש שוב מחר.`
       : `Daily stylist chat limit reached (${check.userLimit} messages per day on ${planName}). Try again tomorrow.`;
   }
   return isHe
-    ? `הגעת למכסה היומית של הודעות הסטייליסט (${check.userLimit} הודעות ביום בתוכנית ${planName}). שדרג ל-Ensemble Pro לעוד הודעות ביום, או נסה שוב מחר.`
+    ? `ניצלת את מכסת הודעות הסטיילינג להיום (${check.userLimit} הודעות ביום בתוכנית ${planName}). אפשר לשדרג ל-Ensemble Pro לעוד הודעות ביום, או לחזור מחר.`
     : `Daily stylist chat limit reached (${check.userLimit} messages per day on ${planName}). Upgrade to Ensemble Pro for more daily messages, or try again tomorrow.`;
 }
 

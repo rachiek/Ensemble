@@ -221,11 +221,11 @@ function recommendShoes(item, profile, isHe = false) {
 
   if (!rawShoe) {
     return {
-      size: isHe ? "הגדר מידת נעליים" : "Set shoe size",
+      size: isHe ? "הגדרת מידת נעליים" : "Set shoe size",
       recommended: null,
       confidence: 0,
       note: isHe
-        ? "הוסיפו את מידת הנעליים שלכם בהתאמת מידות להמלצה מדויקת"
+        ? "הוסיפו את מידת הנעליים במידות וגזרה להמלצה מדויקת"
         : "Add your shoe size in Sizing for a tailored shoe fit",
       alternate: "",
       basis: isHe ? "מידת נעליים לא הוגדרה" : "Shoe size not set",
@@ -235,11 +235,11 @@ function recommendShoes(item, profile, isHe = false) {
   const parsedShopper = parseShoeSize(rawShoe, profileSystem, gender);
   if (!parsedShopper) {
     return {
-      size: isHe ? "הגדר מידת נעליים" : "Set shoe size",
+      size: isHe ? "הגדרת מידת נעליים" : "Set shoe size",
       recommended: null,
       confidence: 0,
       note: isHe
-        ? "הוסיפו את מידת הנעליים שלכם בהתאמת מידות להמלצה מדויקת"
+        ? "הוסיפו את מידת הנעליים במידות וגזרה להמלצה מדויקת"
         : "Add your shoe size in Sizing for a tailored shoe fit",
       alternate: "",
       basis: isHe ? "מידת נעליים לא הוגדרה" : "Shoe size not set",
@@ -254,7 +254,7 @@ function recommendShoes(item, profile, isHe = false) {
       recommended: shopperLabel,
       confidence: 0.7,
       note: isHe
-        ? `תואם למידת הנעליים שלך (${shopperLabel}) — בדקו זמינות בחנות`
+        ? `בול על מידת הנעליים שלך (${shopperLabel}) — כדאי לבדוק זמינות בחנות`
         : `Matches your ${shopperLabel} shoe size — check store availability`,
       alternate: "",
       basis: isHe ? `מידת נעליים ${shopperLabel}` : `Shoe size ${shopperLabel}`,
@@ -311,22 +311,22 @@ function recommendShoes(item, profile, isHe = false) {
   if (best.diff <= 0.25) {
     confidence = 0.94;
     note = isHe
-      ? `תואם למידת הנעליים שלך (${shopperLabel})`
+      ? `בול על מידת הנעליים שלך (${shopperLabel})`
       : `Matches your ${shopperLabel} shoe size`;
   } else if (best.diff <= 0.75) {
     confidence = 0.82;
     note = isHe
-      ? `הקרוב ביותר למידת הנעליים שלך (${shopperLabel})`
+      ? `הכי קרוב למידת הנעליים שלך (${shopperLabel})`
       : `Closest available to your ${shopperLabel} shoe size`;
   } else if (best.diff <= 1.5) {
     confidence = 0.62;
     note = isHe
-      ? `הקרוב ביותר למידת הנעליים שלך (${shopperLabel})`
+      ? `הכי קרוב למידת הנעליים שלך (${shopperLabel})`
       : `Closest available to your ${shopperLabel} shoe size`;
   } else {
     confidence = 0.4;
     note = isHe
-      ? `המידה הזמינה הקרובה ביותר — ייתכן ש-${shopperLabel} אזלה במלאי`
+      ? `המידה הזמינה הכי קרובה — ייתכן ש-${shopperLabel} אזלה במלאי`
       : `Nearest listed size — ${shopperLabel} may be out of stock`;
   }
 
@@ -607,58 +607,58 @@ export function recommend(item, profile = {}, lang = null) {
     if (fit === "relaxed" || fit === "oversized") {
       noteBits.push(
         isHe
-          ? `— מומלץ ${larger} לגזרה המשוחררת שאתם אוהבים`
+          ? `— עדיף ${larger} לגזרה המשוחררת שאתם אוהבים`
           : `— take ${larger} for the roomier fit you prefer`,
       );
     } else if (fit === "fitted") {
       noteBits.push(
-        isHe ? `— מומלץ ${smaller} לגזרה צמודה יותר` : `— take ${smaller} for a closer fit`,
+        isHe ? `— עדיף ${smaller} לגזרה צמודה יותר` : `— take ${smaller} for a closer fit`,
       );
     } else {
       noteBits.push(
         isHe
-          ? `— ${smaller} יושב צמוד יותר, ${larger} משוחרר יותר`
+          ? `— ${smaller} ישב צמוד יותר, ${larger} יותר נינוח`
           : `— ${smaller} sits closer to the body, ${larger} is roomier`,
       );
     }
   } else if (isTop) {
     noteBits.push(
       shoulder > 0
-        ? isHe ? "ההתאמה הקרובה ביותר להיקף החזה והכתפיים" : "Closest match for your bust and shoulder"
-        : isHe ? "ההתאמה הקרובה ביותר להיקף החזה" : "Closest match for your bust",
+        ? isHe ? "ההתאמה הכי מדויקת לחזה ולכתפיים" : "Closest match for your bust and shoulder"
+        : isHe ? "ההתאמה הכי מדויקת להיקף החזה" : "Closest match for your bust",
     );
   } else if (isBottom) {
     noteBits.push(
-      isHe ? "ההתאמה הקרובה ביותר למותן ולירכיים" : "Closest match for your waist and hips",
+      isHe ? "ההתאמה הכי מדויקת למותן ולירכיים" : "Closest match for your waist and hips",
     );
   } else {
     noteBits.push(
-      isHe ? "ההתאמה הקרובה ביותר לחזה, מותן וירכיים" : "Closest match across bust, waist and hips",
+      isHe ? "ההתאמה הכי מדויקת לחזה, מותן וירכיים" : "Closest match across bust, waist and hips",
     );
   }
 
   if (isBottom) {
     if (inseamCm >= 81 || heightCm >= 175) {
-      noteBits.push(isHe ? "חפשו גזרת Tall / ארוכה" : "look for tall/long inseam");
+      noteBits.push(isHe ? "שווה לחפש גזרת Tall / ארוכה" : "look for tall/long inseam");
     } else if ((inseamCm > 0 && inseamCm <= 70) || (heightCm > 0 && heightCm <= 158)) {
       noteBits.push(
         isHe
-          ? "עשוי להיות ארוך — בדקו אורך פטיט או קרופ"
+          ? "עלול להיות קצת ארוך — כדאי לבדוק אורך פטיט או קרופ"
           : "may run long — check petite or cropped lengths",
       );
     }
   } else if (category === "dress") {
     if (heightCm >= 175) {
-      noteBits.push(isHe ? "בדקו את אורך המכפלת לגובה שלכם" : "check hem length for your height");
+      noteBits.push(isHe ? "כדאי לבדוק את אורך השמלה לגובה שלכם" : "check hem length for your height");
     } else if (heightCm > 0 && heightCm <= 158) {
-      noteBits.push(isHe ? "אורך מידי/מקסי עשוי לשבת ארוך יותר" : "midi/maxi hems may sit longer");
+      noteBits.push(isHe ? "אורך מידי/מקסי עשוי לשבת קצת יותר ארוך" : "midi/maxi hems may sit longer");
     }
   }
 
   if (config.runs === "small") {
-    noteBits.push(isHe ? "המותג נוטה למידות קטנות" : "this label runs small");
+    noteBits.push(isHe ? "המותג נוטה למידות קטנות יותר" : "this label runs small");
   } else if (config.runs === "large") {
-    noteBits.push(isHe ? "המותג נוטה למידות רחבות" : "this label runs generous");
+    noteBits.push(isHe ? "המותג נוטה למידות רחבות יותר" : "this label runs generous");
   }
   if (system === "UK") noteBits.push(isHe ? "המידות הן לפי סולם UK" : "sizing is UK");
 

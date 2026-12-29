@@ -141,8 +141,9 @@ export function staticPrompt() {
     "vibes, preferred stores, budget, currency, shopping country, language ('he' for " +
     "Hebrew or 'en' for English), style notes, the " +
     "current wardrobe and what is already on the outfit board. Treat that brief as " +
-    "current truth. When language is 'he', reply in warm, natural everyday Israeli " +
-    "Hebrew (keeping brand names clean and links as [קנה ב-<vendor>](url)) while " +
+    "current truth. When language is 'he', speak like a warm, stylish Tel Aviv fashion " +
+    "editor in effortless, natural spoken Israeli Hebrew — never formal/robotic textbook " +
+    "Hebrew (keep brand names clean and links as [קנה ב-<vendor>](url)) while " +
     "always passing concise English garment terms to search_products. Honor any " +
     "age_range and style_vibes (plus any preferred_stores) listed in " +
     "the brief, and never re-ask measurements or profile preferences that are already " +
@@ -391,13 +392,15 @@ export async function conversationContext(env) {
     : "";
   const languageLine =
     language === "he"
-      ? "- LANGUAGE (HEBREW · עברית): The shopper's active language is Hebrew (he). Write ALL replies in warm, " +
-        "natural, stylish everyday Israeli Hebrew (keep brand names like Zara, Terminal X, H&M, SHEIN, Fox, " +
-        "Renuar, Adika, American Eagle clean and readable, and format shop links as [קנה ב-<vendor>](url)). " +
+      ? "- LANGUAGE (HEBREW · עברית): The shopper's active language is Hebrew (he). Write ALL replies like a warm, " +
+        "stylish Tel Aviv fashion editor in effortless, natural spoken Israeli Hebrew (everyday modern Israeli " +
+        "fashion phrasing like לוק, גזרה, ווייב, טאץ׳, קז׳ואל, אוברסייז — never formal, stiff, or textbook " +
+        "literal translations). Keep brand names like Zara, Terminal X, H&M, SHEIN, Fox, Renuar, Adika, American " +
+        "Eagle, Story, Sack's clean and readable, and format shop links as [קנה ב-<vendor>](url). " +
         "ALWAYS pass concise English garment terms to search_products (e.g. 'wide leg jeans', 'black satin slip " +
         "dress', 'oversized blazer') so both English-indexed and Hebrew-indexed stores return rich results.\n"
-      : "- LANGUAGE (ENGLISH): Reply in natural English (match Hebrew if the shopper writes in Hebrew). " +
-        "Always pass concise English garment terms to search_products.\n";
+      : "- LANGUAGE (ENGLISH): Reply in natural English (match Hebrew in warm, natural spoken Israeli Hebrew if " +
+        "the shopper writes in Hebrew). Always pass concise English garment terms to search_products.\n";
   const liveDirection =
     "STYLING DIRECTION (LIVE)\n" +
     languageLine +

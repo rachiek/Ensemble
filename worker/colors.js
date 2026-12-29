@@ -114,8 +114,8 @@ export function evaluatePalette(items, lang = "en") {
   if (!colours.length) {
     return {
       score: 0,
-      label: isHe ? "עדיין בלי פלטת צבעים" : "No palette yet",
-      notes: isHe ? "הוסף פריטים כדי לראות את סיפור הצבעים." : "Add pieces to see the colour story.",
+      label: isHe ? "בלי פלטה עדיין" : "No palette yet",
+      notes: isHe ? "הוסיפו פריטים כדי לראות את פלטת הצבעים." : "Add pieces to see the colour story.",
       swatches: [],
     };
   }
@@ -140,7 +140,7 @@ export function evaluatePalette(items, lang = "en") {
       score = 80 + Math.min(12, Math.trunc(contrast * 30));
     }
     notes = isHe
-      ? "גווני בסיס שקטים נותנים לגזרה ולטקסטורה לדבר."
+      ? "גוונים שקטים נותנים לגזרה ולטקסטורה לדבר."
       : "Quiet base colours let cut and texture do the talking.";
   } else {
     let maxGap = 0;
@@ -150,41 +150,41 @@ export function evaluatePalette(items, lang = "en") {
       }
     }
     if (maxGap < 16) {
-      label = isHe ? "משפחת צבע מונוכרומית" : "Monochrome family";
+      label = isHe ? "משפחת גוונים מונוכרומית" : "Monochrome family";
       score = 93;
       notes = isHe
-        ? "גוון אחד שמוביל את כל הלוק — שחקו עם גוונים וטקסטורות כדי לשמור על עומק."
+        ? "גוון אחד שמחזיק את כל הלוק — משחק של טקסטורות וגוונים משאיר אותו חי ועמוק."
         : "One hue carried through the look — vary shade and finish to keep it dimensional.";
     } else if (maxGap < 48) {
-      label = isHe ? "הרמוניה של צבעים שכנים" : "Analogous blend";
+      label = isHe ? "גוונים שכנים בהרמוניה" : "Analogous blend";
       score = 89;
       notes = isHe
-        ? "גוונים קרובים על גלגל הצבעים — שילוב קליל שנראה יוקרתי."
+        ? "צבעים קרובים על גלגל הצבעים — שילוב רגוע שנראה הכי יוקרתי."
         : "Neighbouring hues on the colour wheel; an easy, expensive-looking harmony.";
     } else if (maxGap < 110) {
       label = isHe ? "ניגודיות מאוזנת" : "Balanced contrast";
       score = 76;
       notes = isHe
-        ? "גוונים מובחנים שמתחברים יחד בזכות הפריטים הניטרליים."
+        ? "גוונים נפרדים שמתחברים יחד בזכות הפריטים הניטרליים."
         : "Distinct hues held together by the neutral pieces.";
     } else if (maxGap < 160) {
-      label = isHe ? "ניגודיות מפוצלת" : "Split contrast";
+      label = isHe ? "ניגודיות מפתיעה" : "Split contrast";
       score = 80;
       notes = isHe
-        ? "שילוב מפתיע אבל עובד מצוין — שמרו על הפריט השלישי רגוע."
+        ? "שילוב לא צפוי שעובד מעולה — תשמרו על הפריט השלישי רגוע."
         : "Unexpected but workable — keep the third piece quiet.";
     } else {
-      label = isHe ? "זוג צבעים משלימים" : "Complementary pairing";
+      label = isHe ? "צבעים משלימים" : "Complementary pairing";
       score = 86;
       notes = isHe
-        ? "גוונים מנוגדים יוצרים אנרגיה — תנו לצבע אחד להוביל ולשני להאיר."
+        ? "גוונים מנוגדים שנותנים אנרגיה ללוק — צבע אחד מוביל והשני נותן את הטאץ׳."
         : "Opposite hues create lift; let one colour lead and the other accent.";
     }
   }
 
   if (contrast > 0.5) {
     score += 3;
-    notes += isHe ? " טווח בהיר-כהה מרשים." : " Strong light-to-dark range.";
+    notes += isHe ? " קונטרסט יפה בין בהיר לכהה." : " Strong light-to-dark range.";
   }
 
   const sheen = items.filter((item) => item.sheen).length;
@@ -192,7 +192,7 @@ export function evaluatePalette(items, lang = "en") {
   if (sheen && matte) {
     score += 4;
     notes += isHe
-      ? " שילוב של בד עם ברק לצד טקסטורה מאט מוסיף עומק."
+      ? " השילוב בין ברק לטקסטורה מאט מוסיף המון עומק."
       : " Mixing a sheen piece with matte texture adds depth.";
   }
 

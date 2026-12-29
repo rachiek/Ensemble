@@ -55,7 +55,7 @@ let onDoneNavigate = null;
 
 const draft = {
   country: "IL",
-  language: "he",
+  language: "en",
   currency: "ILS",
   unit: "cm",
   gender: "neutral",
@@ -342,10 +342,6 @@ function selectCountry(nextCountry) {
     if (budgetInput) budgetInput.value = String(nextMeta.defaultBudget);
   }
 
-  if (!langTouched) {
-    selectLanguage(code === "US" ? "en" : "he", { userTriggered: false });
-  }
-
   renderCountryUI();
   renderShoeUI();
   renderMeasurementUnitsUI();
@@ -362,9 +358,7 @@ function hydrateDraftFromProfile() {
   draft.language =
     source.language === "he" || source.language === "en"
       ? source.language
-      : country === "US"
-        ? "en"
-        : "he";
+      : "en";
   draft.currency = meta.currency;
   draft.unit = meta.unit;
   draft.gender = ["female", "male", "neutral"].includes(source.gender) ? source.gender : "neutral";

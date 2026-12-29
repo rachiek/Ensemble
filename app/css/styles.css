@@ -2716,12 +2716,85 @@ button.action-pill:hover { color: var(--ink); border-color: var(--line-strong); 
 }
 
 /* ============================================================
-   RTL & Hebrew typography + bidi isolation
+   RTL & Hebrew editorial typography + bidi isolation
    ============================================================ */
 
 [dir="rtl"] {
-  --serif: "Frank Ruhl Libre", "Cormorant Garamond", "Times New Roman", serif;
-  --sans: "Heebo", "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --serif: "Cormorant Garamond", "Noto Serif Hebrew", Georgia, serif;
+  --sans: "DM Sans", "Assistant", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+[dir="rtl"] body {
+  font-weight: 400;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Disable synthetic browser slanting on Hebrew glyphs (Hebrew has no true italic) */
+[dir="rtl"] em,
+[dir="rtl"] i,
+[dir="rtl"] h1,
+[dir="rtl"] h2,
+[dir="rtl"] h3,
+[dir="rtl"] .chat-intro h2 em,
+[dir="rtl"] .ob-head h2 em,
+[dir="rtl"] .modal__head h2 em,
+[dir="rtl"] .msg__text em,
+[dir="rtl"] .typing__label,
+[dir="rtl"] .search-status,
+[dir="rtl"] .look-head h2,
+[dir="rtl"] .look-tile__empty,
+[dir="rtl"] .look-empty__title,
+[dir="rtl"] .harmony-note,
+[dir="rtl"] .mannequin__caption {
+  font-style: normal;
+}
+
+/* Refined boutique display serif weights & airy editorial rhythm for Hebrew headings */
+[dir="rtl"] .chat-intro h2,
+[dir="rtl"] .section-head h2,
+[dir="rtl"] .look-head h2,
+[dir="rtl"] .modal__head h2,
+[dir="rtl"] .ob-head h2,
+[dir="rtl"] .plan-card__head h3,
+[dir="rtl"] .pro-surprise__title,
+[dir="rtl"] .mannequin__title,
+[dir="rtl"] .look-empty__title {
+  font-weight: 300;
+  letter-spacing: 0;
+  line-height: 1.24;
+}
+
+[dir="rtl"] .chat-intro h2 em,
+[dir="rtl"] .ob-head h2 em,
+[dir="rtl"] .modal__head h2 em {
+  font-weight: 400;
+  color: var(--oxblood);
+}
+
+[dir="rtl"] .msg__text {
+  font-size: 15.5px;
+  font-weight: 400;
+  line-height: 1.65;
+  letter-spacing: 0;
+}
+
+[dir="rtl"] .msg--user .msg__text {
+  font-family: var(--sans);
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.55;
+}
+
+[dir="rtl"] .harmony-note,
+[dir="rtl"] .empty-rail p,
+[dir="rtl"] .search-empty p,
+[dir="rtl"] .result-card__title,
+[dir="rtl"] .look-card__title,
+[dir="rtl"] .saved-row__title {
+  font-weight: 400;
+  letter-spacing: 0;
 }
 
 /* Bidi isolation so prices (₪249, $59), EU/US shoe sizes, and counters never flip in RTL */
