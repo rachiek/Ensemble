@@ -527,7 +527,8 @@ button.action-pill:hover { color: var(--ink); border-color: var(--line-strong); 
 .searchbar input::placeholder { color: var(--faint); }
 .searchbar select {
   border: 0; background: transparent; font-size: 11px; color: var(--muted);
-  max-width: 130px; outline: 0; border-left: 1px solid var(--line); padding-left: 10px;
+  max-width: 158px; outline: 0; border-left: 1px solid var(--line); padding-left: 10px;
+  text-overflow: ellipsis; overflow: hidden;
   transition: opacity 0.2s;
 }
 .searchbar.is-url-mode { border-color: var(--oxblood); }
@@ -1491,6 +1492,32 @@ button.action-pill:hover { color: var(--ink); border-color: var(--line-strong); 
   gap: 7px;
   margin-top: 2px;
 }
+.store-chips {
+  gap: 6px;
+}
+.field-label-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+.field-label-row > span {
+  font-size: 9.5px;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.field-label-row > span em {
+  font-style: normal;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--faint);
+}
+.field-label-row .meta-label { margin-bottom: 0; }
+.field-clear-btn {
+  font-size: 10.5px;
+  flex-shrink: 0;
+}
 .vibe-chip {
   background: rgba(255, 255, 255, 0.5);
   border: 1px solid var(--line-strong);
@@ -1567,6 +1594,7 @@ button.action-pill:hover { color: var(--ink); border-color: var(--line-strong); 
 .settings-note.is-ok { color: var(--ok); }
 .settings-divider { height: 1px; background: var(--line); margin: 24px 0 18px; }
 .settings-section .meta-label { margin-bottom: 10px; }
+.settings-section .field-label-row { margin-bottom: 8px; }
 
 .check-row { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 12px; cursor: pointer; }
 .check-row input { width: 15px; height: 15px; margin: 0; accent-color: var(--ink); }
@@ -1723,7 +1751,9 @@ button.action-pill:hover { color: var(--ink); border-color: var(--line-strong); 
   padding: 0;
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 12px;
+  min-width: 0;
+  overflow: hidden;
 }
 
 .ob-step {
@@ -1732,11 +1762,12 @@ button.action-pill:hover { color: var(--ink); border-color: var(--line-strong); 
   padding: 2px 0;
   display: inline-flex;
   align-items: baseline;
-  gap: 6px;
+  gap: 5px;
   font-size: 10px;
-  letter-spacing: 0.11em;
+  letter-spacing: 0.09em;
   text-transform: uppercase;
   color: var(--faint);
+  white-space: nowrap;
   transition: color 0.2s;
 }
 .ob-step span {
@@ -1907,6 +1938,28 @@ button.action-pill:hover { color: var(--ink); border-color: var(--line-strong); 
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+}
+.ob-chips--stores {
+  gap: 7px;
+}
+.ob-store-chip {
+  padding: 7px 13px;
+  font-size: 11.5px;
+}
+.ob-stores-meta {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-shrink: 0;
+}
+.ob-stores-clear {
+  font-size: 10.5px;
+}
+.ob-stores-note {
+  margin-top: 12px;
+  font-size: 11px;
+  color: var(--muted);
+  line-height: 1.5;
 }
 .ob-chip {
   padding: 8px 14px;
@@ -2211,8 +2264,8 @@ button.action-pill:hover { color: var(--ink); border-color: var(--line-strong); 
   .field-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .field-grid--three { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ob-topbar { padding: 11px 14px 10px 18px; }
-  .ob-steps { gap: 10px; }
-  .ob-step { font-size: 9px; letter-spacing: 0.08em; }
+  .ob-steps { gap: 8px; }
+  .ob-step { font-size: 8.5px; letter-spacing: 0.06em; }
   .ob-body { padding: 18px 18px 14px; }
   .ob-foot { padding: 13px 18px calc(14px + env(safe-area-inset-bottom)); }
   .ob-country { padding: 11px 11px; gap: 10px; }
@@ -2255,6 +2308,7 @@ button.action-pill:hover { color: var(--ink); border-color: var(--line-strong); 
   .look-card__action--save { margin-left: 0; flex-basis: 100%; }
   .look-empty__art i { width: 46px; height: 68px; }
   .size-row__title { max-width: 180px; }
+  .searchbar select { max-width: 118px; }
   .vendor-form { grid-template-columns: 1fr 1fr; }
   .vendor-form button { grid-column: 1 / -1; }
 }

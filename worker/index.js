@@ -7,6 +7,7 @@ import {
   CLICK_KINDS,
   COUNTRIES,
   COUNTRY_OPTIONS,
+  COUNTRY_STORES,
   DEFAULT_PROFILE,
   IMAGE_MODELS,
   clickStoreName,
@@ -229,6 +230,7 @@ async function bootstrap(env, origin) {
     settings: await publicSettings(env, origin),
     vendors: vendorsForCountry(await loadVendors(env), profile.country),
     countries: COUNTRY_OPTIONS,
+    country_stores: COUNTRY_STORES,
     defaults: {
       profile: DEFAULT_PROFILE,
       models: DEFAULT_MODELS,
@@ -589,14 +591,20 @@ async function handlePost(env, rawEnv, request, url, path, origin) {
 
     if (path === "/api/search") {
       const query = String(body.query || "").trim();
-      const results = await vendors.search(
+      const searchOut = await vendors.searchWithMeta(
         env,
         query,
         String(body.vendor || ""),
         Number(body.max_price || 0),
         Number(body.limit || 12),
       );
-      return json({ results, query });
+      return json({
+        results: searchOut.results,
+        query,
+        preferred_used: searchOut.preferred_used,
+        preferred_fallback: searchOut.fallback_used,
+        preferred_stores: searchOut.preferred_stores,
+      });
     }
 
     if (path === "/api/outfit") {
@@ -904,7 +912,18 @@ async function handlePost(env, rawEnv, request, url, path, origin) {
           ),
       );
       await saveVendors(env, vendorsList);
-      return json({ vendors: vendorsForCountry(await loadVendors(env), country) });
+      let updatedProfile = profile;
+      const prevPreferred = Array.isArray(profile.preferred_stores) ? profile.preferred_stores : [];
+      const nextPreferred = prevPreferred.filter(
+        (d) => d !== domain && d.replace(/^www\./, "") !== bare,
+      );
+      if (nextPreferred.length !== prevPreferred.length) {
+        updatedProfile = await saveProfile(env, { preferred_stores: nextPreferred });
+      }
+      return json({
+        vendors: vendorsForCountry(await loadVendors(env), country),
+        profile: updatedProfile,
+      });
     }
 
     return fail("Not found.", 404);
@@ -943,6 +962,7 @@ async function handleGet(env, request, url, origin) {
       looks: await looksPayload(env, profile),
       settings: await publicSettings(env, origin),
       vendors: vendorsForCountry(await loadVendors(env), profile.country),
+      country_stores: COUNTRY_STORES,
     });
   }
 

@@ -3,9 +3,11 @@ import { closeModal, escapeHtml, openModal, round1, toast } from "./dom.js";
 import { beginProfileEdit, endProfileEdit, patch, state } from "./state.js";
 
 const STORAGE_KEY = "ens_onboarding_done";
+const TOTAL_STEPS = 4;
 
 const COUNTRY_META = {
   IL: {
+    name: "Israel",
     currency: "ILS",
     symbol: "₪",
     unit: "cm",
@@ -20,6 +22,7 @@ const COUNTRY_META = {
     },
   },
   US: {
+    name: "United States",
     currency: "USD",
     symbol: "$",
     unit: "in",
@@ -52,6 +55,7 @@ const draft = {
   shoe_size_system: "EU",
   budget: 500,
   style_vibes: [],
+  preferred_stores: [],
 };
 
 function isDoneInStorage() {
@@ -181,9 +185,64 @@ function renderVibesUI() {
   if (countEl) countEl.textContent = `${draft.style_vibes.length} / 2`;
 }
 
+function storesForCountry(country) {
+  const code = country === "US" ? "US" : "IL";
+  const fromMap = state.country_stores?.[code];
+  if (Array.isArray(fromMap) && fromMap.length) return fromMap;
+  const profileCountry = String(state.profile?.country || "IL").toUpperCase();
+  if (code === profileCountry && Array.isArray(state.vendors) && state.vendors.length) {
+    return state.vendors.map((v) => ({ name: v.name, domain: v.domain }));
+  }
+  return [];
+}
+
+function renderStoresUI() {
+  const stores = storesForCountry(draft.country);
+  const validSet = new Set(stores.map((s) => s.domain));
+  draft.preferred_stores = draft.preferred_stores.filter((domain) => validSet.has(domain));
+
+  const meta = metaFor(draft.country);
+  const total = stores.length;
+  const selectedCount = draft.preferred_stores.length;
+
+  const countryEl = document.getElementById("ob-stores-country");
+  if (countryEl) countryEl.textContent = meta.name;
+
+  const subEl = document.getElementById("ob-stores-sub");
+  if (subEl) {
+    subEl.textContent = total
+      ? `Pick your favorite stores — or skip to shop all ${total} stores.`
+      : "Pick your favorite stores — or skip to shop all local stores.";
+  }
+
+  const countEl = document.getElementById("ob-stores-count");
+  if (countEl) {
+    countEl.textContent = selectedCount
+      ? `${selectedCount} selected`
+      : total
+        ? `All ${total} stores`
+        : "All stores";
+  }
+
+  const clearBtn = document.getElementById("ob-stores-clear");
+  if (clearBtn) clearBtn.classList.toggle("is-hidden", selectedCount === 0);
+
+  const listEl = document.getElementById("ob-stores-list");
+  if (listEl) {
+    listEl.innerHTML = stores
+      .map((store) => {
+        const active = draft.preferred_stores.includes(store.domain);
+        return `<button type="button" class="ob-chip ob-store-chip${active ? " is-active" : ""}" data-ob-store="${escapeHtml(
+          store.domain,
+        )}" aria-pressed="${active ? "true" : "false"}">${escapeHtml(store.name)}</button>`;
+      })
+      .join("");
+  }
+}
+
 function renderStep() {
   const bar = document.getElementById("ob-progress-bar");
-  if (bar) bar.style.width = `${(step / 3) * 100}%`;
+  if (bar) bar.style.width = `${(step / TOTAL_STEPS) * 100}%`;
 
   document.querySelectorAll("#modal-onboarding [data-ob-step]").forEach((pane) => {
     const active = Number(pane.dataset.obStep) === step;
@@ -202,15 +261,15 @@ function renderStep() {
   const nextBtn = document.getElementById("ob-next");
   const finishBtn = document.getElementById("ob-finish");
   if (backBtn) backBtn.classList.toggle("is-hidden", step === 1);
-  if (nextBtn) nextBtn.classList.toggle("is-hidden", step === 3);
-  if (finishBtn) finishBtn.classList.toggle("is-hidden", step !== 3);
+  if (nextBtn) nextBtn.classList.toggle("is-hidden", step === TOTAL_STEPS);
+  if (finishBtn) finishBtn.classList.toggle("is-hidden", step !== TOTAL_STEPS);
 
   const body = modalEl()?.querySelector(".ob-body");
   if (body) body.scrollTop = 0;
 }
 
 function setStep(next) {
-  const clamped = Math.max(1, Math.min(3, Number(next) || 1));
+  const clamped = Math.max(1, Math.min(TOTAL_STEPS, Number(next) || 1));
   step = clamped;
   renderStep();
 }
@@ -236,6 +295,8 @@ function selectCountry(nextCountry) {
   draft.country = code;
   draft.currency = nextMeta.currency;
   draft.unit = nextMeta.unit;
+  // Clear store selections when region changes so incompatible stores never linger.
+  draft.preferred_stores = [];
 
   const shoeInput = document.getElementById("ob-shoe-size");
   if (!shoeSystemTouched && !(shoeInput && shoeInput.value.trim())) {
@@ -252,6 +313,7 @@ function selectCountry(nextCountry) {
   renderShoeUI();
   renderMeasurementUnitsUI();
   renderBudgetUI();
+  renderStoresUI();
 }
 
 function hydrateDraftFromProfile() {
@@ -274,6 +336,10 @@ function hydrateDraftFromProfile() {
   draft.budget =
     Number.isFinite(existingBudget) && existingBudget > 0 ? Math.round(existingBudget) : meta.defaultBudget;
   draft.style_vibes = Array.isArray(source.style_vibes) ? [...source.style_vibes].slice(0, 2) : [];
+  const validStoreDomains = new Set(storesForCountry(country).map((s) => s.domain));
+  draft.preferred_stores = Array.isArray(source.preferred_stores)
+    ? source.preferred_stores.filter((d) => validStoreDomains.has(d))
+    : [];
 
   budgetEdited = false;
   shoeSystemTouched = false;
@@ -295,6 +361,7 @@ function hydrateDraftFromProfile() {
   renderMeasurementUnitsUI();
   renderBudgetUI();
   renderVibesUI();
+  renderStoresUI();
   renderStep();
 }
 
@@ -308,6 +375,7 @@ function buildSubmitPayload() {
     fit: draft.fit,
     shoe_size_system: draft.shoe_size_system,
     style_vibes: [...draft.style_vibes],
+    preferred_stores: [...draft.preferred_stores],
     onboarding_completed: true,
   };
 
@@ -346,7 +414,7 @@ async function skipOnboarding() {
   if (typeof onDoneNavigate === "function") onDoneNavigate();
   beginProfileEdit();
   try {
-    const result = await api.saveProfile({ onboarding_completed: true });
+    const result = await api.saveProfile({ onboarding_completed: true, preferred_stores: [] });
     patch({
       profile: result.profile,
       wardrobe: result.wardrobe,
@@ -473,6 +541,22 @@ export function initOnboarding({ openStylist } = {}) {
       renderVibesUI();
       return;
     }
+    const storeBtn = event.target.closest("[data-ob-store]");
+    if (storeBtn) {
+      const domain = storeBtn.dataset.obStore;
+      if (domain) {
+        const idx = draft.preferred_stores.indexOf(domain);
+        if (idx >= 0) draft.preferred_stores.splice(idx, 1);
+        else draft.preferred_stores.push(domain);
+        renderStoresUI();
+      }
+      return;
+    }
+    if (event.target.closest("#ob-stores-clear")) {
+      draft.preferred_stores = [];
+      renderStoresUI();
+      return;
+    }
     const jumpBtn = event.target.closest("[data-ob-jump]");
     if (jumpBtn) {
       setStep(Number(jumpBtn.dataset.obJump));
@@ -493,7 +577,7 @@ export function initOnboarding({ openStylist } = {}) {
   modal.addEventListener("keydown", (event) => {
     if (event.key === "Enter" && event.target.tagName === "INPUT") {
       event.preventDefault();
-      if (step < 3) setStep(step + 1);
+      if (step < TOTAL_STEPS) setStep(step + 1);
       else completeOnboarding();
     }
   });

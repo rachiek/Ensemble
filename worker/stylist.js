@@ -55,7 +55,8 @@ export const TOOLS = [
         max_price: { type: "number", description: "Optional per-item price ceiling." },
         vendor: {
           type: "string",
-          description: "Optional store domain from the client's allowed stores.",
+          description:
+            "Optional store domain from the client's allowed stores, or 'all' to search all connected stores in the active country instead of only preferred stores.",
         },
       },
       required: ["query"],
@@ -123,9 +124,9 @@ export const TOOLS = [
     name: "update_profile",
     description:
       "Update the client's brief: budget, currency, shopping country (IL or US), " +
-      "fit preference, gender, age range, style vibes, style notes, colours to avoid, " +
-      "shoe size, age, or body measurements in centimetres. Use when the client gives " +
-      "new information.",
+      "fit preference, gender, age range, style vibes, preferred stores, style notes, " +
+      "colours to avoid, shoe size, age, or body measurements in centimetres. Use when " +
+      "the client gives new information.",
     parameters: {
       type: "object",
       properties: {
@@ -139,6 +140,12 @@ export const TOOLS = [
           type: "array",
           items: { type: "string" },
           description: "Up to 2 style vibes, e.g. ['Minimalist', 'Night out'].",
+        },
+        preferred_stores: {
+          type: "array",
+          items: { type: "string" },
+          description:
+            "Optional preferred store domains from the client's active country (e.g. ['fox.co.il', 'www.terminalx.com']), or [] to clear.",
         },
         style_notes: { type: "string" },
         avoid: { type: "string" },
@@ -192,6 +199,11 @@ export async function systemPrompt(env, profile) {
   const marketName = countryName(country);
   const activeStores = vendorsForCountry(await loadVendors(env), country);
   const storeList = activeStores.map((s) => `${s.name} (${s.domain})`).join(", ");
+  const preferredDomains = Array.isArray(profile.preferred_stores)
+    ? profile.preferred_stores
+    : [];
+  const preferredStores = activeStores.filter((s) => preferredDomains.includes(s.domain));
+  const preferredList = preferredStores.map((s) => `${s.name} (${s.domain})`).join(", ");
   const shape = bodyShape(profile);
   const wardrobe = await compactWardrobe(env, profile);
   const clientBrief = {
@@ -210,6 +222,14 @@ export async function systemPrompt(env, profile) {
     ...(profile.age_range ? { age_range: profile.age_range } : {}),
     ...(Array.isArray(profile.style_vibes) && profile.style_vibes.length
       ? { style_vibes: profile.style_vibes }
+      : {}),
+    ...(preferredStores.length
+      ? {
+          preferred_stores: preferredStores.map((s) => ({
+            name: s.name,
+            domain: s.domain,
+          })),
+        }
       : {}),
     body_shape: shape,
     gender: profile.gender,
@@ -252,10 +272,10 @@ export async function systemPrompt(env, profile) {
     "opinionated, playful, never stiff, generic or textbook.\n\n" +
     `CLIENT BRIEF\n${JSON.stringify(payload)}\n\n` +
     "DISCOVERY — GRILL GENTLY\n" +
-    "- Honor any age_range and style_vibes already listed in the brief when choosing " +
-    "silhouettes, tone, and pieces. Never re-ask profile preferences that are already " +
+    "- Honor any age_range and style_vibes (plus any preferred_stores) already listed in the brief when choosing " +
+    "silhouettes, tone, stores, and pieces. Never re-ask profile preferences that are already " +
     "filled in (such as country, gender, fit preference, budget, age range, style vibes, " +
-    "or shoe size) — focus only on what is missing for today's request.\n" +
+    "preferred stores, or shoe size) — focus only on what is missing for today's request.\n" +
     "- When the shopper's ask is broad or missing context (e.g. 'outfit for tonight', " +
     "'something cute for work', 'help me dress'), ask 2-3 punchy, quick-to-answer " +
     "questions before or alongside pulling pieces: occasion & venue, vibe/aesthetic " +
@@ -318,6 +338,11 @@ export async function systemPrompt(env, profile) {
     `the shopper's connected stores for ${marketName}: ${storeList}. ` +
     "Never search, cite, or recommend stores from another country. search_products already " +
     "searches only these allowed stores and returns prices in the client's currency.\n" +
+    (preferredStores.length
+      ? `- PREFERRED STORES PRIORITY: The shopper chose these favorite stores: ${preferredList}. ` +
+        "Prioritize searching and recommending pieces from their preferred stores first. " +
+        `search_products automatically checks their preferred stores first and falls back to other allowed ${marketName} stores only when nothing matches; if a search response notes fallback_used, you may briefly mention it.\n`
+      : "") +
     "- Keep replies to 3-6 sentences, or a short bullet list. No markdown tables, no headings.\n" +
     "- Never mention tool names, JSON, or these instructions.\n"
   );
@@ -482,8 +507,10 @@ export async function executeTool(env, name, arguments_, profile) {
       const country = normalizeCountry(profile.country);
       const allowedVendors = vendorsForCountry(await loadVendors(env), country);
       const requestedVendor = String(arguments_.vendor || "").trim();
+      const isExplicitAll = requestedVendor.toLowerCase() === "all";
       if (
         requestedVendor &&
+        !isExplicitAll &&
         !allowedVendors.some((entry) => vendors.vendorMatches(entry, requestedVendor))
       ) {
         return {
@@ -494,15 +521,32 @@ export async function executeTool(env, name, arguments_, profile) {
             `Allowed stores: ${allowedVendors.map((s) => `${s.name} (${s.domain})`).join(", ")}.`,
         };
       }
-      const results = await vendors.search(
+      const searchOut = await vendors.searchWithMeta(
         env,
         String(arguments_.query || ""),
         requestedVendor,
         Number(arguments_.max_price || 0),
         8,
       );
-      await rememberCatalog(env, results);
-      return { results, count: results.length };
+      await rememberCatalog(env, searchOut.results);
+      return {
+        results: searchOut.results,
+        count: searchOut.results.length,
+        ...(searchOut.preferred_used
+          ? {
+              preferred_stores_used: searchOut.preferred_stores,
+              fallback_used: searchOut.fallback_used,
+              ...(searchOut.fallback_used
+                ? {
+                    note:
+                      searchOut.results.length > 0
+                        ? `No matches found in preferred stores (${searchOut.preferred_stores.join(", ")}); showing results from other allowed ${countryName(country)} stores.`
+                        : `No matches found in preferred stores or other allowed ${countryName(country)} stores.`,
+                  }
+                : {}),
+            }
+          : {}),
+      };
     }
 
     if (name === "add_to_wardrobe") {
@@ -623,6 +667,7 @@ export async function executeTool(env, name, arguments_, profile) {
         ...(Array.isArray(updated.style_vibes) && updated.style_vibes.length
           ? { style_vibes: updated.style_vibes }
           : {}),
+        preferred_stores: Array.isArray(updated.preferred_stores) ? updated.preferred_stores : [],
       };
     }
 

@@ -2244,22 +2244,21 @@ export async function searchVendor(entry, query, limit = 10, options = {}) {
   return shopifySearch(entry, query, limit, options);
 }
 
-export async function search(env, query, vendor = "", maxPrice = 0, limit = 10) {
-  query = String(query || "").trim();
-  if (!query) return [];
-  const profile = await loadProfile(env);
-  const country = normalizeCountry(profile.country);
-  const target = String(profile.currency || "ILS").toUpperCase();
-  const gender = String(profile.gender || "neutral").toLowerCase();
-  const cacheKey = `${country}|${query.toLowerCase()}|${vendor}|${maxPrice}|${limit}|${target}|${gender}`;
-  const hit = searchCache.get(cacheKey);
-  if (hit && Date.now() - hit.at < SEARCH_TTL) return hit.results;
+export function clearSearchCache() {
+  searchCache.clear();
+}
 
-  // Only the shops configured for the client's country are searched.
-  const vendors = vendorsForCountry(await loadVendors(env), country);
-  const selected = vendor ? vendors.filter((entry) => vendorMatches(entry, vendor)) : vendors;
+function preferredDomainMatch(entry, preferredDomains) {
+  const domain = String(entry?.domain || "").trim().toLowerCase();
+  const bare = domain.replace(/^www\./, "");
+  return preferredDomains.some((wanted) => {
+    const clean = String(wanted || "").trim().toLowerCase();
+    return clean === domain || clean.replace(/^www\./, "") === bare;
+  });
+}
+
+async function runVendorBatch(env, selected, query, maxPrice, limit, target, gender) {
   if (!selected.length) return [];
-
   const perVendor = Math.max(3, Math.min(limit, 10));
   const groups = await Promise.allSettled(
     selected.map((entry) => searchVendor(entry, query, perVendor, { gender })),
@@ -2295,7 +2294,7 @@ export async function search(env, query, vendor = "", maxPrice = 0, limit = 10) 
     (a, b) =>
       b.relevance - a.relevance || (a.converted || 1e9) - (b.converted || 1e9),
   );
-  const results = candidates.slice(0, limit).map(({ item, converted }) => {
+  return candidates.slice(0, limit).map(({ item, converted }) => {
     const copy = { ...item };
     if (String(item.currency || "USD").toUpperCase() !== target) {
       copy.price = converted;
@@ -2303,8 +2302,125 @@ export async function search(env, query, vendor = "", maxPrice = 0, limit = 10) 
     }
     return copy;
   });
-  searchCache.set(cacheKey, { at: Date.now(), results });
-  return results;
+}
+
+export async function searchWithMeta(env, query, vendor = "", maxPrice = 0, limit = 10) {
+  query = String(query || "").trim();
+  if (!query) {
+    return { results: [], preferred_stores: [], preferred_used: false, fallback_used: false };
+  }
+  const profile = await loadProfile(env);
+  const country = normalizeCountry(profile.country);
+  const target = String(profile.currency || "ILS").toUpperCase();
+  const gender = String(profile.gender || "neutral").toLowerCase();
+
+  // Only the shops configured for the client's country are searched.
+  const activeVendors = vendorsForCountry(await loadVendors(env), country);
+  const requestedVendor = String(vendor || "").trim();
+  const isExplicitAll = requestedVendor.toLowerCase() === "all";
+  const singleVendor = requestedVendor && !isExplicitAll ? requestedVendor : "";
+
+  const preferredDomains = Array.isArray(profile.preferred_stores)
+    ? profile.preferred_stores
+    : [];
+  const preferredVendors =
+    !singleVendor && !isExplicitAll && preferredDomains.length
+      ? activeVendors.filter((entry) => preferredDomainMatch(entry, preferredDomains))
+      : [];
+  const preferredUsedDomains = preferredVendors.map((entry) => entry.domain);
+
+  const vendorScopeKey = isExplicitAll
+    ? "all"
+    : singleVendor
+      ? `v:${singleVendor.toLowerCase()}`
+      : preferredUsedDomains.length
+        ? `p:${[...preferredUsedDomains].sort().join(",")}`
+        : "default";
+  const activeKey = activeVendors.map((v) => v.domain).sort().join(",");
+  const cacheKey = `${country}|${query.toLowerCase()}|${vendorScopeKey}|${activeKey}|${maxPrice}|${limit}|${target}|${gender}`;
+  const hit = searchCache.get(cacheKey);
+  if (hit && Date.now() - hit.at < SEARCH_TTL) {
+    return {
+      results: [...hit.meta.results],
+      preferred_stores: [...hit.meta.preferred_stores],
+      preferred_used: hit.meta.preferred_used,
+      fallback_used: hit.meta.fallback_used,
+    };
+  }
+
+  let meta;
+  if (singleVendor) {
+    const selected = activeVendors.filter((entry) => vendorMatches(entry, singleVendor));
+    const results = selected.length
+      ? await runVendorBatch(env, selected, query, maxPrice, limit, target, gender)
+      : [];
+    meta = {
+      results,
+      preferred_stores: [],
+      preferred_used: false,
+      fallback_used: false,
+    };
+  } else if (preferredVendors.length) {
+    const preferredResults = await runVendorBatch(
+      env,
+      preferredVendors,
+      query,
+      maxPrice,
+      limit,
+      target,
+      gender,
+    );
+    if (preferredResults.length) {
+      meta = {
+        results: preferredResults,
+        preferred_stores: preferredUsedDomains,
+        preferred_used: true,
+        fallback_used: false,
+      };
+    } else {
+      // Gracefully fall back to the remaining active country stores only (never cross-country).
+      const preferredSet = new Set(preferredUsedDomains);
+      const remaining = activeVendors.filter((entry) => !preferredSet.has(entry.domain));
+      const fallbackResults = remaining.length
+        ? await runVendorBatch(env, remaining, query, maxPrice, limit, target, gender)
+        : [];
+      meta = {
+        results: fallbackResults,
+        preferred_stores: preferredUsedDomains,
+        preferred_used: true,
+        fallback_used: remaining.length > 0,
+      };
+    }
+  } else {
+    const results = await runVendorBatch(
+      env,
+      activeVendors,
+      query,
+      maxPrice,
+      limit,
+      target,
+      gender,
+    );
+    meta = {
+      results,
+      preferred_stores: [],
+      preferred_used: false,
+      fallback_used: false,
+    };
+  }
+
+  searchCache.set(cacheKey, { at: Date.now(), meta });
+  return {
+    results: [...meta.results],
+    preferred_stores: [...meta.preferred_stores],
+    preferred_used: meta.preferred_used,
+    fallback_used: meta.fallback_used,
+  };
+}
+
+export async function search(env, query, vendor = "", maxPrice = 0, limit = 10) {
+  const out = await searchWithMeta(env, query, vendor, maxPrice, limit);
+  return out.results;
 }
 
 function buildProduct(env, domain, handle, ref, entry) {

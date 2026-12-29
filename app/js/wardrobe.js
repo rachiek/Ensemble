@@ -10,10 +10,22 @@ const searchState = {
   vendor: "",
   currency: "",
   country: "",
+  preferredKey: "",
+  preferredUsed: false,
+  preferredFallback: false,
   loading: false,
 };
 let searchReqSeq = 0;
 let importing = false;
+
+function activePreferredDomains() {
+  const raw = Array.isArray(state.profile?.preferred_stores)
+    ? state.profile.preferred_stores
+    : [];
+  if (!raw.length) return [];
+  const valid = new Set(state.vendors.map((v) => v.domain));
+  return raw.filter((domain) => valid.has(domain));
+}
 
 function wardrobeIds() {
   return new Set((state.wardrobe?.items || []).map((item) => item.id));
@@ -51,20 +63,49 @@ function renderVendors() {
   const select = document.getElementById("search-vendor");
   if (!select) return;
   const current = select.value;
-  select.innerHTML =
-    '<option value="">All stores</option>' +
-    state.vendors.map((vendor) => `<option value="${escapeHtml(vendor.domain)}">${escapeHtml(vendor.name)}</option>`).join("");
-  select.value = current && state.vendors.some((v) => v.domain === current) ? current : "";
+  const preferred = activePreferredDomains();
   const total = state.vendors.length;
+
+  const options = [];
+  if (preferred.length > 0) {
+    options.push(
+      `<option value="">My preferred stores (${preferred.length})</option>`,
+    );
+    options.push(`<option value="all">All stores (${total})</option>`);
+  } else {
+    options.push('<option value="">All stores</option>');
+  }
+  for (const vendor of state.vendors) {
+    options.push(
+      `<option value="${escapeHtml(vendor.domain)}">${escapeHtml(vendor.name)}</option>`,
+    );
+  }
+  select.innerHTML = options.join("");
+
+  if (current === "all" && preferred.length > 0) {
+    select.value = "all";
+  } else if (current && state.vendors.some((v) => v.domain === current)) {
+    select.value = current;
+  } else {
+    select.value = "";
+  }
+
   const count = document.getElementById("wardrobe-count");
   if (count) {
-    count.textContent = `${total} store${total === 1 ? "" : "s"}`;
+    count.textContent =
+      preferred.length > 0
+        ? `${preferred.length} preferred · ${total} stores`
+        : `${total} store${total === 1 ? "" : "s"}`;
   }
   const input = document.getElementById("search-input");
   if (input) {
-    input.placeholder = total
-      ? `Search ${total} store${total === 1 ? "" : "s"} or paste a product link…`
-      : "Search stores or paste a product link…";
+    if (preferred.length > 0 && select.value === "") {
+      input.placeholder = `Search ${preferred.length} preferred store${preferred.length === 1 ? "" : "s"} or paste a product link…`;
+    } else {
+      input.placeholder = total
+        ? `Search ${total} store${total === 1 ? "" : "s"} or paste a product link…`
+        : "Search stores or paste a product link…";
+    }
   }
 }
 
@@ -130,6 +171,18 @@ function renderSearch() {
     return;
   }
   const shops = new Set(searchState.results.map((item) => item.vendor));
+  if (searchState.preferredFallback) {
+    statusEl.textContent = `No matches in your preferred stores — showing ${searchState.results.length} piece${
+      searchState.results.length === 1 ? "" : "s"
+    } across ${shops.size} other local store${shops.size === 1 ? "" : "s"} · prices live`;
+    return;
+  }
+  if (searchState.preferredUsed) {
+    statusEl.textContent = `${searchState.results.length} piece${
+      searchState.results.length === 1 ? "" : "s"
+    } from your preferred stores (${shops.size} store${shops.size === 1 ? "" : "s"}) · prices live`;
+    return;
+  }
   statusEl.textContent = `${searchState.results.length} pieces across ${shops.size} store${
     shops.size === 1 ? "" : "s"
   } · prices live`;
@@ -139,17 +192,23 @@ async function executeSearch(query, vendor, { keepExisting = false } = {}) {
   const seq = ++searchReqSeq;
   const currency = String(state.profile?.currency || "ILS").toUpperCase();
   const country = String(state.profile?.country || "IL").toUpperCase();
+  const preferredKey = activePreferredDomains().join(",");
   searchState.loading = true;
   searchState.query = query;
   searchState.vendor = vendor;
   searchState.currency = currency;
   searchState.country = country;
+  searchState.preferredKey = preferredKey;
+  searchState.preferredUsed = false;
+  searchState.preferredFallback = false;
   if (!keepExisting) searchState.results = [];
   renderSearch();
   try {
     const result = await api.search(query, vendor);
     if (seq !== searchReqSeq) return;
     searchState.results = result.results || [];
+    searchState.preferredUsed = Boolean(result.preferred_used);
+    searchState.preferredFallback = Boolean(result.preferred_fallback);
   } catch (error) {
     if (seq !== searchReqSeq) return;
     toast(error.message, true);
@@ -183,13 +242,21 @@ function refreshSearchIfStale() {
   if (!searchState.query || searchState.loading) return;
   const currency = String(state.profile?.currency || "ILS").toUpperCase();
   const country = String(state.profile?.country || "IL").toUpperCase();
-  if (currency === searchState.currency && country === searchState.country) return;
+  const preferred = activePreferredDomains();
+  const preferredKey = preferred.join(",");
+  const preferredChanged = !searchState.vendor && preferredKey !== searchState.preferredKey;
+  if (currency === searchState.currency && country === searchState.country && !preferredChanged) {
+    return;
+  }
   const vendorStillValid =
-    searchState.vendor && state.vendors.some((v) => v.domain === searchState.vendor);
+    (searchState.vendor === "all" && preferred.length > 0) ||
+    (searchState.vendor && state.vendors.some((v) => v.domain === searchState.vendor));
   const nextVendor = vendorStillValid ? searchState.vendor : "";
   const select = document.getElementById("search-vendor");
   if (select && !vendorStillValid) select.value = "";
-  executeSearch(searchState.query, nextVendor, { keepExisting: country === searchState.country });
+  executeSearch(searchState.query, nextVendor, {
+    keepExisting: country === searchState.country && !preferredChanged,
+  });
 }
 
 async function importIntoWardrobe(url) {
@@ -292,8 +359,10 @@ export function initWardrobe() {
 
   const searchForm = document.getElementById("search-form");
   const searchInput = document.getElementById("search-input");
+  const searchVendor = document.getElementById("search-vendor");
   searchForm?.addEventListener("submit", runSearch);
   searchInput?.addEventListener("input", syncSmartBarMode);
+  searchVendor?.addEventListener("change", renderVendors);
   searchInput?.addEventListener("paste", (event) => {
     const pasted = event.clipboardData?.getData("text")?.trim() || "";
     if (!isProductUrl(pasted)) return;

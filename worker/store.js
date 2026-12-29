@@ -20,6 +20,7 @@ export const DEFAULT_PROFILE = {
   budget: 500,
   currency: "ILS",
   style_vibes: [],
+  preferred_stores: [],
   style_notes: "",
   avoid: "",
   onboarding_completed: false,
@@ -220,6 +221,13 @@ export const COUNTRY_OPTIONS = Object.values(COUNTRIES).map((country) => ({
   currency: country.currency,
 }));
 
+export const COUNTRY_STORES = Object.fromEntries(
+  Object.entries(COUNTRIES).map(([code, country]) => [
+    code,
+    country.stores.map((store) => ({ name: store.name, domain: store.domain })),
+  ]),
+);
+
 const bareDomain = (value) =>
   String(value || "")
     .trim()
@@ -410,6 +418,71 @@ export function normalizeStyleVibes(value) {
   return out;
 }
 
+export function normalizePreferredStores(value, country = "IL", extraStores = []) {
+  const rawList = Array.isArray(value)
+    ? value
+    : typeof value === "string" && value.trim()
+      ? value.split(",")
+      : [];
+  if (!rawList.length) return [];
+
+  const code = normalizeCountry(country);
+  const allowed = storesForCountry(code);
+  for (const entry of Array.isArray(extraStores) ? extraStores : []) {
+    const normalized = normalizeVendor(entry, code);
+    if (normalized && normalized.country === code) allowed.push(normalized);
+  }
+
+  const byDomain = new Map();
+  const byBare = new Map();
+  const byName = new Map();
+  for (const store of allowed) {
+    const domain = String(store.domain || "").trim().toLowerCase();
+    if (!domain) continue;
+    if (!byDomain.has(domain)) byDomain.set(domain, domain);
+    const bare = bareDomain(domain);
+    if (bare && !byBare.has(bare)) byBare.set(bare, domain);
+    const name = String(store.name || "").trim().toLowerCase();
+    if (name && !byName.has(name)) byName.set(name, domain);
+    if (bare === "www2.hm.com") {
+      if (!byBare.has("hm.com")) byBare.set("hm.com", domain);
+      if (!byName.has("h&m")) byName.set("h&m", domain);
+    }
+  }
+
+  const out = [];
+  const seen = new Set();
+  for (const entry of rawList) {
+    const raw = String(entry || "").trim().toLowerCase();
+    if (!raw) continue;
+    const bare = bareDomain(raw);
+    const canonical =
+      byDomain.get(raw) ||
+      (bare ? byBare.get(bare) : "") ||
+      byName.get(raw) ||
+      "";
+    if (!canonical || seen.has(canonical)) continue;
+    seen.add(canonical);
+    out.push(canonical);
+  }
+  return out;
+}
+
+async function extraStoresForPreferred(env, country, rawPreferred) {
+  const list = Array.isArray(rawPreferred)
+    ? rawPreferred
+    : typeof rawPreferred === "string" && rawPreferred.trim()
+      ? rawPreferred.split(",")
+      : [];
+  if (!list.length) return [];
+  const code = normalizeCountry(country);
+  const registryOnly = normalizePreferredStores(list, code);
+  if (registryOnly.length >= list.length) return [];
+  const storedVendors = await doc(env, "vendors", null);
+  if (!Array.isArray(storedVendors) || !storedVendors.length) return [];
+  return cleanVendorList(storedVendors).filter((entry) => entry.country === code);
+}
+
 export function defaultShoeSystem(country = "IL") {
   return normalizeCountry(country) === "US" ? "US" : "EU";
 }
@@ -492,6 +565,12 @@ export async function loadProfile(env) {
   }
   profile.age_range = normalizeAgeRange(profile.age_range);
   profile.style_vibes = normalizeStyleVibes(profile.style_vibes);
+  const extraStores = await extraStoresForPreferred(env, profile.country, profile.preferred_stores);
+  profile.preferred_stores = normalizePreferredStores(
+    profile.preferred_stores,
+    profile.country,
+    extraStores,
+  );
   return profile;
 }
 
@@ -499,11 +578,18 @@ export async function saveProfile(env, patch) {
   const profile = await loadProfile(env);
   const previousCountry = normalizeCountry(profile.country);
   const safePatch = patch && typeof patch === "object" ? patch : {};
+  const hasPreferredPatch = Object.prototype.hasOwnProperty.call(safePatch, "preferred_stores");
   if (Object.prototype.hasOwnProperty.call(safePatch, "country")) {
     profile.country = normalizeCountry(safePatch.country, previousCountry);
   }
   for (const [key, value] of Object.entries(safePatch)) {
-    if (key === "country" || !Object.prototype.hasOwnProperty.call(DEFAULT_PROFILE, key)) continue;
+    if (
+      key === "country" ||
+      key === "preferred_stores" ||
+      !Object.prototype.hasOwnProperty.call(DEFAULT_PROFILE, key)
+    ) {
+      continue;
+    }
     if (key === "shoe_size") {
       profile[key] = value === null || value === undefined ? "" : String(value).trim();
     } else if (key === "shoe_size_system") {
@@ -523,6 +609,21 @@ export async function saveProfile(env, patch) {
     } else {
       profile[key] = value;
     }
+  }
+  if (hasPreferredPatch) {
+    const extraStores = await extraStoresForPreferred(
+      env,
+      profile.country,
+      safePatch.preferred_stores,
+    );
+    profile.preferred_stores = normalizePreferredStores(
+      safePatch.preferred_stores,
+      profile.country,
+      extraStores,
+    );
+  } else if (profile.country !== previousCountry) {
+    // Switching country clears preferred_stores so cross-country domains never linger.
+    profile.preferred_stores = [];
   }
   if (!("shoe_size_system" in safePatch) && profile.country !== previousCountry && !profile.shoe_size) {
     profile.shoe_size_system = defaultShoeSystem(profile.country);

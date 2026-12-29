@@ -290,6 +290,14 @@
         </div>
       </div>
 
+      <div class="field field--block">
+        <div class="field-label-row">
+          <span>Preferred stores · <span id="profile-stores-country">Israel</span> <em id="profile-stores-hint">optional · all stores</em></span>
+          <button type="button" class="text-link field-clear-btn is-hidden" id="profile-stores-clear">Clear</button>
+        </div>
+        <div class="vibe-chips store-chips" id="profile-stores" role="group" aria-label="Preferred stores"></div>
+      </div>
+
       <div class="field-grid" id="measurement-fields">
         <label class="field field--unit"><span>Height</span><input type="number" step="0.1" data-measure="height_cm" /><i class="unit">cm</i></label>
         <label class="field field--unit"><span>Bust / chest</span><input type="number" step="0.1" data-measure="bust_cm" /><i class="unit">cm</i></label>
@@ -390,6 +398,17 @@
 
       <!-- SHOPS PANEL -->
       <div class="settings-panel" id="settings-panel-shops">
+        <div class="settings-section">
+          <div class="field-label-row">
+            <span class="meta-label">Preferred stores · <span id="settings-preferred-country">Israel</span></span>
+            <button type="button" class="text-link field-clear-btn is-hidden" id="settings-preferred-clear">Clear</button>
+          </div>
+          <div id="settings-preferred-stores" class="vibe-chips store-chips" role="group" aria-label="Preferred stores"></div>
+          <p class="settings-note" id="settings-preferred-note">Searching all stores. Pick favorites to prioritize them first.</p>
+        </div>
+
+        <div class="settings-divider"></div>
+
         <div class="settings-section">
           <span class="meta-label">Connected shops · <span id="vendor-country-label">Israel</span></span>
           <div id="vendor-list" class="vendor-list"></div>
@@ -530,13 +549,14 @@
 <div class="modal modal--onboarding" id="modal-onboarding" data-custom-escape="true" aria-hidden="true">
   <div class="modal__backdrop" data-ob-skip></div>
   <div class="modal__card onboarding-card" role="dialog" aria-modal="true" aria-labelledby="ob-title">
-    <div class="ob-progress" aria-hidden="true"><i id="ob-progress-bar" style="width: 33.33%"></i></div>
+    <div class="ob-progress" aria-hidden="true"><i id="ob-progress-bar" style="width: 25%"></i></div>
 
     <div class="ob-topbar">
       <ol class="ob-steps" aria-label="Onboarding steps">
         <li><button type="button" class="ob-step is-active" data-ob-jump="1"><span>01</span> Where &amp; who</button></li>
         <li><button type="button" class="ob-step" data-ob-jump="2"><span>02</span> Quick fit</button></li>
         <li><button type="button" class="ob-step" data-ob-jump="3"><span>03</span> Budget &amp; vibe</button></li>
+        <li><button type="button" class="ob-step" data-ob-jump="4"><span>04</span> Stores</button></li>
       </ol>
       <button type="button" class="icon-btn ob-close" data-ob-skip aria-label="Skip onboarding">×</button>
     </div>
@@ -545,9 +565,9 @@
       <!-- STEP 1: WHERE & WHO -->
       <section class="ob-pane is-active" data-ob-step="1" aria-label="Step 1: Where and who">
         <div class="ob-head">
-          <p class="eyebrow">Step 1 of 3 · Where &amp; who</p>
+          <p class="eyebrow">Step 1 of 4 · Where &amp; who</p>
           <h2 id="ob-title">Welcome to the <em>fitting room.</em></h2>
-          <p class="ob-sub">Three quick picks so your stylist pulls the right shops, currency and cuts — ~20 seconds, private to your session.</p>
+          <p class="ob-sub">A few quick picks so your stylist pulls the right shops, currency and cuts — ~25 seconds, private to your session.</p>
         </div>
 
         <div class="ob-group">
@@ -593,7 +613,7 @@
       <!-- STEP 2: QUICK FIT -->
       <section class="ob-pane" data-ob-step="2" aria-label="Step 2: Quick fit" hidden>
         <div class="ob-head">
-          <p class="eyebrow">Step 2 of 3 · Quick fit</p>
+          <p class="eyebrow">Step 2 of 4 · Quick fit</p>
           <h2>Dial in <em>your fit.</em></h2>
           <p class="ob-sub">Everything here is optional — fill in what you know, skip what you don't.</p>
         </div>
@@ -635,7 +655,7 @@
       <!-- STEP 3: BUDGET & VIBE -->
       <section class="ob-pane" data-ob-step="3" aria-label="Step 3: Budget and vibe" hidden>
         <div class="ob-head">
-          <p class="eyebrow">Step 3 of 3 · Budget &amp; vibe</p>
+          <p class="eyebrow">Step 3 of 4 · Budget &amp; vibe</p>
           <h2>Set the <em>tone &amp; spend.</em></h2>
           <p class="ob-sub">Your stylist will build complete looks under this cap and match your aesthetic.</p>
         </div>
@@ -662,6 +682,27 @@
             <button type="button" class="ob-chip" data-ob-vibe="Minimalist" aria-pressed="false">Minimalist</button>
             <button type="button" class="ob-chip" data-ob-vibe="Streetwear" aria-pressed="false">Streetwear</button>
           </div>
+        </div>
+      </section>
+
+      <!-- STEP 4: FAVORITE STORES -->
+      <section class="ob-pane" data-ob-step="4" aria-label="Step 4: Favorite stores" hidden>
+        <div class="ob-head">
+          <p class="eyebrow">Step 4 of 4 · Favorite stores</p>
+          <h2>Pick your <em>favorite stores.</em></h2>
+          <p class="ob-sub" id="ob-stores-sub">Pick your favorite stores — or skip to shop all 13 stores.</p>
+        </div>
+
+        <div class="ob-group">
+          <div class="ob-label-row">
+            <span class="ob-label">Favorite stores · <span id="ob-stores-country">Israel</span> <em>optional</em></span>
+            <span class="ob-stores-meta">
+              <span class="ob-unit-note" id="ob-stores-count">All 13 stores</span>
+              <button type="button" class="text-link ob-stores-clear is-hidden" id="ob-stores-clear">Clear</button>
+            </span>
+          </div>
+          <div class="ob-chips ob-chips--stores" id="ob-stores-list" role="group" aria-label="Favorite stores"></div>
+          <p class="ob-stores-note">Your stylist and search will prioritize these first, and fall back to other local shops if nothing matches.</p>
         </div>
       </section>
     </div>

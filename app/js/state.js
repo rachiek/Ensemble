@@ -9,6 +9,7 @@ export const state = {
   chat: { messages: [] },
   settings: { provider: "openai", model: "", has_key: false },
   vendors: [],
+  country_stores: {},
   defaults: { profile: {}, models: {} },
   view: "stylist",
   mobileTab: "stylist",
@@ -76,6 +77,7 @@ export function hydrate(data) {
     chat: data.chat || { messages: [] },
     settings: data.settings || state.settings,
     vendors: data.vendors || [],
+    country_stores: data.country_stores || state.country_stores || {},
     defaults: data.defaults || state.defaults,
     ready: true,
   });

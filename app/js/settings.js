@@ -17,6 +17,7 @@ const COUNTRY_DEFAULTS = {
 let providerDefaults = {};
 let imageModels = {};
 let savingSettings = false;
+let savingPreferredStores = false;
 let activeTab = "shops";
 
 function syncCurrencySwitch() {
@@ -150,9 +151,77 @@ function setSettingsTab(tab) {
   if (title) title.textContent = isOwner ? "Studio & shops" : "Shops & region";
 }
 
-/* ---------------- vendors ---------------- */
+/* ---------------- vendors & preferred stores ---------------- */
+
+function renderPreferredStores() {
+  const wrap = document.getElementById("settings-preferred-stores");
+  if (!wrap) return;
+  const country = String(state.profile?.country || "IL").toUpperCase();
+  const countryEl = document.getElementById("settings-preferred-country");
+  if (countryEl) countryEl.textContent = COUNTRY_NAMES[country] || "Israel";
+
+  const vendors = Array.isArray(state.vendors) ? state.vendors : [];
+  const validDomains = new Set(vendors.map((v) => v.domain));
+  const preferred = Array.isArray(state.profile?.preferred_stores)
+    ? state.profile.preferred_stores.filter((d) => validDomains.has(d))
+    : [];
+
+  const clearBtn = document.getElementById("settings-preferred-clear");
+  if (clearBtn) clearBtn.classList.toggle("is-hidden", preferred.length === 0);
+
+  const noteEl = document.getElementById("settings-preferred-note");
+  if (noteEl) {
+    noteEl.textContent = preferred.length
+      ? `Prioritizing ${preferred.length} preferred store${preferred.length === 1 ? "" : "s"} first (falls back to other local shops if nothing matches).`
+      : `Searching all ${vendors.length} store${vendors.length === 1 ? "" : "s"}. Pick favorites to prioritize them first.`;
+  }
+
+  wrap.innerHTML = vendors
+    .map((vendor) => {
+      const active = preferred.includes(vendor.domain);
+      return `<button type="button" class="vibe-chip${active ? " is-active" : ""}" data-settings-preferred-store="${escapeHtml(
+        vendor.domain,
+      )}" aria-pressed="${active ? "true" : "false"}">${escapeHtml(vendor.name)}</button>`;
+    })
+    .join("");
+}
+
+async function savePreferredStores(nextDomains) {
+  if (savingPreferredStores) return;
+  savingPreferredStores = true;
+  beginProfileEdit();
+  try {
+    const result = await api.saveProfile({ preferred_stores: nextDomains });
+    patch({
+      profile: result.profile,
+      wardrobe: result.wardrobe,
+      outfit: result.outfit,
+      saved: result.saved,
+      ...(result.vendors ? { vendors: result.vendors } : {}),
+    });
+    renderPreferredStores();
+  } catch (error) {
+    toast(error.message || "Could not update preferred stores.", true);
+  } finally {
+    endProfileEdit();
+    savingPreferredStores = false;
+  }
+}
+
+function togglePreferredStore(domain) {
+  if (!domain) return;
+  const validDomains = new Set((state.vendors || []).map((v) => v.domain));
+  const current = Array.isArray(state.profile?.preferred_stores)
+    ? state.profile.preferred_stores.filter((d) => validDomains.has(d))
+    : [];
+  const next = current.includes(domain)
+    ? current.filter((d) => d !== domain)
+    : [...current, domain];
+  savePreferredStores(next);
+}
 
 function renderVendors() {
+  renderPreferredStores();
   const list = document.getElementById("vendor-list");
   if (!list) return;
   const label = document.getElementById("vendor-country-label");
@@ -204,7 +273,10 @@ async function addVendor(event) {
 async function removeVendor(domain) {
   try {
     const result = await api.removeVendor(domain);
-    patch({ vendors: result.vendors });
+    patch({
+      vendors: result.vendors,
+      ...(result.profile ? { profile: result.profile } : {}),
+    });
     renderVendors();
     toast("Shop disconnected.");
   } catch (error) {
@@ -759,6 +831,13 @@ export function initSettings() {
   document.getElementById("vendor-list")?.addEventListener("click", (event) => {
     const button = event.target.closest("[data-remove-vendor]");
     if (button) removeVendor(button.dataset.removeVendor);
+  });
+  document.getElementById("settings-preferred-stores")?.addEventListener("click", (event) => {
+    const chip = event.target.closest("[data-settings-preferred-store]");
+    if (chip) togglePreferredStore(chip.dataset.settingsPreferredStore);
+  });
+  document.getElementById("settings-preferred-clear")?.addEventListener("click", () => {
+    savePreferredStores([]);
   });
 
   syncCountrySwitch();

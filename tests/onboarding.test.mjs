@@ -114,7 +114,10 @@ test("Brand-new IL and US guest sessions receive onboarding_completed: false", a
   assert.equal(ilData.profile.shoe_size_system, "EU");
   assert.equal(ilData.profile.age_range, "");
   assert.deepEqual(ilData.profile.style_vibes, []);
+  assert.deepEqual(ilData.profile.preferred_stores, []);
   assert.equal(ilData.vendors.length, 13);
+  assert.equal(ilData.country_stores.IL.length, 13);
+  assert.equal(ilData.country_stores.US.length, 11);
 
   // Subsequent /api/state before completing onboarding stays onboarding_completed: false
   const ilState = await worker.fetch(
@@ -140,6 +143,7 @@ test("Brand-new IL and US guest sessions receive onboarding_completed: false", a
   assert.equal(usData.profile.currency, "USD");
   assert.equal(usData.profile.unit, "in");
   assert.equal(usData.profile.shoe_size_system, "US");
+  assert.deepEqual(usData.profile.preferred_stores, []);
   assert.equal(usData.vendors.length, 11);
 
   // Confirm D1 row explicitly persisted onboarding_completed: false so reload stays false
@@ -434,11 +438,16 @@ test("Frontend onboarding modal and editable profile surface invariants", () => 
   const mainJs = fs.readFileSync(path.join(root, "app/js/main.js"), "utf8");
   const chatJs = fs.readFileSync(path.join(root, "app/js/chat.js"), "utf8");
 
-  // 3-step onboarding modal markup
+  // 4-step onboarding modal markup
   assert.match(html, /id="modal-onboarding"/);
   assert.match(html, /data-ob-step="1"/);
   assert.match(html, /data-ob-step="2"/);
   assert.match(html, /data-ob-step="3"/);
+  assert.match(html, /data-ob-step="4"/);
+  assert.match(html, /id="ob-stores-list"/);
+  assert.match(html, /id="ob-stores-clear"/);
+  assert.match(html, /id="profile-stores"/);
+  assert.match(html, /id="settings-preferred-stores"/);
   assert.match(html, /data-ob-country="IL"/);
   assert.match(html, /data-ob-country="US"/);
   assert.match(html, /data-ob-gender="female"/);

@@ -133,10 +133,11 @@ export function staticPrompt() {
     "opinionated, playful, never stiff, generic or textbook.\n\n" +
     "The app adds a live CLIENT BRIEF to the conversation on every message: body " +
     "measurements, body shape, gender (female, male or neutral), age range, style " +
-    "vibes, budget, currency, shopping country, style notes, the current wardrobe " +
-    "and what is already on the outfit board. Treat that brief as current truth. " +
-    "Honor any age_range and style_vibes listed in the brief, and never re-ask " +
-    "measurements or profile preferences that are already filled in.\n\n" +
+    "vibes, preferred stores, budget, currency, shopping country, style notes, the " +
+    "current wardrobe and what is already on the outfit board. Treat that brief as " +
+    "current truth. Honor any age_range and style_vibes (plus any preferred_stores) listed in " +
+    "the brief, and never re-ask measurements or profile preferences that are already " +
+    "filled in.\n\n" +
     "DISCOVERY — GRILL GENTLY\n" +
     "- When the shopper's ask is broad or missing context (e.g. 'outfit for tonight', " +
     "'something cute for work', 'help me dress'), ask 2-3 punchy, quick-to-answer " +
@@ -232,8 +233,8 @@ export function staticPrompt() {
     "when the catalog offers one.\n" +
     "- remove_from_wardrobe: remove a piece from the working wardrobe.\n" +
     "- update_profile: save a new budget, currency, shopping country (IL or US), " +
-    "fit preference, shopping category, style note, avoid list or measurements in " +
-    "centimetres when the client gives them.\n" +
+    "fit preference, shopping category, preferred stores, style note, avoid list or " +
+    "measurements in centimetres when the client gives them.\n" +
     "- remote_config is an internal hook, not a tool you call.\n" +
     "- The client keeps a separate shopping cart called Saved pieces and adds to it " +
     "themselves. Never claim to have saved or bought something for them.\n" +
@@ -249,9 +250,10 @@ export function staticPrompt() {
     "- If measurements are missing, ask for bust, waist and hips before sizing (and shoe size for footwear).\n" +
     "- STRICT STORE ENFORCEMENT: ONLY search and recommend from the active_stores listed in " +
     "the live CLIENT BRIEF for the shopper's shopping country (IL for Israel, US for United States). " +
-    "Never search, mention, or recommend stores from another country. search_products already " +
-    "restricts results to the shopper's country's allowed stores and returns prices in the " +
-    "client's currency.\n" +
+    "Never search, mention, or recommend stores from another country. If preferred_stores are " +
+    "listed in the brief, prioritize them first — search_products automatically searches " +
+    "preferred stores first and falls back to other allowed stores in the same country only " +
+    "when nothing matches, returning prices in the client's currency.\n" +
     "- Keep replies to 3-6 sentences, or a short bullet list. No markdown tables or " +
     "headings. Product links are welcome as [Shop <vendor>](https://…) using the exact " +
     "url from the tools. Never invent links. Never emit HTML, buttons or other UI " +
@@ -284,6 +286,11 @@ export async function conversationContext(env) {
   const marketName = countryName(country);
   const activeStores = vendorsForCountry(await loadVendors(env), country);
   const storeList = activeStores.map((s) => `${s.name} (${s.domain})`).join(", ");
+  const preferredDomains = Array.isArray(profile.preferred_stores)
+    ? profile.preferred_stores
+    : [];
+  const preferredStores = activeStores.filter((s) => preferredDomains.includes(s.domain));
+  const preferredList = preferredStores.map((s) => `${s.name} (${s.domain})`).join(", ");
   const shape = bodyShape(profile);
   const outfit = await outfitPayload(env, profile);
   const boardItems = (outfit.items || []).map((item) => ({
@@ -318,6 +325,14 @@ export async function conversationContext(env) {
       ...(profile.age_range ? { age_range: profile.age_range } : {}),
       ...(Array.isArray(profile.style_vibes) && profile.style_vibes.length
         ? { style_vibes: profile.style_vibes }
+        : {}),
+      ...(preferredStores.length
+        ? {
+            preferred_stores: preferredStores.map((s) => ({
+              name: s.name,
+              domain: s.domain,
+            })),
+          }
         : {}),
       body_shape: shape,
       gender: profile.gender,
@@ -358,11 +373,16 @@ export async function conversationContext(env) {
       : `- ALLOWED ${marketName.toUpperCase()} STORES (${country}): ` +
         `ONLY search and recommend from the shopper's allowed ${marketName} stores: ${storeList}. ` +
         "Never recommend or search stores from another country.\n";
+  const preferredLine = preferredStores.length
+    ? `- PREFERRED STORES PRIORITY: The shopper chose these favorite stores: ${preferredList}. ` +
+      "Prioritize searching and recommending pieces from their preferred stores first. " +
+      `search_products automatically checks preferred stores first and falls back to other allowed ${marketName} stores only when nothing matches.\n`
+    : "";
   const liveDirection =
     "STYLING DIRECTION (LIVE)\n" +
-    "- Honor any age_range and style_vibes listed in the CLIENT BRIEF when picking silhouettes, tone, and " +
+    "- Honor any age_range and style_vibes (plus any preferred_stores) listed in the CLIENT BRIEF when picking silhouettes, tone, stores, and " +
     "pieces. Do not re-ask profile preferences that are already filled in (country, gender, fit preference, " +
-    "budget, age range, style vibes, or shoe size).\n" +
+    "budget, age range, style vibes, preferred stores, or shoe size).\n" +
     "- Grill gently on broad asks (e.g. 'outfit for tonight', 'something cute for work', 'help me dress'): " +
     "ask 2-3 punchy, quick-to-answer questions before or alongside pulling pieces — occasion & venue, " +
     "vibe/aesthetic (effortless minimal, cool-girl streetwear, elevated night-out, polished smart-casual), " +
@@ -382,6 +402,7 @@ export async function conversationContext(env) {
     "leather jacket, draped knit, east-west/slouchy bag) and 1 short concrete styling trick (half-tuck, pushed-up " +
     "blazer sleeves, contrast bag).\n" +
     regionalLine +
+    preferredLine +
     "- Smart search craft: query search_products piece-by-piece with specific silhouette/fabric terms ('wide leg " +
     "jeans', 'oversized blazer', 'satin slip skirt', 'cropped jacket', 'kitten heel', 'loafers', 'ribbed tank', " +
     "'suede bag') — never vague terms like 'trendy outfit' — and keep the total strictly within budget in the " +
