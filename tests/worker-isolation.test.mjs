@@ -749,8 +749,8 @@ test("(e) Stylist prompts include gentle grilling, 2026 editorial craft, and sma
     "oxblood/burgundy",
     "wrong shoe",
     "Tel Aviv",
-    "Belle & Sue",
-    "Terminal X",
+    "active_stores",
+    "STRICT STORE ENFORCEMENT",
     "STORE SEARCH CRAFT",
     "wide leg jeans",
     "oversized blazer",
@@ -760,6 +760,10 @@ test("(e) Stylist prompts include gentle grilling, 2026 editorial craft, and sma
     "Translate every live trend check",
   ]) {
     assert.ok(staticText.includes(needle), `staticPrompt missing: ${needle}`);
+  }
+  // Static prompt must NOT hardcode store lists
+  for (const forbidden of ["Edikted", "Motel Rocks", "Brandy Melville", "Terminal X", "Fashion Nova"]) {
+    assert.ok(!staticText.includes(forbidden), `staticPrompt should not hardcode store: ${forbidden}`);
   }
 
   const ctx = await p2b.conversationContext(Object.assign(Object.create(env), { _scope: "u:test:", _isOwner: false }));
@@ -781,6 +785,9 @@ test("(e) Stylist prompts include gentle grilling, 2026 editorial craft, and sma
     "styling trick",
   ]) {
     assert.ok(ctx.includes(needle), `conversationContext missing: ${needle}`);
+  }
+  for (const usOnly of ["Edikted", "Motel Rocks", "Brandy Melville", "Allbirds", "Fashion Nova"]) {
+    assert.ok(!ctx.includes(usOnly), `IL conversationContext must not list US-only store: ${usOnly}`);
   }
 
   const sys = await stylist.systemPrompt(
@@ -808,6 +815,9 @@ test("(e) Stylist prompts include gentle grilling, 2026 editorial craft, and sma
     "styling trick",
   ]) {
     assert.ok(sys.includes(needle), `systemPrompt missing: ${needle}`);
+  }
+  for (const usOnly of ["Edikted", "Motel Rocks", "Brandy Melville", "Allbirds", "Fashion Nova"]) {
+    assert.ok(!sys.includes(usOnly), `IL systemPrompt must not list US-only store: ${usOnly}`);
   }
 });
 
@@ -917,11 +927,11 @@ test("(f) p2b render_mannequin operates in scoped toolEnv and p2b session works 
 test("vendors_removed is per-visitor scoped and Terminal X / shopify_html stores can be removed and re-added", async () => {
   const { env, db } = await seedFixtureEnv();
 
-  // Visitor A bootstraps and sees all 17 IL stores including Terminal X and Fox
+  // Visitor A bootstraps and sees all 13 IL stores including Terminal X and Fox
   const bootA = await worker.fetch(new Request("https://ensemble.example.com/api/bootstrap"), env);
   const sidA = extractCookieValue(getSetCookies(bootA), "ens_sid");
   const dataA = await bootA.json();
-  assert.equal(dataA.vendors.length, 17);
+  assert.equal(dataA.vendors.length, 13);
   assert.ok(dataA.vendors.some((v) => v.domain === "www.terminalx.com"));
   assert.ok(dataA.vendors.some((v) => v.domain === "fox.co.il"));
 
@@ -936,7 +946,7 @@ test("vendors_removed is per-visitor scoped and Terminal X / shopify_html stores
   );
   assert.equal(remTx.status, 200);
   const remTxData = await remTx.json();
-  assert.equal(remTxData.vendors.length, 16);
+  assert.equal(remTxData.vendors.length, 12);
   assert.ok(!remTxData.vendors.some((v) => v.domain === "www.terminalx.com"));
 
   const remFox = await worker.fetch(
@@ -948,20 +958,20 @@ test("vendors_removed is per-visitor scoped and Terminal X / shopify_html stores
     env,
   );
   assert.equal(remFox.status, 200);
-  assert.equal((await remFox.json()).vendors.length, 15);
+  assert.equal((await remFox.json()).vendors.length, 11);
 
   // Scoped key check: vendors_removed is stored under u:<sidA>:vendors_removed, NEVER bare vendors_removed
   assert.ok(db.rows.has(`u:${sidA}:vendors_removed`));
   assert.ok(!db.rows.has("vendors_removed"));
 
-  // Visitor B still sees all 17 IL stores
+  // Visitor B still sees all 13 IL stores
   const bootB = await worker.fetch(new Request("https://ensemble.example.com/api/bootstrap"), env);
   const dataB = await bootB.json();
-  assert.equal(dataB.vendors.length, 17);
+  assert.equal(dataB.vendors.length, 13);
   assert.ok(dataB.vendors.some((v) => v.domain === "www.terminalx.com"));
   assert.ok(dataB.vendors.some((v) => v.domain === "fox.co.il"));
 
-  // Owner still sees all 17 IL stores
+  // Owner still sees all 13 IL stores
   const login = await worker.fetch(
     new Request("https://ensemble.example.com/api/owner/login", {
       method: "POST",
@@ -971,7 +981,7 @@ test("vendors_removed is per-visitor scoped and Terminal X / shopify_html stores
     env,
   );
   const ownerData = await login.json();
-  assert.equal(ownerData.vendors.length, 17);
+  assert.equal(ownerData.vendors.length, 13);
   assert.ok(ownerData.vendors.some((v) => v.domain === "www.terminalx.com"));
 
   // Visitor A re-adds Terminal X (without www.) and Fox without network probing
@@ -985,7 +995,7 @@ test("vendors_removed is per-visitor scoped and Terminal X / shopify_html stores
   );
   assert.equal(addTx.status, 200);
   const addTxData = await addTx.json();
-  assert.equal(addTxData.vendors.length, 16);
+  assert.equal(addTxData.vendors.length, 12);
   assert.ok(addTxData.vendors.some((v) => v.domain === "www.terminalx.com"));
 
   const addFox = await worker.fetch(
@@ -997,11 +1007,11 @@ test("vendors_removed is per-visitor scoped and Terminal X / shopify_html stores
     env,
   );
   assert.equal(addFox.status, 200);
-  assert.equal((await addFox.json()).vendors.length, 17);
+  assert.equal((await addFox.json()).vendors.length, 13);
 
-  // Metrics reports stores_count === 17
+  // Metrics reports stores_count === 13
   const metrics = await (await worker.fetch(new Request("https://ensemble.example.com/api/metrics"), env)).json();
-  assert.equal(metrics.stores_count, 17);
+  assert.equal(metrics.stores_count, 13);
 });
 
 test("first-time Israeli visitor /api/search returns native ILS prices, while explicit USD preference converts to USD", async () => {

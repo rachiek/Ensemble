@@ -17,6 +17,30 @@ export const state = {
 
 const listeners = new Set();
 
+let profileEditVersion = 0;
+let activeProfileEdits = 0;
+let lastProfileEditAt = 0;
+
+export function beginProfileEdit() {
+  profileEditVersion += 1;
+  activeProfileEdits += 1;
+  lastProfileEditAt = Date.now();
+  return profileEditVersion;
+}
+
+export function endProfileEdit() {
+  activeProfileEdits = Math.max(0, activeProfileEdits - 1);
+  lastProfileEditAt = Date.now();
+}
+
+export function profileEditState() {
+  return {
+    version: profileEditVersion,
+    active: activeProfileEdits > 0,
+    lastEditAt: lastProfileEditAt,
+  };
+}
+
 export function onChange(fn) {
   listeners.add(fn);
   return fn;

@@ -44,27 +44,35 @@ export async function presentItem(env, item, profile) {
   // A manual price_override (the price in the client's signed-in session,
   // which anonymous APIs cannot reproduce) wins over both.
   const recommendation = serialised.size_recommendation || {};
-  const sizeRaw = sizePriceFor(item, recommendation.size);
+  const recSize = recommendation.recommended === null ? "" : recommendation.size || "";
+  const sizeRaw = sizePriceFor(item, recSize);
   const override = Number(item.price_override || 0) > 0 ? Number(item.price_override) : 0;
+  const overrideCurrency = override > 0
+    ? String(item.price_override_currency || source).toUpperCase()
+    : source;
   const headline = override > 0 ? override : top;
+  const headlineCurrency = override > 0 ? overrideCurrency : source;
 
   serialised.original_price = money(top);
   serialised.original_currency = source;
-  serialised.price = await convert(env, headline, source, target);
+  serialised.price = await convert(env, headline, headlineCurrency, target);
   serialised.currency = target;
-  serialised.from_price = top > 0 ? await convert(env, headline, source, target) : null;
+  serialised.from_price = top > 0 ? await convert(env, headline, headlineCurrency, target) : null;
   serialised.size_price =
     override > 0 ? null : sizeRaw > 0 ? await convert(env, sizeRaw, source, target) : null;
   serialised.size_price_currency = sizeRaw > 0 && !override ? target : "";
   serialised.price_is_from = !override && priceVariesBySize(item);
   serialised.price_overridden = override > 0;
   serialised.price_override = override > 0 ? money(override) : null;
+  serialised.price_override_currency = override > 0 ? overrideCurrency : "";
 
   const domain = String(item.domain || "").toLowerCase();
-  serialised.can_cart = Boolean(domain) && !domain.endsWith("shein.com");
-  serialised.cart_url = serialised.can_cart
-    ? cart.linkForItem(serialised, recommendation.size || "")
-    : "";
+  serialised.can_cart = cart.supportsDirectCart(item);
+  const rawCartUrl = serialised.can_cart ? cart.linkForItem(serialised, recSize) : "";
+  if (serialised.url) {
+    serialised.url = cart.wrapAffiliateUrl(serialised.url, domain, env);
+  }
+  serialised.cart_url = rawCartUrl ? cart.wrapAffiliateUrl(rawCartUrl, domain, env) : "";
   return serialised;
 }
 
@@ -132,9 +140,12 @@ export async function outfitPayload(env, profile) {
       title: item.title,
       vendor: item.vendor,
       size: recommendation.size,
+      recommended:
+        recommendation.recommended !== undefined ? recommendation.recommended : recommendation.size,
       alternate: recommendation.alternate || "",
       confidence: recommendation.confidence,
       note: recommendation.note,
+      basis: recommendation.basis || "",
     });
   }
 
@@ -202,20 +213,26 @@ export async function compactWardrobe(env, profile, limit = 40) {
   return Promise.all(
     entries.map(async (item) => {
       const recommendation = recommend(item, profile);
-      const sizeRaw = sizePriceFor(item, recommendation ? recommendation.size : "");
+      const recSize = recommendation && recommendation.recommended !== null ? recommendation.size : "";
+      const sizeRaw = sizePriceFor(item, recSize);
+      const source = String(item.currency || "USD").toUpperCase();
       const top = Number(item.price || 0);
       const override = Number(item.price_override || 0) > 0 ? Number(item.price_override) : 0;
+      const overrideCurrency = override > 0
+        ? String(item.price_override_currency || source).toUpperCase()
+        : source;
       const headline = override > 0 ? override : top;
+      const headlineCurrency = override > 0 ? overrideCurrency : source;
       return {
         id: item.id,
         title: item.title,
         vendor: item.vendor,
-        price: await convert(env, headline, item.currency || "USD", target),
+        price: await convert(env, headline, headlineCurrency, target),
         currency: target,
-        from_price: top > 0 ? await convert(env, headline, item.currency || "USD", target) : null,
+        from_price: top > 0 ? await convert(env, headline, headlineCurrency, target) : null,
         size_price:
           !override && sizeRaw > 0
-            ? await convert(env, sizeRaw, item.currency || "USD", target)
+            ? await convert(env, sizeRaw, source, target)
             : null,
         price_is_from: !override && priceVariesBySize(item),
         price_overridden: override > 0,

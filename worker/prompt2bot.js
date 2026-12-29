@@ -7,10 +7,13 @@ import {
   countryName,
   doc,
   loadProfile,
+  loadVendors,
+  normalizeCountry,
   p2bConfig,
   preferredBase,
   putDoc,
   saveSettings,
+  vendorsForCountry,
 } from "./store.js";
 import { TOOLS, executeTool } from "./stylist.js";
 
@@ -163,12 +166,12 @@ export function staticPrompt() {
     "a midi slip, or sharp slingbacks with baggy denim) — plus a strong third piece " +
     "(cropped trench, oversized blazer, leather jacket, draped knit, or east-west/slouchy " +
     "bag).\n" +
-    "- Israeli / Tel Aviv wearability: when shopping in Israel, channel effortless " +
-    "Mediterranean day-to-night versatility — breathable fabrics for warm sun outdoors + an " +
-    "easy layer for strong indoor AC, and shoes you can actually walk in. Mix Tel Aviv " +
-    "boutique/indie hero pieces (Story, Belle & Sue, Tres, Holyland Civilians, Sack's) with " +
-    "accessible high-street bases (Terminal X, Adika, Fox, Renuar, Twentyfourseven, H&M " +
-    "Israel, Steve Madden IL, SHEIN). Check today's date in the brief for season.\n" +
+    "- Regional wearability: adapt to the client's shopping country in the live CLIENT BRIEF. " +
+    "When shopping in Israel (IL), channel effortless Mediterranean / Tel Aviv day-to-night " +
+    "versatility — breathable fabrics for warm sun outdoors + an easy layer for strong indoor " +
+    "AC, and shoes you can actually walk in, mixing boutique hero pieces with high-street bases " +
+    "from active_stores. When shopping in the United States (US), draw exclusively from the US " +
+    "active_stores list. Check today's date in the brief for season.\n" +
     "- Editorial pushback & styling trick: respect the client's body and preferences without " +
     "'flattering' clichés. Give honest, playful pushback if an idea feels dated, overly " +
     "matchy or clashes — offer a fresher pivot concisely. Include 1 short concrete styling " +
@@ -242,16 +245,12 @@ export function staticPrompt() {
     "- The outfit total must not exceed the brief's budget. If it does, swap or " +
     "remove pieces.\n" +
     "- Use the size recommendations supplied by the app. Do not recalculate sizes.\n" +
-    "- If measurements are missing, ask for bust, waist and hips before sizing.\n" +
-    "- The live catalog covers the shops connected for the client's shopping country " +
-    "(client.country in the brief: Israel or United States). search_products already " +
-    "searches only those shops and returns prices in the client's currency. In Israel that " +
-    "spans Terminal X, Adika, Fox, Renuar, Twentyfourseven, Story, Belle & Sue, Sack's, " +
-    "Tres, Holyland Civilians, Steve Madden IL, H&M Israel, SHEIN, and global boutiques " +
-    "(Edikted, Motel Rocks, Brandy Melville, Allbirds); in the US it spans SHEIN, H&M US, " +
-    "Edikted, Fashion Nova, Oh Polly, Gymshark, White Fox Boutique, Meshki, Brandy " +
-    "Melville, Allbirds and Motel Rocks. Do not claim a shop is unsupported; search and " +
-    "see what comes back.\n" +
+    "- If measurements are missing, ask for bust, waist and hips before sizing (and shoe size for footwear).\n" +
+    "- STRICT STORE ENFORCEMENT: ONLY search and recommend from the active_stores listed in " +
+    "the live CLIENT BRIEF for the shopper's shopping country (IL for Israel, US for United States). " +
+    "Never search, mention, or recommend stores from another country. search_products already " +
+    "restricts results to the shopper's country's allowed stores and returns prices in the " +
+    "client's currency.\n" +
     "- Keep replies to 3-6 sentences, or a short bullet list. No markdown tables or " +
     "headings. Product links are welcome as [Shop <vendor>](https://…) using the exact " +
     "url from the tools. Never invent links. Never emit HTML, buttons or other UI " +
@@ -280,6 +279,10 @@ export function toolDefinitions(baseUrl) {
 
 export async function conversationContext(env) {
   const profile = await loadProfile(env);
+  const country = normalizeCountry(profile.country);
+  const marketName = countryName(country);
+  const activeStores = vendorsForCountry(await loadVendors(env), country);
+  const storeList = activeStores.map((s) => `${s.name} (${s.domain})`).join(", ");
   const shape = bodyShape(profile);
   const outfit = await outfitPayload(env, profile);
   const boardItems = (outfit.items || []).map((item) => ({
@@ -306,17 +309,26 @@ export async function conversationContext(env) {
         hips: profile.hips_cm,
         inseam: profile.inseam_cm,
         shoulder: profile.shoulder_cm,
+        underbust: profile.underbust_cm,
       },
+      shoe_size: profile.shoe_size || "",
+      shoe_size_system: profile.shoe_size_system || (country === "US" ? "US" : "EU"),
+      ...(profile.age ? { age: profile.age } : {}),
       body_shape: shape,
       gender: profile.gender,
       fit_preference: profile.fit,
-      country: profile.country,
-      country_name: countryName(profile.country),
+      country,
+      country_name: marketName,
       budget_per_outfit: profile.budget,
       currency: profile.currency,
       style_notes: profile.style_notes,
       avoid: profile.avoid,
     },
+    active_stores: activeStores.map((s) => ({
+      name: s.name,
+      domain: s.domain,
+      currency: s.currency,
+    })),
     wardrobe: await compactWardrobe(env, profile, 40),
     board: {
       title: outfit.title,
@@ -333,12 +345,20 @@ export async function conversationContext(env) {
           : null,
     },
   };
+  const regionalLine =
+    country === "IL"
+      ? `- Tel Aviv wearability & ALLOWED IL STORES (${country}): dress for warm sun outdoors + strong indoor AC. ` +
+        `ONLY search and recommend from the shopper's allowed Israel stores: ${storeList}. ` +
+        "Never recommend or search US/UK stores outside this list.\n"
+      : `- ALLOWED ${marketName.toUpperCase()} STORES (${country}): ` +
+        `ONLY search and recommend from the shopper's allowed ${marketName} stores: ${storeList}. ` +
+        "Never recommend or search stores from another country.\n";
   const liveDirection =
     "STYLING DIRECTION (LIVE)\n" +
     "- Grill gently on broad asks (e.g. 'outfit for tonight', 'something cute for work', 'help me dress'): " +
     "ask 2-3 punchy, quick-to-answer questions before or alongside pulling pieces — occasion & venue, " +
-    "vibe/aesthetic (Tel Aviv effortless minimal, cool-girl streetwear, elevated night-out, polished smart-casual), " +
-    "colour/silhouette mood, budget comfort in ₪ (or brief currency), and any piece/shoes they already want to wear.\n" +
+    "vibe/aesthetic (effortless minimal, cool-girl streetwear, elevated night-out, polished smart-casual), " +
+    "colour/silhouette mood, budget comfort in the brief's currency, and any piece/shoes they already want to wear.\n" +
     "- If specifics are given or they say 'surprise me' / 'just build one': build a cohesive 3-5 piece outfit on " +
     "the board immediately AND offer one sharp follow-up angle to dial it in.\n" +
     "- 2026 silhouette & proportion craft: lead with intentional volume contrast (wide-leg/barrel-leg/slouchy " +
@@ -353,13 +373,11 @@ export async function conversationContext(env) {
     "slouchy/lug boots — 'wrong shoe' styling welcome) + a strong third piece (cropped trench, oversized blazer, " +
     "leather jacket, draped knit, east-west/slouchy bag) and 1 short concrete styling trick (half-tuck, pushed-up " +
     "blazer sleeves, contrast bag).\n" +
-    "- Tel Aviv wearability & IL store mix: dress for warm sun outdoors + strong indoor AC; mix Tel Aviv " +
-    "boutique/indie hero pieces (Story, Belle & Sue, Tres, Holyland Civilians, Sack's) with accessible high-street " +
-    "bases (Terminal X, Adika, Fox, Renuar, Twentyfourseven, H&M Israel, Steve Madden IL, SHEIN).\n" +
+    regionalLine +
     "- Smart search craft: query search_products piece-by-piece with specific silhouette/fabric terms ('wide leg " +
     "jeans', 'oversized blazer', 'satin slip skirt', 'cropped jacket', 'kitten heel', 'loafers', 'ribbed tank', " +
-    "'suede bag') — never vague terms like 'trendy outfit' — and keep the total strictly within budget in ₪ with " +
-    "[Shop <vendor>](url) links.\n\n";
+    "'suede bag') — never vague terms like 'trendy outfit' — and keep the total strictly within budget in the " +
+    "brief's currency with [Shop <vendor>](url) links.\n\n";
   return (
     liveDirection +
     "CLIENT BRIEF — supplied live by Ensemble on every turn. " +

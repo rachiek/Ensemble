@@ -1497,13 +1497,44 @@ button.action-pill:hover { color: var(--ink); border-color: var(--line-strong); 
   width: 100%;
   transition: border-color 0.2s, background 0.2s;
 }
+.field--unit input,
+.field:has(> .unit) input {
+  padding-right: 54px;
+}
+.field input[type="number"]::-webkit-outer-spin-button,
+.field input[type="number"]::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+.field input[type="number"] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
 .field input:focus, .field select:focus, .field textarea:focus { border-color: var(--ink); background: #fff; }
 .field textarea { resize: vertical; min-height: 70px; line-height: 1.5; }
 .field .unit {
-  position: absolute; right: 11px; bottom: 10px;
-  font-size: 9px; color: var(--faint); font-style: normal; pointer-events: none;
+  position: absolute;
+  right: 12px;
+  bottom: 10px;
+  min-width: 28px;
+  text-align: right;
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  font-style: normal;
+  pointer-events: none;
+  user-select: none;
 }
-.field--block { margin-top: 14px; display: block; }
+.field--block { margin-top: 14px; display: flex; flex-direction: column; gap: 5px; }
+
+.msg__text[dir="auto"],
+.look-card__title[dir="auto"],
+.result-card__title[dir="auto"],
+.saved-row__title[dir="auto"],
+.size-row__title[dir="auto"],
+.look-tile__name[dir="auto"] {
+  unicode-bidi: plaintext;
+}
 
 .settings-actions { display: flex; align-items: center; gap: 8px; margin-top: 18px; flex-wrap: wrap; }
 .settings-note { font-size: 10.5px; color: var(--muted); line-height: 1.5; margin-top: 10px; }
@@ -1786,8 +1817,16 @@ button.action-pill:hover { color: var(--ink); border-color: var(--line-strong); 
   .field-grid--two { grid-template-columns: 1fr; }
   .look-grid { grid-template-columns: repeat(2, minmax(0,1fr)); }
   .look-grid--board { grid-template-columns: minmax(0, 1fr); }
-  .look-card__actions { flex-wrap: wrap; gap: 4px; }
-  .look-card__action { padding: 3px 7px; font-size: 8px; }
+  .look-card__actions { flex-wrap: wrap; gap: 6px; }
+  .look-card__action {
+    flex: 1 1 calc(50% - 3px);
+    min-height: 32px;
+    padding: 6px 8px;
+    font-size: 9px;
+    letter-spacing: 0.08em;
+    justify-content: center;
+  }
+  .look-card__action--save { margin-left: 0; flex-basis: 100%; }
   .look-empty__art i { width: 46px; height: 68px; }
   .size-row__title { max-width: 180px; }
   .vendor-form { grid-template-columns: 1fr 1fr; }

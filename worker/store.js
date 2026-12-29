@@ -11,6 +11,9 @@ export const DEFAULT_PROFILE = {
   inseam_cm: 76,
   shoulder_cm: 38,
   underbust_cm: 74,
+  shoe_size: "",
+  shoe_size_system: "EU",
+  age: null,
   fit: "regular",
   country: "IL",
   budget: 500,
@@ -179,10 +182,6 @@ export const COUNTRIES = {
         currency: "ILS",
         platform: "shopify",
       },
-      { name: "Edikted", domain: "edikted.com", currency: "USD", platform: "shopify" },
-      { name: "Motel Rocks", domain: "motelrocks.com", currency: "GBP", platform: "shopify" },
-      { name: "Brandy Melville", domain: "brandymelvilleusa.com", currency: "USD", platform: "shopify" },
-      { name: "Allbirds", domain: "allbirds.com", currency: "USD", platform: "shopify" },
     ],
   },
   US: {
@@ -370,17 +369,78 @@ export async function putDoc(env, key, value) {
   return value;
 }
 
-export async function loadProfile(env) {
+const SHOE_SYSTEMS = new Set(["EU", "US", "UK", "CM"]);
+
+export function defaultShoeSystem(country = "IL") {
+  return normalizeCountry(country) === "US" ? "US" : "EU";
+}
+
+export function normalizeShoeSystem(value, country = "IL") {
+  const code = String(value || "").trim().toUpperCase();
+  return SHOE_SYSTEMS.has(code) ? code : defaultShoeSystem(country);
+}
+
+export function defaultProfileForCountry(country = "IL") {
+  const code = normalizeCountry(country, "IL");
   const profile = clone(DEFAULT_PROFILE);
-  const stored = await doc(env, "profile", {});
-  if (stored && typeof stored === "object" && !Array.isArray(stored)) {
+  if (code === "US") {
+    profile.country = "US";
+    profile.currency = "USD";
+    profile.budget = 150;
+    profile.unit = "in";
+    profile.shoe_size_system = "US";
+  } else {
+    profile.country = "IL";
+    profile.currency = "ILS";
+    profile.budget = 500;
+    profile.unit = "cm";
+    profile.shoe_size_system = "EU";
+  }
+  return profile;
+}
+
+export async function initGuestProfile(env, geoCountry = "") {
+  if (env?._isOwner) return null;
+  const stored = await doc(env, "profile", null);
+  if (stored && typeof stored === "object" && !Array.isArray(stored) && Object.keys(stored).length > 0) {
+    return null;
+  }
+  const code = String(geoCountry || "").trim().toUpperCase() === "US" ? "US" : "IL";
+  if (code !== "US") return null;
+  const initial = defaultProfileForCountry("US");
+  initial.updated_at = Math.floor(Date.now() / 1000);
+  await putDoc(env, "profile", initial);
+  return initial;
+}
+
+export async function loadProfile(env) {
+  const stored = await doc(env, "profile", null);
+  const hasStored =
+    stored && typeof stored === "object" && !Array.isArray(stored) && Object.keys(stored).length > 0;
+  const fallbackCountry = hasStored
+    ? normalizeCountry(stored.country, "IL")
+    : !env?._isOwner && String(env?._geoCountry || "").trim().toUpperCase() === "US"
+      ? "US"
+      : "IL";
+  const profile = defaultProfileForCountry(fallbackCountry);
+  if (hasStored) {
     for (const [key, value] of Object.entries(stored)) {
       if (Object.prototype.hasOwnProperty.call(DEFAULT_PROFILE, key) || key === "updated_at") {
         profile[key] = value;
       }
     }
   }
-  profile.country = normalizeCountry(profile.country);
+  profile.country = normalizeCountry(profile.country, fallbackCountry);
+  profile.shoe_size = profile.shoe_size === null || profile.shoe_size === undefined
+    ? ""
+    : String(profile.shoe_size).trim();
+  profile.shoe_size_system = normalizeShoeSystem(profile.shoe_size_system, profile.country);
+  if (profile.age !== null && profile.age !== undefined && profile.age !== "") {
+    const numAge = Number(profile.age);
+    profile.age = Number.isFinite(numAge) && numAge > 0 ? Math.round(numAge) : null;
+  } else {
+    profile.age = null;
+  }
   return profile;
 }
 
@@ -389,7 +449,21 @@ export async function saveProfile(env, patch) {
   const previousCountry = normalizeCountry(profile.country);
   for (const [key, value] of Object.entries(patch || {})) {
     if (!Object.prototype.hasOwnProperty.call(DEFAULT_PROFILE, key)) continue;
-    profile[key] = key === "country" ? normalizeCountry(value, previousCountry) : value;
+    if (key === "country") {
+      profile[key] = normalizeCountry(value, previousCountry);
+    } else if (key === "shoe_size") {
+      profile[key] = value === null || value === undefined ? "" : String(value).trim();
+    } else if (key === "shoe_size_system") {
+      profile[key] = normalizeShoeSystem(value, profile.country);
+    } else if (key === "age") {
+      const n = Number(value);
+      profile[key] = value === null || value === "" || !Number.isFinite(n) || n <= 0 ? null : Math.round(n);
+    } else {
+      profile[key] = value;
+    }
+  }
+  if (!("shoe_size_system" in (patch || {})) && profile.country !== previousCountry && !profile.shoe_size) {
+    profile.shoe_size_system = defaultShoeSystem(profile.country);
   }
   profile.updated_at = Math.floor(Date.now() / 1000);
   await putDoc(env, "profile", profile);

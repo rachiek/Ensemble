@@ -61,9 +61,14 @@ function cardMarkup(item, index) {
   ]
     .filter(Boolean)
     .join(" · ");
+  const pillText = rec
+    ? rec.recommended === null || /^one size$/i.test(String(rec.size || ""))
+      ? rec.size
+      : `Size ${rec.size}`
+    : "Size —";
   const sizePill = rec
-    ? `<span class="size-pill ${low ? "size-pill--low" : ""}" title="${escapeHtml(sizeTitle)}">Size ${escapeHtml(
-        rec.size
+    ? `<span class="size-pill ${low ? "size-pill--low" : ""}" title="${escapeHtml(sizeTitle)}">${escapeHtml(
+        pillText
       )}</span>`
     : `<span class="size-pill" title="This piece has no size data">Size —</span>`;
   const image = imageTag(item.image, item.title);
@@ -99,9 +104,9 @@ function cardMarkup(item, index) {
           <span class="look-card__vendor">${escapeHtml(item.vendor || "")}</span>
           ${sizePill}
         </div>
-        <h3 class="look-card__title">${escapeHtml(item.title)}</h3>
+        <h3 class="look-card__title" dir="auto">${escapeHtml(item.title)}</h3>
         <div class="look-card__price-row">
-          <button type="button" class="look-card__price look-card__price--edit${item.price_overridden ? " is-overridden" : ""}" data-edit-price="${escapeHtml(item.id)}" data-price="${escapeHtml(String(item.price_override ?? item.original_price ?? item.price ?? 0))}" data-currency="${escapeHtml(item.original_currency || outfitCurrency())}" title="Edit price if it differs in store">${isFrom ? "<small>from</small> " : ""}${money(item.price, outfitCurrency())}</button>
+          <button type="button" class="look-card__price look-card__price--edit${item.price_overridden ? " is-overridden" : ""}" data-edit-price="${escapeHtml(item.id)}" data-price="${escapeHtml(String(item.price ?? 0))}" data-currency="${escapeHtml(outfitCurrency())}" title="Edit price if it differs in store">${isFrom ? "<small>from</small> " : ""}${money(item.price, outfitCurrency())}</button>
         </div>
         <div class="look-card__actions">
           ${shopAction}
@@ -180,7 +185,7 @@ function lookTileMarkup(look, activeId) {
           .slice(0, 4)
           .map(
             (src) =>
-              `<img src="${escapeHtml(src)}" alt="" loading="lazy" onerror="this.style.opacity=0" />`
+              `<img src="${escapeHtml(src)}" alt="" loading="lazy" onerror="var d=document.createElement('div');d.className='img-fallback';d.setAttribute('aria-hidden','true');d.textContent='◇';this.replaceWith(d);" />`
           )
           .join("")}</span>`
       : `<span class="look-tile__empty" aria-hidden="true">${escapeHtml(
@@ -193,7 +198,7 @@ function lookTileMarkup(look, activeId) {
     <div class="look-tile${look.id === activeId ? " is-active" : ""}" data-look-id="${escapeHtml(look.id)}">
       <button type="button" class="look-tile__open" data-load-look="${escapeHtml(look.id)}" title="Put ${title} back on the board">
         <span class="look-tile__frame">${image}${badge}</span>
-        <span class="look-tile__name">${title}</span>
+        <span class="look-tile__name" dir="auto">${title}</span>
         <span class="look-tile__meta">${pieces}${missing}</span>
       </button>
       <button type="button" class="look-tile__delete" data-delete-look="${escapeHtml(look.id)}" aria-label="Delete saved look ${title}" title="Delete saved look">×</button>
@@ -609,7 +614,7 @@ export function renderBoard() {
           .map((row) => {
             const low = row.confidence < 0.55;
             return `<div class="size-row">
-              <span class="size-row__title" title="${escapeHtml(row.title)}">${escapeHtml(row.title)}</span>
+              <span class="size-row__title" dir="auto" title="${escapeHtml(row.title)}">${escapeHtml(row.title)}</span>
               <span class="size-row__size ${low ? "low" : ""}">${escapeHtml(row.size)}</span>
               <span class="size-row__note">${escapeHtml(row.note || "")}${
                 row.alternate ? ` · also consider ${escapeHtml(row.alternate)}` : ""
@@ -688,7 +693,7 @@ async function clearBoard() {
 
 export async function editCardPrice(button) {
   const id = button.dataset.editPrice;
-  const currency = button.dataset.currency || "ILS";
+  const currency = button.dataset.currency || outfitCurrency();
   const raw = window.prompt(
     `Price you see in your store app (${currency}).\nLeave empty to go back to the live price.`,
     button.dataset.price || "",
@@ -701,13 +706,13 @@ export async function editCardPrice(button) {
     return;
   }
   try {
-    const result = await api.setPrice(id, value);
+    const result = await api.setPrice(id, value, currency);
     patch({
       ...(result.wardrobe ? { wardrobe: result.wardrobe } : {}),
       ...(result.outfit ? { outfit: result.outfit } : {}),
       ...(result.saved ? { saved: result.saved } : {}),
     });
-    toast(value > 0 ? `Price set to ${value} ${currency} — totals updated.` : "Live price restored.");
+    toast(value > 0 ? `Price set to ${money(value, currency)} — totals updated.` : "Live price restored.");
   } catch (error) {
     toast(error.message, true);
   }

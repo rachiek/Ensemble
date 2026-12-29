@@ -48,17 +48,23 @@ def present_item(item: dict, profile: dict) -> dict:
     # total. A manual price_override (the price in the client's signed-in
     # session, which anonymous APIs cannot reproduce) wins over both.
     rec = serialised.get("size_recommendation") or {}
-    size_price = _size_price_for(item, rec.get("size"))
+    rec_size = "" if rec.get("recommended") is None else (rec.get("size") or "")
+    size_price = _size_price_for(item, rec_size)
     override = float(item.get("price_override") or 0)
     if override <= 0:
         override = 0.0
+    override_currency = (
+        str(item.get("price_override_currency") or source).upper()
+        if override > 0 else source
+    )
     headline = override if override > 0 else top
+    headline_currency = override_currency if override > 0 else source
 
     serialised["original_price"] = _money(top)
     serialised["original_currency"] = source
-    serialised["price"] = money.convert(headline, source, target)
+    serialised["price"] = money.convert(headline, headline_currency, target)
     serialised["currency"] = target
-    serialised["from_price"] = money.convert(headline, source, target) if top > 0 else None
+    serialised["from_price"] = money.convert(headline, headline_currency, target) if top > 0 else None
     serialised["size_price"] = (
         money.convert(size_price, source, target)
         if size_price > 0 and not override else None
@@ -67,11 +73,11 @@ def present_item(item: dict, profile: dict) -> dict:
     serialised["price_is_from"] = not override and _price_varies_by_size(item)
     serialised["price_overridden"] = bool(override)
     serialised["price_override"] = _money(override) if override else None
+    serialised["price_override_currency"] = override_currency if override else ""
 
-    domain = str(item.get("domain") or "").lower()
-    serialised["can_cart"] = bool(domain) and not domain.endswith("shein.com")
+    serialised["can_cart"] = cart.supports_direct_cart(item)
     serialised["cart_url"] = (
-        cart.link_for_item(serialised, rec.get("size", ""))
+        cart.link_for_item(serialised, rec_size)
         if serialised["can_cart"] else ""
     )
     return serialised
@@ -119,9 +125,11 @@ def outfit_payload(profile: dict) -> dict:
                 "title": item["title"],
                 "vendor": item["vendor"],
                 "size": rec["size"],
+                "recommended": rec.get("recommended", rec["size"]),
                 "alternate": rec.get("alternate", ""),
                 "confidence": rec["confidence"],
                 "note": rec["note"],
+                "basis": rec.get("basis", ""),
             })
 
     return {
@@ -184,26 +192,31 @@ def compact_wardrobe(profile: dict, limit: int = 40) -> List[dict]:
     compact = []
     for item in entries:
         rec = sizing.recommend(item, profile)
-        size_price = _size_price_for(item, rec["size"] if rec else None)
+        rec_size = "" if (not rec or rec.get("recommended") is None) else rec.get("size")
+        size_price = _size_price_for(item, rec_size)
+        source = str(item.get("currency") or "USD").upper()
         top = float(item.get("price") or 0)
         override = float(item.get("price_override") or 0)
         if override <= 0:
             override = 0.0
+        override_currency = (
+            str(item.get("price_override_currency") or source).upper()
+            if override > 0 else source
+        )
         headline = override if override > 0 else top
+        headline_currency = override_currency if override > 0 else source
         compact.append({
             "id": item["id"],
             "title": item["title"],
             "vendor": item["vendor"],
-            "price": money.convert(
-                headline, item.get("currency") or "USD", target
-            ),
+            "price": money.convert(headline, headline_currency, target),
             "currency": target,
             "from_price": (
-                money.convert(headline, item.get("currency") or "USD", target)
+                money.convert(headline, headline_currency, target)
                 if top > 0 else None
             ),
             "size_price": (
-                money.convert(size_price, item.get("currency") or "USD", target)
+                money.convert(size_price, source, target)
                 if size_price > 0 and not override else None
             ),
             "price_is_from": not override and _price_varies_by_size(item),

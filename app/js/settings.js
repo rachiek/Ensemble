@@ -6,9 +6,13 @@ import {
   start as p2bStart,
   stop as p2bStop,
 } from "./p2b-chat.js";
-import { emit, hydrate, onChange, patch, state } from "./state.js";
+import { beginProfileEdit, emit, endProfileEdit, hydrate, onChange, patch, state } from "./state.js";
 
 const COUNTRY_NAMES = { IL: "Israel", US: "United States" };
+const COUNTRY_DEFAULTS = {
+  IL: { currency: "ILS", budget: 500 },
+  US: { currency: "USD", budget: 150 },
+};
 
 let providerDefaults = {};
 let imageModels = {};
@@ -37,9 +41,16 @@ async function switchCountry(event) {
     syncCountrySwitch();
     return;
   }
+  const prevDefaults = COUNTRY_DEFAULTS[current] || COUNTRY_DEFAULTS.IL;
+  const nextDefaults = COUNTRY_DEFAULTS[next] || COUNTRY_DEFAULTS.IL;
+  const payload = { country: next, currency: nextDefaults.currency };
+  if (Number(state.profile?.budget) === prevDefaults.budget) {
+    payload.budget = nextDefaults.budget;
+  }
   select.disabled = true;
+  beginProfileEdit();
   try {
-    const result = await api.saveProfile({ country: next });
+    const result = await api.saveProfile(payload);
     patch({
       profile: result.profile,
       wardrobe: result.wardrobe,
@@ -47,14 +58,19 @@ async function switchCountry(event) {
       saved: result.saved,
       vendors: result.vendors ?? state.vendors,
     });
+    const budgetUnit = document.getElementById("budget-modal-unit");
+    if (budgetUnit) budgetUnit.textContent = result.profile?.currency || nextDefaults.currency;
+    syncCurrencySwitch();
     renderVendors();
-    toast(`Shops switched to ${COUNTRY_NAMES[next] || next}.`);
+    toast(`Shops switched to ${COUNTRY_NAMES[next] || next} (${result.profile?.currency || nextDefaults.currency}).`);
   } catch (error) {
     select.value = current;
     toast(error.message, true);
   } finally {
+    endProfileEdit();
     select.disabled = false;
     syncCountrySwitch();
+    syncCurrencySwitch();
   }
 }
 
@@ -67,6 +83,7 @@ async function switchCurrency(event) {
     return;
   }
   select.disabled = true;
+  beginProfileEdit();
   try {
     const result = await api.saveProfile({ currency: next });
     patch({ profile: result.profile, wardrobe: result.wardrobe, outfit: result.outfit, saved: result.saved });
@@ -77,6 +94,7 @@ async function switchCurrency(event) {
     select.value = current;
     toast(error.message, true);
   } finally {
+    endProfileEdit();
     select.disabled = false;
     syncCurrencySwitch();
   }

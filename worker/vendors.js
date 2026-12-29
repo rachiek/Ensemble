@@ -7,6 +7,7 @@ import {
   loadVendors,
   loadWardrobe,
   normalizeCountry,
+  registryStore,
   saveSaved,
   saveWardrobe,
   vendorsForCountry,
@@ -2351,16 +2352,19 @@ export async function addItem(env, ref, vendor = "") {
  * (coupons, estimated discounts, A/B buckets) that its anonymous API never
  * returns, so a manual override closes that gap. Pass 0/null to clear.
  */
-export async function setPriceOverride(env, itemId, price) {
+export async function setPriceOverride(env, itemId, price, currency = "") {
   const wardrobe = await loadWardrobe(env);
   const item = wardrobe.items[itemId];
   if (!item) throw new Error("That piece is not in the wardrobe.");
   const value = Math.round(Number(price || 0) * 100) / 100;
   if (value > 0) {
+    const cleanCurrency = String(currency || item.currency || "ILS").trim().toUpperCase();
     item.price_override = value;
+    item.price_override_currency = /^[A-Z]{3}$/.test(cleanCurrency) ? cleanCurrency : String(item.currency || "ILS").toUpperCase();
     item.price_overridden_at = Date.now();
   } else {
     delete item.price_override;
+    delete item.price_override_currency;
     delete item.price_overridden_at;
   }
   wardrobe.items[itemId] = item;
@@ -2381,7 +2385,9 @@ export async function removeItem(env, itemId) {
 }
 
 export async function fetchVariants(domain, handle) {
-  if (isHm(domain) || isTerminalX(domain)) return [];
+  if (isShein(domain) || isHm(domain) || isTerminalX(domain)) return [];
+  const reg = registryStore(domain);
+  if (reg && reg.platform && reg.platform !== "shopify") return [];
   try {
     const { data } = await fetchShopifyJson(
       `https://${domain}/products/${encodeURIComponent(handle)}.js`,

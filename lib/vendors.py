@@ -2321,7 +2321,7 @@ def add_item(ref: str, vendor: str = "") -> dict:
     return fetch_product(ref, vendor)
 
 
-def set_price_override(item_id: str, price) -> dict:
+def set_price_override(item_id: str, price, currency: str = "") -> dict:
     """Pin a piece to the price seen in the client's signed-in store session.
 
     SHEIN shows logged-in browsers personalised prices (coupons, estimated
@@ -2334,10 +2334,16 @@ def set_price_override(item_id: str, price) -> dict:
         raise ValueError("That piece is not in the wardrobe.")
     value = round(float(price or 0), 2)
     if value > 0:
+        clean_currency = str(currency or item.get("currency") or "ILS").strip().upper()
         item["price_override"] = value
+        item["price_override_currency"] = (
+            clean_currency if len(clean_currency) == 3 and clean_currency.isalpha()
+            else str(item.get("currency") or "ILS").upper()
+        )
         item["price_overridden_at"] = int(time.time() * 1000)
     else:
         item.pop("price_override", None)
+        item.pop("price_override_currency", None)
         item.pop("price_overridden_at", None)
     wardrobe["items"][item_id] = item
     store.save_wardrobe(wardrobe)

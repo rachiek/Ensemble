@@ -115,8 +115,10 @@ export function truncate(value, length = 46) {
 }
 
 export function imageTag(src, alt, className = "") {
+  const initial = escapeHtml((String(alt || "?").trim() || "?").slice(0, 1).toUpperCase());
+  const cls = className ? ` ${escapeHtml(className)}` : "";
   if (!src) {
-    return `<div class="img-fallback ${className}" aria-hidden="true">${escapeHtml((alt || "?").slice(0, 1))}</div>`;
+    return `<div class="img-fallback${cls}" aria-hidden="true">${initial}</div>`;
   }
-  return `<img class="${className}" src="${escapeHtml(src)}" alt="${escapeHtml(alt)}" loading="lazy" onerror="this.style.opacity=0" />`;
+  return `<img class="${escapeHtml(className)}" src="${escapeHtml(src)}" alt="${escapeHtml(alt)}" loading="lazy" data-fallback-letter="${initial}" onerror="var d=document.createElement('div');d.className='img-fallback${cls}';d.setAttribute('aria-hidden','true');d.textContent=this.dataset.fallbackLetter||'?';this.replaceWith(d);" />`;
 }

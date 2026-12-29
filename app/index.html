@@ -82,7 +82,7 @@
       </div>
 
       <form class="composer" id="composer" autocomplete="off">
-        <textarea id="chat-input" rows="1" placeholder="Ask for a look, a colour, a second opinion…" maxlength="1600"></textarea>
+        <textarea id="chat-input" dir="auto" rows="1" placeholder="Ask for a look, a colour, a second opinion…" maxlength="1600"></textarea>
         <button type="submit" id="chat-send" class="composer__send" aria-label="Send message">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
             <path d="M4 12h15M13 6l6 6-6 6"/>
@@ -109,7 +109,7 @@
           <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
             <circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>
           </svg>
-          <input id="search-input" type="search" placeholder="Search stores or paste a product link…" />
+          <input id="search-input" dir="auto" type="search" placeholder="Search stores or paste a product link…" />
           <select id="search-vendor" aria-label="Store"><option value="">All stores</option></select>
           <button type="submit" id="search-submit" class="btn btn--ink btn--sm">Search</button>
         </form>
@@ -145,12 +145,12 @@
         <div class="saved-cart is-hidden" id="saved-cart">
           <div class="saved-cart__total">
             <span class="meta-label">Total to buy</span>
-            <strong id="saved-total">₪0</strong>
+            <strong id="saved-total">—</strong>
           </div>
           <button class="btn btn--ghost btn--sm" id="btn-clear-saved">Clear saved pieces</button>
         </div>
 
-        <p class="visitor-hint" id="visitor-hint">Saved in this browser · Sign in coming soon</p>
+        <p class="visitor-hint" id="visitor-hint">Saved to your private session</p>
       </div>
     </div>
   </section>
@@ -197,7 +197,7 @@
         <div class="budget-block">
           <div class="budget-block__top">
             <span class="meta-label">Outfit total</span>
-            <span class="budget-block__figures"><strong id="budget-total">₪0</strong><span id="budget-limit">no budget set</span></span>
+            <span class="budget-block__figures"><strong id="budget-total">—</strong><span id="budget-limit">no budget set</span></span>
           </div>
           <div class="budget-track"><i id="budget-bar" style="width:0%"></i></div>
           <p class="budget-caption" id="budget-caption">No cap yet — set a budget.</p>
@@ -265,18 +265,20 @@
             <option value="fitted">Close to the body</option>
             <option value="regular">True to size</option>
             <option value="relaxed">Relaxed</option>
+            <option value="oversized">Oversized</option>
           </select>
         </label>
       </div>
 
       <div class="field-grid" id="measurement-fields">
-        <label class="field"><span>Height</span><input type="number" step="0.1" data-measure="height_cm" /><i class="unit">cm</i></label>
-        <label class="field"><span>Bust / chest</span><input type="number" step="0.1" data-measure="bust_cm" /><i class="unit">cm</i></label>
-        <label class="field"><span>Waist</span><input type="number" step="0.1" data-measure="waist_cm" /><i class="unit">cm</i></label>
-        <label class="field"><span>Hips</span><input type="number" step="0.1" data-measure="hips_cm" /><i class="unit">cm</i></label>
-        <label class="field"><span>Inseam</span><input type="number" step="0.1" data-measure="inseam_cm" /><i class="unit">cm</i></label>
-        <label class="field"><span>Shoulder</span><input type="number" step="0.1" data-measure="shoulder_cm" /><i class="unit">cm</i></label>
-        <label class="field"><span>Underbust</span><input type="number" step="0.1" data-measure="underbust_cm" /><i class="unit">cm</i></label>
+        <label class="field field--unit"><span>Height</span><input type="number" step="0.1" data-measure="height_cm" /><i class="unit">cm</i></label>
+        <label class="field field--unit"><span>Bust / chest</span><input type="number" step="0.1" data-measure="bust_cm" /><i class="unit">cm</i></label>
+        <label class="field field--unit"><span>Waist</span><input type="number" step="0.1" data-measure="waist_cm" /><i class="unit">cm</i></label>
+        <label class="field field--unit"><span>Hips</span><input type="number" step="0.1" data-measure="hips_cm" /><i class="unit">cm</i></label>
+        <label class="field field--unit"><span>Inseam</span><input type="number" step="0.1" data-measure="inseam_cm" /><i class="unit">cm</i></label>
+        <label class="field field--unit"><span>Shoulder</span><input type="number" step="0.1" data-measure="shoulder_cm" /><i class="unit">cm</i></label>
+        <label class="field field--unit"><span>Underbust</span><input type="number" step="0.1" data-measure="underbust_cm" /><i class="unit">cm</i></label>
+        <label class="field field--unit"><span>Shoe size</span><input type="text" inputmode="decimal" data-shoe-size placeholder="38" /><i class="unit" id="shoe-size-unit">EU</i></label>
       </div>
 
       <label class="field field--block"><span>What you love <em>optional</em></span>
@@ -307,7 +309,7 @@
     </div>
 
     <form id="budget-form" class="modal__body">
-      <label class="field field--block"><span>Spend per outfit</span>
+      <label class="field field--block field--unit"><span>Spend per outfit</span>
         <input id="budget-amount" type="number" step="1" min="0" inputmode="numeric" />
         <i class="unit" id="budget-modal-unit">ILS</i>
       </label>

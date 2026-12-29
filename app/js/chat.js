@@ -1,6 +1,6 @@
 import { api } from "./api.js";
 import { escapeHtml, formatMessage, toast, truncate } from "./dom.js";
-import { onChange, patch, state } from "./state.js";
+import { onChange, patch, profileEditState, state } from "./state.js";
 import {
   refresh as p2bRefresh,
   resetConversation as p2bReset,
@@ -90,7 +90,7 @@ function messageMarkup(message) {
     return `<div class="msg msg--user">
       <div class="msg__body">
         <span class="msg__label">You</span>
-        <div class="msg__text">${formatMessage(message.content)}</div>
+        <div class="msg__text" dir="auto">${formatMessage(message.content)}</div>
       </div>
     </div>`;
   }
@@ -99,7 +99,7 @@ function messageMarkup(message) {
     <span class="msg__avatar" aria-hidden="true">E</span>
     <div class="msg__body">
       <span class="msg__label">Ensemble</span>
-      <div class="msg__text">${formatMessage(body)}</div>
+      <div class="msg__text" dir="auto">${formatMessage(body)}</div>
       ${actionPills(message.actions)}
       ${suggestionPills(suggestions)}
     </div>
@@ -117,7 +117,7 @@ function noticeMarkup(title, text, retry = false) {
     <span class="msg__avatar" aria-hidden="true">E</span>
     <div class="msg__body">
       <span class="msg__label">${escapeHtml(title)}</span>
-      <div class="msg__text">${escapeHtml(text)}</div>
+      <div class="msg__text" dir="auto">${escapeHtml(text)}</div>
       ${actions ? `<div class="msg__actions">${actions}</div>` : ""}
     </div>
   </div>`;
@@ -212,21 +212,40 @@ function autoGrow(textarea) {
   textarea.style.height = `${Math.min(150, textarea.scrollHeight)}px`;
 }
 
+function isEditingProfileModal() {
+  for (const id of ["modal-profile", "modal-budget", "modal-settings"]) {
+    if (document.getElementById(id)?.classList.contains("is-open")) return true;
+  }
+  return false;
+}
+
 async function syncBoard() {
   if (syncing) {
     syncAgain = true;
     return;
   }
   syncing = true;
+  const startEdit = profileEditState();
   try {
     const data = await api.state();
+    const endEdit = profileEditState();
+    const editInterrupted =
+      endEdit.active ||
+      endEdit.version !== startEdit.version ||
+      Date.now() - endEdit.lastEditAt < 2000;
+    if (editInterrupted) {
+      // A local profile/currency/budget edit ran while this background poll was
+      // in flight — do not clobber the user's newer currency or profile state.
+      return;
+    }
+    const editingModal = isEditingProfileModal();
     patch({
-      profile: data.profile,
+      ...(editingModal ? {} : { profile: data.profile }),
       wardrobe: data.wardrobe,
       outfit: data.outfit,
       saved: data.saved,
       ...(data.looks ? { looks: data.looks } : {}),
-      ...(data.vendors ? { vendors: data.vendors } : {}),
+      ...(data.vendors && !editingModal ? { vendors: data.vendors } : {}),
       ...(data.settings ? { settings: data.settings } : {}),
     });
   } catch (error) {
@@ -319,6 +338,8 @@ async function sendMessage(text) {
       wardrobe: result.wardrobe,
       outfit: result.outfit,
       profile: result.profile,
+      ...(result.saved ? { saved: result.saved } : {}),
+      ...(result.vendors ? { vendors: result.vendors } : {}),
     });
   } catch (error) {
     // Roll back the optimistic message so the thread matches the server.

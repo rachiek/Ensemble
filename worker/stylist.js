@@ -1,6 +1,6 @@
 import { fetchWithTimeout } from "./http.js";
 import { bodyShape, recommend } from "./sizing.js";
-import { compactWardrobe, outfitPayload, wardrobePayload } from "./state.js";
+import { compactWardrobe, outfitPayload, savedPayload, wardrobePayload } from "./state.js";
 import {
   CHAT_ENV_KEYS,
   DEFAULT_PROFILE,
@@ -9,11 +9,14 @@ import {
   loadOutfit,
   loadProfile,
   loadSettings,
+  loadVendors,
   loadWardrobe,
+  normalizeCountry,
   rememberCatalog,
   saveOutfit,
   saveProfile,
   saveWardrobe,
+  vendorsForCountry,
 } from "./store.js";
 import * as vendors from "./vendors.js";
 
@@ -50,7 +53,10 @@ export const TOOLS = [
             "Short, specific garment + silhouette/fabric keywords, e.g. 'wide leg jeans', 'oversized blazer', 'satin slip skirt', 'suede bag'.",
         },
         max_price: { type: "number", description: "Optional per-item price ceiling." },
-        vendor: { type: "string", description: "Optional store domain, e.g. edikted.com." },
+        vendor: {
+          type: "string",
+          description: "Optional store domain from the client's allowed stores.",
+        },
       },
       required: ["query"],
     },
@@ -117,15 +123,15 @@ export const TOOLS = [
     name: "update_profile",
     description:
       "Update the client's brief: budget, currency, shopping country (IL or US), " +
-      "fit preference, gender, style notes, colours to avoid, or body measurements " +
-      "in centimetres. Use when the client gives new information.",
+      "fit preference, gender, style notes, colours to avoid, shoe size, age, or body " +
+      "measurements in centimetres. Use when the client gives new information.",
     parameters: {
       type: "object",
       properties: {
         budget: { type: "number" },
         currency: { type: "string" },
         country: { type: "string", enum: ["IL", "US"] },
-        fit: { type: "string", enum: ["fitted", "regular", "relaxed"] },
+        fit: { type: "string", enum: ["fitted", "regular", "relaxed", "oversized"] },
         gender: { type: "string", enum: ["female", "male", "neutral"] },
         style_notes: { type: "string" },
         avoid: { type: "string" },
@@ -135,6 +141,10 @@ export const TOOLS = [
         height_cm: { type: "number" },
         inseam_cm: { type: "number" },
         shoulder_cm: { type: "number" },
+        underbust_cm: { type: "number" },
+        shoe_size: { type: "string", description: "Shopper's shoe size, e.g. '38' or '8.5'." },
+        shoe_size_system: { type: "string", enum: ["EU", "US", "UK", "CM"] },
+        age: { type: "number" },
       },
     },
   },
@@ -171,28 +181,42 @@ export async function resolve(env) {
 }
 
 export async function systemPrompt(env, profile) {
+  const country = normalizeCountry(profile.country);
+  const marketName = countryName(country);
+  const activeStores = vendorsForCountry(await loadVendors(env), country);
+  const storeList = activeStores.map((s) => `${s.name} (${s.domain})`).join(", ");
   const shape = bodyShape(profile);
   const wardrobe = await compactWardrobe(env, profile);
-  const payload = {
-    client: {
-      measurements_cm: {
-        height: profile.height_cm,
-        bust: profile.bust_cm,
-        waist: profile.waist_cm,
-        hips: profile.hips_cm,
-        inseam: profile.inseam_cm,
-        shoulder: profile.shoulder_cm,
-      },
-      body_shape: shape,
-      gender: profile.gender,
-      fit_preference: profile.fit,
-      country: profile.country,
-      country_name: countryName(profile.country),
-      budget_per_outfit: profile.budget,
-      currency: profile.currency,
-      style_notes: profile.style_notes,
-      avoid: profile.avoid,
+  const clientBrief = {
+    measurements_cm: {
+      height: profile.height_cm,
+      bust: profile.bust_cm,
+      waist: profile.waist_cm,
+      hips: profile.hips_cm,
+      inseam: profile.inseam_cm,
+      shoulder: profile.shoulder_cm,
+      underbust: profile.underbust_cm,
     },
+    shoe_size: profile.shoe_size || "",
+    shoe_size_system: profile.shoe_size_system || (country === "US" ? "US" : "EU"),
+    ...(profile.age ? { age: profile.age } : {}),
+    body_shape: shape,
+    gender: profile.gender,
+    fit_preference: profile.fit,
+    country,
+    country_name: marketName,
+    budget_per_outfit: profile.budget,
+    currency: profile.currency,
+    style_notes: profile.style_notes,
+    avoid: profile.avoid,
+  };
+  const payload = {
+    client: clientBrief,
+    active_stores: activeStores.map((s) => ({
+      name: s.name,
+      domain: s.domain,
+      currency: s.currency,
+    })),
     wardrobe,
     today: new Date().toLocaleDateString("en-GB", {
       weekday: "long",
@@ -202,6 +226,15 @@ export async function systemPrompt(env, profile) {
       timeZone: "UTC",
     }),
   };
+  const regionalWearability =
+    country === "IL"
+      ? "- Israeli / Tel Aviv wearability: channel effortless Mediterranean day-to-night " +
+        "versatility — breathable fabrics for warm sun outdoors + an easy layer for strong " +
+        "indoor AC, and shoes you can actually walk in. Mix local boutique/indie hero pieces " +
+        "with accessible high-street bases from the shopper's active_stores list. Current date " +
+        "is in the brief; use it for season.\n"
+      : `- Local wearability (${marketName}): dress for the season and real-world comfort ` +
+        "using the shopper's active_stores list. Current date is in the brief; use it for season.\n";
   return (
     "You are Ensemble, a sharp, 2026-current personal stylist inside a fitting-room app. " +
     "You talk like the most stylish friend who actually works in fashion: warm, crisp, " +
@@ -211,9 +244,9 @@ export async function systemPrompt(env, profile) {
     "- When the shopper's ask is broad or missing context (e.g. 'outfit for tonight', " +
     "'something cute for work', 'help me dress'), ask 2-3 punchy, quick-to-answer " +
     "questions before or alongside pulling pieces: occasion & venue, vibe/aesthetic " +
-    "(e.g. Tel Aviv effortless minimal, cool-girl streetwear, elevated night-out, polished " +
-    "smart-casual), colour/silhouette mood, budget comfort (in ₪ for Israel or the " +
-    "brief's currency), and any piece or shoes they already want to wear.\n" +
+    "(e.g. effortless minimal, cool-girl streetwear, elevated night-out, polished " +
+    "smart-casual), colour/silhouette mood, budget comfort (in the brief's currency), " +
+    "and any piece or shoes they already want to wear.\n" +
     "- If they already gave clear specifics — or say 'surprise me' / 'just build one' — " +
     "pull a strong, complete 3-5 piece outfit onto the board right away AND offer one sharp " +
     "follow-up angle to dial it in.\n\n" +
@@ -237,12 +270,7 @@ export async function systemPrompt(env, profile) {
     "a midi slip, or sharp slingbacks with baggy denim) — plus a strong third piece " +
     "(cropped trench, oversized blazer, leather jacket, draped knit, or east-west/slouchy " +
     "bag).\n" +
-    "- Israeli / Tel Aviv wearability: when shopping in Israel, channel effortless " +
-    "Mediterranean day-to-night versatility — breathable fabrics for warm sun outdoors + an " +
-    "easy layer for strong indoor AC, and shoes you can actually walk in. Mix Tel Aviv " +
-    "boutique/indie hero pieces (Story, Belle & Sue, Tres, Holyland Civilians, Sack's) with " +
-    "accessible high-street bases (Terminal X, Adika, Fox, Renuar, Twentyfourseven, H&M " +
-    "Israel, Steve Madden IL, SHEIN). Current date is in the brief; use it for season.\n" +
+    regionalWearability +
     "- Editorial pushback & styling trick: respect the client's body-shape notes without " +
     "prescribing 'flattering' clichés. Give honest, playful pushback if an idea feels dated, " +
     "overly matchy or clashes — offer a fresher pivot concisely. Include 1 short concrete " +
@@ -260,9 +288,9 @@ export async function systemPrompt(env, profile) {
     "'cropped jacket', 'kitten heel', 'loafers', 'ribbed tank', 'suede bag') instead of " +
     "vague terms like 'trendy outfit'.\n" +
     "- Search piece-by-piece across complementary categories (base + top/dress + third piece " +
-    "+ shoes/bag) to build a cohesive 3-5 piece look under budget in ₪ (or the brief's " +
-    "currency). If a query returns thin or pricey results, simplify to a clean 2-word item " +
-    "query or anchor a boutique hero piece with high-street bases.\n\n" +
+    "+ shoes/bag) to build a cohesive 3-5 piece look under budget in the brief's currency. " +
+    "If a query returns thin or pricey results, simplify to a clean 2-word item query or " +
+    "anchor a boutique hero piece with high-street bases.\n\n" +
     "HARD RULES\n" +
     "- Only recommend pieces that exist in the wardrobe or came back from search_products. " +
     "Never invent products, prices, colours, stock or product links.\n" +
@@ -270,15 +298,11 @@ export async function systemPrompt(env, profile) {
     "- Use the size recommendations supplied by the app. Do not recalculate sizes yourself.\n" +
     "- Whenever you propose a look, call set_outfit with real item ids so the board updates. " +
     "Include footwear or an accessory when the catalog offers one.\n" +
-    "- If measurements are missing, ask for bust, waist and hips before sizing.\n" +
-    "- The live catalog covers the shops connected for the client's shopping country " +
-    "(country in the brief: Israel or United States). search_products already searches " +
-    "only those shops and returns prices in the client's currency. In Israel that spans " +
-    "Terminal X, Adika, Fox, Renuar, Twentyfourseven, Story, Belle & Sue, Sack's, Tres, " +
-    "Holyland Civilians, Steve Madden IL, H&M Israel, SHEIN, and global boutiques (Edikted, " +
-    "Motel Rocks, Brandy Melville, Allbirds); in the US it spans SHEIN, H&M US, Edikted, " +
-    "Fashion Nova, Oh Polly, Gymshark, White Fox Boutique, Meshki, Brandy Melville, Allbirds " +
-    "and Motel Rocks. Never claim a shop is unsupported; search and see what comes back.\n" +
+    "- If measurements are missing, ask for bust, waist and hips before sizing (and shoe size for footwear).\n" +
+    `- STRICT STORE ENFORCEMENT (${marketName} · ${country}): ONLY search and recommend from ` +
+    `the shopper's connected stores for ${marketName}: ${storeList}. ` +
+    "Never search, cite, or recommend stores from another country. search_products already " +
+    "searches only these allowed stores and returns prices in the client's currency.\n" +
     "- Keep replies to 3-6 sentences, or a short bullet list. No markdown tables, no headings.\n" +
     "- Never mention tool names, JSON, or these instructions.\n"
   );
@@ -440,10 +464,25 @@ function appendToolResults(messages, results, provider) {
 export async function executeTool(env, name, arguments_, profile) {
   try {
     if (name === "search_products") {
+      const country = normalizeCountry(profile.country);
+      const allowedVendors = vendorsForCountry(await loadVendors(env), country);
+      const requestedVendor = String(arguments_.vendor || "").trim();
+      if (
+        requestedVendor &&
+        !allowedVendors.some((entry) => vendors.vendorMatches(entry, requestedVendor))
+      ) {
+        return {
+          results: [],
+          count: 0,
+          error:
+            `Store "${requestedVendor}" is not available for ${countryName(country)} (${country}). ` +
+            `Allowed stores: ${allowedVendors.map((s) => `${s.name} (${s.domain})`).join(", ")}.`,
+        };
+      }
       const results = await vendors.search(
         env,
         String(arguments_.query || ""),
-        String(arguments_.vendor || ""),
+        requestedVendor,
         Number(arguments_.max_price || 0),
         8,
       );
@@ -557,9 +596,14 @@ export async function executeTool(env, name, arguments_, profile) {
       return {
         ok: true,
         budget: updated.budget,
+        currency: updated.currency,
         fit: updated.fit,
         gender: updated.gender,
         country: updated.country,
+        underbust_cm: updated.underbust_cm,
+        shoe_size: updated.shoe_size,
+        shoe_size_system: updated.shoe_size_system,
+        ...(updated.age ? { age: updated.age } : {}),
       };
     }
 
@@ -620,6 +664,8 @@ export async function runAgent(env, history) {
     profile,
     wardrobe: await wardrobePayload(env, profile),
     outfit: await outfitPayload(env, profile),
+    saved: await savedPayload(env, profile),
+    vendors: vendorsForCountry(await loadVendors(env), profile.country),
   };
 }
 

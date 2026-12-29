@@ -23,13 +23,19 @@ function rowMarkup(item) {
   const isFrom = Boolean(item.price_is_from);
   const sizeDiffers =
     rec && sizePrice > 0 && Math.abs(sizePrice - Number(item.price || 0)) >= 0.01;
+  const storeName = item.vendor || item.vendor_name || "the store";
   const sizeTitle = [
     rec?.note || "",
-    sizeDiffers ? `Size ${rec.size} at SHEIN: ${money(sizePrice, savedCurrency())}` : "",
+    sizeDiffers ? `Size ${rec.size} at ${storeName}: ${money(sizePrice, savedCurrency())}` : "",
     isFrom ? "Price varies by size" : "",
   ]
     .filter(Boolean)
     .join(" · ");
+  const pillText = rec
+    ? rec.recommended === null || /^one size$/i.test(String(rec.size || ""))
+      ? rec.size
+      : `Size ${rec.size}`
+    : "";
   const image = imageTag(item.image, item.title);
   const linkedImage = item.url
     ? `<a class="saved-row__img" href="${escapeHtml(item.url)}" target="_blank" rel="noopener noreferrer" aria-label="Shop ${escapeHtml(
@@ -43,12 +49,12 @@ function rowMarkup(item) {
         <span class="saved-row__vendor">${escapeHtml(item.vendor || item.domain || "")}${
           item.category ? ` · ${escapeHtml(item.category)}` : ""
         }</span>
-        <h3 class="saved-row__title">${escapeHtml(item.title)}</h3>
+        <h3 class="saved-row__title" dir="auto">${escapeHtml(item.title)}</h3>
         <div class="saved-row__line">
-          <button type="button" class="saved-row__price look-card__price--edit${item.price_overridden ? " is-overridden" : ""}" data-edit-price="${escapeHtml(item.id)}" data-price="${escapeHtml(String(item.price_override ?? item.original_price ?? item.price ?? 0))}" data-currency="${escapeHtml(item.original_currency || savedCurrency())}" title="Set the price you see in your SHEIN app">${isFrom ? "<small>from</small> " : ""}${money(item.price, savedCurrency())}</button>
+          <button type="button" class="saved-row__price look-card__price--edit${item.price_overridden ? " is-overridden" : ""}" data-edit-price="${escapeHtml(item.id)}" data-price="${escapeHtml(String(item.price ?? 0))}" data-currency="${escapeHtml(savedCurrency())}" title="Set the price you see at ${escapeHtml(storeName)}">${isFrom ? "<small>from</small> " : ""}${money(item.price, savedCurrency())}</button>
           ${
             rec
-              ? `<span class="size-pill" title="${escapeHtml(sizeTitle)}">Size ${escapeHtml(rec.size)}</span>`
+              ? `<span class="size-pill" title="${escapeHtml(sizeTitle)}">${escapeHtml(pillText)}</span>`
               : ""
           }
         </div>

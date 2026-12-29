@@ -30,7 +30,10 @@ DEFAULT_PROFILE = {
     "inseam_cm": 76,
     "shoulder_cm": 38,
     "underbust_cm": 74,
-    "fit": "regular",          # fitted | regular | relaxed
+    "shoe_size": "",
+    "shoe_size_system": "EU",
+    "age": None,
+    "fit": "regular",          # fitted | regular | relaxed | oversized
     "country": "IL",           # IL | US — which shops search fans out over
     "budget": 500,
     "currency": "ILS",
@@ -133,11 +136,6 @@ COUNTRIES = {
             {"name": "Tres", "domain": "trestlv.com", "currency": "ILS", "platform": "shopify"},
             {"name": "Holyland Civilians", "domain": "holylandcivilians.com", "currency": "ILS",
              "platform": "shopify"},
-            {"name": "Edikted", "domain": "edikted.com", "currency": "USD", "platform": "shopify"},
-            {"name": "Motel Rocks", "domain": "motelrocks.com", "currency": "GBP", "platform": "shopify"},
-            {"name": "Brandy Melville", "domain": "brandymelvilleusa.com", "currency": "USD",
-             "platform": "shopify"},
-            {"name": "Allbirds", "domain": "allbirds.com", "currency": "USD", "platform": "shopify"},
         ],
     },
     "US": {
@@ -288,21 +286,88 @@ def write(name: str, value: Any) -> Any:
     return value
 
 
-def load_profile() -> dict:
+_SHOE_SYSTEMS = {"EU", "US", "UK", "CM"}
+
+
+def default_shoe_system(country: str = "IL") -> str:
+    return "US" if normalize_country(country) == "US" else "EU"
+
+
+def normalize_shoe_system(value, country: str = "IL") -> str:
+    code = str(value or "").strip().upper()
+    return code if code in _SHOE_SYSTEMS else default_shoe_system(country)
+
+
+def default_profile_for_country(country: str = "IL") -> dict:
+    code = normalize_country(country)
     profile = dict(DEFAULT_PROFILE)
+    if code == "US":
+        profile.update({
+            "country": "US",
+            "currency": "USD",
+            "budget": 150,
+            "unit": "in",
+            "shoe_size_system": "US",
+        })
+    else:
+        profile.update({
+            "country": "IL",
+            "currency": "ILS",
+            "budget": 500,
+            "unit": "cm",
+            "shoe_size_system": "EU",
+        })
+    return profile
+
+
+def load_profile() -> dict:
     stored = read("profile", {})
+    fallback_country = normalize_country(stored.get("country")) if isinstance(stored, dict) and stored else "IL"
+    profile = default_profile_for_country(fallback_country)
     if isinstance(stored, dict):
         profile.update({k: v for k, v in stored.items() if k in DEFAULT_PROFILE or k == "updated_at"})
-    profile["country"] = normalize_country(profile.get("country"))
+    profile["country"] = normalize_country(profile.get("country"), fallback_country)
+    raw_shoe = profile.get("shoe_size")
+    profile["shoe_size"] = "" if raw_shoe is None else str(raw_shoe).strip()
+    profile["shoe_size_system"] = normalize_shoe_system(profile.get("shoe_size_system"), profile["country"])
+    raw_age = profile.get("age")
+    if raw_age not in (None, ""):
+        try:
+            n = float(raw_age)
+            profile["age"] = int(round(n)) if n > 0 else None
+        except (TypeError, ValueError):
+            profile["age"] = None
+    else:
+        profile["age"] = None
     return profile
 
 
 def save_profile(patch: dict) -> dict:
     profile = load_profile()
     previous_country = normalize_country(profile.get("country"))
-    for key, value in (patch or {}).items():
-        if key in DEFAULT_PROFILE:
-            profile[key] = normalize_country(value, previous_country) if key == "country" else value
+    patch = patch or {}
+    for key, value in patch.items():
+        if key not in DEFAULT_PROFILE:
+            continue
+        if key == "country":
+            profile[key] = normalize_country(value, previous_country)
+        elif key == "shoe_size":
+            profile[key] = "" if value is None else str(value).strip()
+        elif key == "shoe_size_system":
+            profile[key] = normalize_shoe_system(value, profile["country"])
+        elif key == "age":
+            if value in (None, ""):
+                profile[key] = None
+            else:
+                try:
+                    n = float(value)
+                    profile[key] = int(round(n)) if n > 0 else None
+                except (TypeError, ValueError):
+                    profile[key] = None
+        else:
+            profile[key] = value
+    if "shoe_size_system" not in patch and profile.get("country") != previous_country and not profile.get("shoe_size"):
+        profile["shoe_size_system"] = default_shoe_system(profile["country"])
     profile["updated_at"] = int(time.time())
     write("profile", profile)
     if profile.get("country") != previous_country:

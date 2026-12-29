@@ -12,6 +12,7 @@ import {
   clickStoreName,
   clicksSummary,
   incrementMetric,
+  initGuestProfile,
   loadChat,
   loadClicks,
   loadLooks,
@@ -179,11 +180,12 @@ async function isOwnerRequest(request, env, cookies) {
   return verifyBasicAuth(request, env);
 }
 
-function scopeEnv(env, { scope = "", isOwner = false, sid = "" } = {}) {
+function scopeEnv(env, { scope = "", isOwner = false, sid = "", geoCountry = "" } = {}) {
   const scoped = Object.create(env);
   scoped._scope = scope;
   scoped._isOwner = Boolean(isOwner);
   scoped._sid = sid;
+  scoped._geoCountry = String(geoCountry || "").trim().toUpperCase();
   return scoped;
 }
 
@@ -523,8 +525,10 @@ async function handlePost(env, rawEnv, request, url, path, origin) {
       if (!itemId) return fail("Missing item id.", 400);
       const price = Number(body.price ?? 0);
       if (!Number.isFinite(price) || price < 0) return fail("Enter a valid price.", 400);
+      const currentProfile = await loadProfile(env);
+      const currency = String(body.currency || currentProfile.currency || "").trim().toUpperCase();
       try {
-        await vendors.setPriceOverride(env, itemId, price);
+        await vendors.setPriceOverride(env, itemId, price, currency);
       } catch (error) {
         return fail(error.message || "Could not set that price.", 400);
       }
@@ -949,8 +953,9 @@ async function handleGet(env, request, url, origin) {
     const wardrobe = await loadWardrobe(env);
     const item = wardrobe.items[itemId];
     if (!item) return fail("Item not found.", 404);
-    const target = (await cart.resolve(env, item, size)) || String(item.url || "");
-    if (!/^https?:\/\//i.test(target)) return fail("No shop link for that item.", 404);
+    const rawTarget = (await cart.resolve(env, item, size)) || String(item.url || "");
+    if (!/^https?:\/\//i.test(rawTarget)) return fail("No shop link for that item.", 404);
+    const target = cart.wrapAffiliateUrl(rawTarget, item.domain || "", env);
     return new Response(null, {
       status: 302,
       headers: { Location: target, "Cache-Control": "no-store" },
@@ -1028,10 +1033,12 @@ export default {
     const existingSid = cookies[VISITOR_COOKIE] || "";
     const hasValidSid = /^[a-f0-9]{32}$/.test(existingSid);
     const sid = hasValidSid ? existingSid : randomSid();
+    const geoCountry = String(request.cf?.country || "").trim().toUpperCase();
     const scopedEnv = scopeEnv(env, {
       scope: isOwner ? "" : `u:${sid}:`,
       isOwner,
       sid,
+      geoCountry,
     });
 
     const isStaticAsset = /\.(js|css|svg|png|jpe?g|webp|ico|woff2?|map)$/i.test(path);
@@ -1051,6 +1058,13 @@ export default {
         await incrementMetric(scopedEnv, "visitor_sessions_total");
       } catch {
         // best effort
+      }
+      if (geoCountry === "US") {
+        try {
+          await initGuestProfile(scopedEnv, geoCountry);
+        } catch {
+          // best effort
+        }
       }
     }
 

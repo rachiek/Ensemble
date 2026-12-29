@@ -38,6 +38,26 @@ def _is_shein(domain: str) -> bool:
     return domain.endswith("shein.com")
 
 
+def supports_direct_cart(item: dict) -> bool:
+    if not isinstance(item, dict):
+        return False
+    domain = _clean(item.get("domain")).lower().replace("https://", "").replace("http://", "").split("/")[0]
+    if domain.startswith("www."):
+        domain = domain[4:]
+    if not domain or _is_shein(domain):
+        return False
+    reg = store.registry_store(domain)
+    inferred = store.infer_platform(domain)
+    if inferred in ("shein", "hm", "terminalx"):
+        return False
+    platform = str(item.get("platform") or (reg or {}).get("platform") or inferred).lower()
+    if platform != "shopify":
+        return False
+    if "variants" in item and isinstance(item.get("variants"), list):
+        return any(isinstance(v, dict) and _clean(v.get("id")) for v in item["variants"])
+    return bool(_clean(item.get("handle")))
+
+
 def _variant_options(variant: dict) -> List[str]:
     values = [variant.get("option1"), variant.get("option2"), variant.get("option3")]
     return [_clean(value).upper() for value in values if _clean(value)]
@@ -88,25 +108,21 @@ def _fetch_variants(domain: str, handle: str) -> List[dict]:
 
 def link_for_item(item: dict, size: str = "") -> str:
     """Cheap link for API payloads: use only variants already stored."""
-    if not item:
+    if not supports_direct_cart(item):
         return ""
     domain = _clean(item.get("domain")).lower()
     if domain.startswith("www."):
         domain = domain[4:]
-    if not domain or _is_shein(domain):
-        return ""
     return link_from_variants(domain, item.get("variants") or [], size)
 
 
 def resolve(item: dict, size: str = "") -> str:
     """Return a cart URL, fetching and saving variants for older items if needed."""
-    if not item:
+    if not supports_direct_cart(item):
         return ""
     domain = _clean(item.get("domain")).lower()
     if domain.startswith("www."):
         domain = domain[4:]
-    if not domain or _is_shein(domain):
-        return ""
 
     variants = item.get("variants") or []
     if not variants:

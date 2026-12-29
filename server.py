@@ -331,8 +331,10 @@ class Handler(BaseHTTPRequestHandler):
                 if price_value < 0:
                     self._error("Enter a valid price.", 400)
                     return
+                current_profile = store.load_profile()
+                currency = str(body.get("currency") or current_profile.get("currency") or "").strip().upper()
                 try:
-                    vendors.set_price_override(item_id, price_value)
+                    vendors.set_price_override(item_id, price_value, currency)
                 except ValueError as exc:
                     self._error(str(exc), 400)
                     return

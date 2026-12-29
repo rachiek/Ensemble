@@ -4,7 +4,15 @@ import { buyMarkup } from "./buy.js";
 import { escapeHtml, imageTag, toast, truncate } from "./dom.js";
 import { money, onChange, patch, state } from "./state.js";
 
-const searchState = { results: [], query: "", loading: false };
+const searchState = {
+  results: [],
+  query: "",
+  vendor: "",
+  currency: "",
+  country: "",
+  loading: false,
+};
+let searchReqSeq = 0;
 let importing = false;
 
 function wardrobeIds() {
@@ -83,7 +91,7 @@ function cardMarkup(item) {
       </div>
       <div class="result-card__meta">
         <span class="result-card__vendor">${escapeHtml(item.vendor || vendorName(item.domain))}</span>
-        <p class="result-card__title">${escapeHtml(item.title)}</p>
+        <p class="result-card__title" dir="auto">${escapeHtml(item.title)}</p>
         <div class="result-card__row">
           <span class="result-card__price">${item.price_is_from ? "<small>from</small> " : ""}${money(item.price, item.currency || state.profile?.currency)}</span>
           <button type="button" class="result-card__save ${saved ? "is-saved" : ""}" data-save-result="${escapeHtml(
@@ -127,6 +135,33 @@ function renderSearch() {
   } · prices live`;
 }
 
+async function executeSearch(query, vendor, { keepExisting = false } = {}) {
+  const seq = ++searchReqSeq;
+  const currency = String(state.profile?.currency || "ILS").toUpperCase();
+  const country = String(state.profile?.country || "IL").toUpperCase();
+  searchState.loading = true;
+  searchState.query = query;
+  searchState.vendor = vendor;
+  searchState.currency = currency;
+  searchState.country = country;
+  if (!keepExisting) searchState.results = [];
+  renderSearch();
+  try {
+    const result = await api.search(query, vendor);
+    if (seq !== searchReqSeq) return;
+    searchState.results = result.results || [];
+  } catch (error) {
+    if (seq !== searchReqSeq) return;
+    toast(error.message, true);
+    if (!keepExisting) searchState.results = [];
+  } finally {
+    if (seq === searchReqSeq) {
+      searchState.loading = false;
+      renderSearch();
+    }
+  }
+}
+
 async function runSearch(event) {
   event.preventDefault();
   const input = document.getElementById("search-input");
@@ -141,20 +176,20 @@ async function runSearch(event) {
     await importProductUrl(query);
     return;
   }
-  searchState.loading = true;
-  searchState.query = query;
-  searchState.results = [];
-  renderSearch();
-  try {
-    const result = await api.search(query, vendor);
-    searchState.results = result.results || [];
-  } catch (error) {
-    toast(error.message, true);
-    searchState.results = [];
-  } finally {
-    searchState.loading = false;
-    renderSearch();
-  }
+  await executeSearch(query, vendor);
+}
+
+function refreshSearchIfStale() {
+  if (!searchState.query || searchState.loading) return;
+  const currency = String(state.profile?.currency || "ILS").toUpperCase();
+  const country = String(state.profile?.country || "IL").toUpperCase();
+  if (currency === searchState.currency && country === searchState.country) return;
+  const vendorStillValid =
+    searchState.vendor && state.vendors.some((v) => v.domain === searchState.vendor);
+  const nextVendor = vendorStillValid ? searchState.vendor : "";
+  const select = document.getElementById("search-vendor");
+  if (select && !vendorStillValid) select.value = "";
+  executeSearch(searchState.query, nextVendor, { keepExisting: country === searchState.country });
 }
 
 async function importIntoWardrobe(url) {
@@ -285,5 +320,6 @@ export function initWardrobe() {
   onChange(() => {
     renderVendors();
     renderSearch();
+    refreshSearchIfStale();
   });
 }

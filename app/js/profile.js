@@ -1,31 +1,49 @@
 import { api } from "./api.js";
 import { closeModal, openModal, round1, toast } from "./dom.js";
-import { money, onChange, patch, state } from "./state.js";
+import { beginProfileEdit, endProfileEdit, money, onChange, patch, state } from "./state.js";
 
 let unit = "cm";
+let shoeSystem = "EU";
 let savingProfile = false;
 
 function measureInputs() {
   return Array.from(document.querySelectorAll("[data-measure]"));
 }
 
+function shoeSystemFor(preferredUnit, profile) {
+  if (preferredUnit === "in") return "US";
+  if (preferredUnit === "cm") return "EU";
+  const explicit = String(profile?.shoe_size_system || "").toUpperCase();
+  if (explicit === "US" || explicit === "EU") return explicit;
+  return String(profile?.country || "IL").toUpperCase() === "US" ? "US" : "EU";
+}
+
 function updateUnitUI() {
   document.querySelectorAll(".unit-toggle [data-unit]").forEach((button) => {
     button.classList.toggle("is-active", button.dataset.unit === unit);
   });
-  document.querySelectorAll("#measurement-fields .unit").forEach((label) => {
+  document.querySelectorAll("#measurement-fields [data-measure] + .unit").forEach((label) => {
     label.textContent = unit;
   });
+  const shoeUnitEl = document.getElementById("shoe-size-unit");
+  if (shoeUnitEl) shoeUnitEl.textContent = shoeSystem;
+  const shoeInput = document.querySelector("[data-shoe-size]");
+  if (shoeInput) shoeInput.placeholder = shoeSystem === "US" ? "8" : "38";
 }
 
 function fillProfileForm(profile, preferredUnit) {
   const source = profile || state.profile || {};
   unit = preferredUnit || source.unit || "cm";
+  shoeSystem = preferredUnit
+    ? shoeSystemFor(preferredUnit, source)
+    : shoeSystemFor("", source);
   for (const input of measureInputs()) {
     const key = input.dataset.measure;
     const cm = Number(source[key]);
     input.value = cm ? round1(unit === "cm" ? cm : cm / 2.54) : "";
   }
+  const shoeInput = document.querySelector("[data-shoe-size]");
+  if (shoeInput) shoeInput.value = source.shoe_size ? String(source.shoe_size) : "";
   const fit = document.querySelector('[data-profile="fit"]');
   if (fit) fit.value = source.fit || "regular";
   const gender = document.querySelector('[data-profile="gender"]');
@@ -45,12 +63,16 @@ function switchUnit(next) {
     if (value) input.value = round1(value * factor);
   }
   unit = next;
+  shoeSystem = next === "in" ? "US" : "EU";
   updateUnitUI();
 }
 
 function readProfileForm() {
+  const shoeInput = document.querySelector("[data-shoe-size]");
   const payload = {
     unit,
+    shoe_size: shoeInput ? shoeInput.value.trim() : "",
+    shoe_size_system: shoeSystem,
     fit: document.querySelector('[data-profile="fit"]')?.value || "regular",
     gender: document.querySelector('[data-profile="gender"]')?.value || "neutral",
     style_notes: document.querySelector('[data-profile="style_notes"]')?.value?.trim() || "",
@@ -69,6 +91,7 @@ async function saveProfile(event) {
   event.preventDefault();
   if (savingProfile) return;
   savingProfile = true;
+  beginProfileEdit();
   const submit = event.target.querySelector('button[type="submit"]');
   if (submit) submit.disabled = true;
   try {
@@ -86,6 +109,7 @@ async function saveProfile(event) {
     toast(error.message, true);
   } finally {
     savingProfile = false;
+    endProfileEdit();
     if (submit) submit.disabled = false;
   }
 }
@@ -115,6 +139,7 @@ async function saveBudget(event) {
   const value = Math.max(0, Math.round(Number(input?.value || 0)));
   const submit = event.target.querySelector('button[type="submit"]');
   if (submit) submit.disabled = true;
+  beginProfileEdit();
   try {
     const result = await api.saveProfile({ budget: value });
     patch({ profile: result.profile, wardrobe: result.wardrobe, outfit: result.outfit, saved: result.saved });
@@ -123,11 +148,13 @@ async function saveBudget(event) {
   } catch (error) {
     toast(error.message, true);
   } finally {
+    endProfileEdit();
     if (submit) submit.disabled = false;
   }
 }
 
 async function clearBudget() {
+  beginProfileEdit();
   try {
     const result = await api.saveProfile({ budget: 0 });
     patch({ profile: result.profile, wardrobe: result.wardrobe, outfit: result.outfit, saved: result.saved });
@@ -135,6 +162,8 @@ async function clearBudget() {
     toast("Budget cleared.");
   } catch (error) {
     toast(error.message, true);
+  } finally {
+    endProfileEdit();
   }
 }
 
