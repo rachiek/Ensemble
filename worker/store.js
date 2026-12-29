@@ -1,16 +1,63 @@
 import { decrypt, encrypt } from "./crypto.js";
 
+export const AVERAGE_MEASUREMENTS = {
+  female: {
+    height_cm: 165,
+    bust_cm: 86,
+    waist_cm: 68,
+    hips_cm: 94,
+    inseam_cm: 76,
+    shoulder_cm: 38,
+    underbust_cm: 74,
+  },
+  neutral: {
+    height_cm: 165,
+    bust_cm: 86,
+    waist_cm: 68,
+    hips_cm: 94,
+    inseam_cm: 76,
+    shoulder_cm: 38,
+    underbust_cm: 74,
+  },
+  male: {
+    height_cm: 178,
+    bust_cm: 98,
+    waist_cm: 84,
+    hips_cm: 98,
+    inseam_cm: 81,
+    shoulder_cm: 45,
+    underbust_cm: null,
+  },
+};
+
+const MEASUREMENT_KEYS = new Set([
+  "height_cm",
+  "bust_cm",
+  "waist_cm",
+  "hips_cm",
+  "inseam_cm",
+  "shoulder_cm",
+  "underbust_cm",
+]);
+
+function normalizeMeasurement(value) {
+  if (value === null || value === undefined || value === "") return null;
+  const n = Number(value);
+  if (!Number.isFinite(n) || n <= 0) return null;
+  return Math.round(n * 10) / 10;
+}
+
 export const DEFAULT_PROFILE = {
   name: "",
   unit: "cm",
   gender: "neutral",
-  height_cm: 165,
-  bust_cm: 86,
-  waist_cm: 68,
-  hips_cm: 94,
-  inseam_cm: 76,
-  shoulder_cm: 38,
-  underbust_cm: 74,
+  height_cm: null,
+  bust_cm: null,
+  waist_cm: null,
+  hips_cm: null,
+  inseam_cm: null,
+  shoulder_cm: null,
+  underbust_cm: null,
   shoe_size: "",
   shoe_size_system: "EU",
   age: null,
@@ -638,6 +685,9 @@ export async function loadProfile(env) {
   }
   profile.country = normalizeCountry(profile.country, fallbackCountry);
   profile.language = normalizeLanguage(profile.language, profile.country);
+  for (const mKey of MEASUREMENT_KEYS) {
+    profile[mKey] = normalizeMeasurement(profile[mKey]);
+  }
   profile.shoe_size = profile.shoe_size === null || profile.shoe_size === undefined
     ? ""
     : String(profile.shoe_size).trim();
@@ -684,7 +734,9 @@ export async function saveProfile(env, patch) {
     ) {
       continue;
     }
-    if (key === "shoe_size") {
+    if (MEASUREMENT_KEYS.has(key)) {
+      profile[key] = normalizeMeasurement(value);
+    } else if (key === "shoe_size") {
       profile[key] = value === null || value === undefined ? "" : String(value).trim();
     } else if (key === "shoe_size_system") {
       profile[key] = normalizeShoeSystem(value, profile.country);

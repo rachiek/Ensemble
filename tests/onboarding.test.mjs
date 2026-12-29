@@ -258,11 +258,11 @@ test("Submitting onboarding saves all fields, preserves explicit budget on count
   assert.deepEqual(submitted.profile.style_vibes, ["Minimalist", "Night out"]);
   assert.equal(submitted.profile.onboarding_completed, true);
 
-  // Default measurements remain intact when optional measurements were omitted
-  assert.equal(submitted.profile.height_cm, 165);
-  assert.equal(submitted.profile.bust_cm, 86);
-  assert.equal(submitted.profile.waist_cm, 68);
-  assert.equal(submitted.profile.hips_cm, 94);
+  // Omitted optional measurements stay null (never silently filled with fake female defaults)
+  assert.equal(submitted.profile.height_cm, null);
+  assert.equal(submitted.profile.bust_cm, null);
+  assert.equal(submitted.profile.waist_cm, null);
+  assert.equal(submitted.profile.hips_cm, null);
 
   // Israeli vendors are seeded and returned
   assert.equal(submitted.vendors.length, 15);
@@ -293,7 +293,7 @@ test("Submitting onboarding saves all fields, preserves explicit budget on count
   assert.equal(usSwitched.profile.budget, 250);
   assert.equal(usSwitched.profile.height_cm, 172);
   assert.equal(usSwitched.profile.waist_cm, 70);
-  assert.equal(usSwitched.profile.bust_cm, 86);
+  assert.equal(usSwitched.profile.bust_cm, null);
   assert.equal(usSwitched.vendors.length, 13);
   assert.ok(usSwitched.vendors.some((v) => v.domain === "edikted.com"));
   assert.ok(!usSwitched.vendors.some((v) => v.domain === "fox.co.il"));
@@ -310,7 +310,7 @@ test("Submitting onboarding saves all fields, preserves explicit budget on count
   assert.deepEqual(dataB.profile.style_vibes, []);
   assert.equal(dataB.profile.shoe_size, "");
   assert.equal(dataB.profile.budget, 500);
-  assert.equal(dataB.profile.height_cm, 165);
+  assert.equal(dataB.profile.height_cm, null);
 
   // Owner is also isolated from Guest A
   const ownerBoot = await worker.fetch(
@@ -350,7 +350,7 @@ test("Skipping onboarding persists onboarding_completed: true without clobbering
   assert.equal(skipped.profile.country, "IL");
   assert.equal(skipped.profile.currency, "ILS");
   assert.equal(skipped.profile.budget, 500);
-  assert.equal(skipped.profile.height_cm, 165);
+  assert.equal(skipped.profile.height_cm, null);
 
   // Reload confirms it never shows again
   const reload = await worker.fetch(

@@ -13,8 +13,10 @@ import { hmacHex, timingSafeEqual } from "./crypto.js";
 import { fail, json, readJson, fetchWithTimeout } from "./http.js";
 import { convert } from "./money.js";
 import { generate, RenderError, serveRender } from "./render.js";
+import { recommend, summarizeSizes } from "./sizing.js";
 import { looksPayload, outfitPayload, savedPayload, wardrobePayload } from "./state.js";
 import {
+  AVERAGE_MEASUREMENTS,
   CLICK_KINDS,
   COUNTRIES,
   COUNTRY_OPTIONS,
@@ -308,6 +310,7 @@ async function bootstrap(env, origin) {
     user: env._user || null,
     auth: publicAuthConfig(env),
     profile,
+    size_summary: summarizeSizes(profile, profile.language),
     wardrobe: await wardrobePayload(env, profile),
     outfit: await outfitPayload(env, profile),
     saved: await savedPayload(env, profile),
@@ -321,6 +324,7 @@ async function bootstrap(env, origin) {
     country_stores: COUNTRY_STORES,
     defaults: {
       profile: DEFAULT_PROFILE,
+      average_measurements: AVERAGE_MEASUREMENTS,
       models: DEFAULT_MODELS,
       image_models: { ...IMAGE_MODELS },
     },
@@ -643,6 +647,7 @@ async function handlePost(env, rawEnv, request, url, path, origin, ctx) {
       const profile = await saveProfile(env, patch);
       return json({
         profile,
+        size_summary: summarizeSizes(profile, profile.language),
         wardrobe: await wardrobePayload(env, profile),
         outfit: await outfitPayload(env, profile),
         saved: await savedPayload(env, profile),
@@ -726,15 +731,22 @@ async function handlePost(env, rawEnv, request, url, path, origin, ctx) {
 
     if (path === "/api/search") {
       const query = String(body.query || "").trim();
-      const searchOut = await vendors.searchWithMeta(
-        env,
-        query,
-        String(body.vendor || ""),
-        Number(body.max_price || 0),
-        Number(body.limit || 12),
-      );
+      const [profile, searchOut] = await Promise.all([
+        loadProfile(env),
+        vendors.searchWithMeta(
+          env,
+          query,
+          String(body.vendor || ""),
+          Number(body.max_price || 0),
+          Number(body.limit || 12),
+        ),
+      ]);
+      const results = (searchOut.results || []).map((item) => ({
+        ...item,
+        size_recommendation: recommend(item, profile),
+      }));
       return json({
-        results: searchOut.results,
+        results,
         query,
         preferred_used: searchOut.preferred_used,
         preferred_fallback: searchOut.fallback_used,
@@ -1274,6 +1286,7 @@ async function handleGet(env, request, url, origin) {
       user: env._user || null,
       auth: publicAuthConfig(env),
       profile,
+      size_summary: summarizeSizes(profile, profile.language),
       wardrobe: await wardrobePayload(env, profile),
       outfit: await outfitPayload(env, profile),
       saved: await savedPayload(env, profile),

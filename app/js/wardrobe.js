@@ -12,6 +12,7 @@ const searchState = {
   currency: "",
   country: "",
   preferredKey: "",
+  sizingKey: "",
   preferredUsed: false,
   preferredFallback: false,
   loading: false,
@@ -120,10 +121,42 @@ function renderVendors() {
   }
 }
 
+function activeSizingKey() {
+  const p = state.profile || {};
+  return [
+    p.gender || "",
+    p.fit || "",
+    p.height_cm ?? "",
+    p.bust_cm ?? "",
+    p.waist_cm ?? "",
+    p.hips_cm ?? "",
+    p.inseam_cm ?? "",
+    p.shoulder_cm ?? "",
+    p.shoe_size ?? "",
+    p.shoe_size_system || "",
+    p.language || "",
+  ].join("|");
+}
+
 function cardMarkup(item) {
   const onBoard = onBoardIds().has(item.id);
   const saved = savedIds().has(item.id);
   const badge = tCategory(item.category);
+  const rec = item.size_recommendation;
+  const hasRecSize = Boolean(rec && rec.size && rec.recommended !== null);
+  const isOneSize = hasRecSize && /^(one size|מידה אחת)$/i.test(String(rec.size));
+  const recLabel = !hasRecSize
+    ? ""
+    : isOneSize
+      ? rec.size
+      : rec.estimated
+        ? t("wardrobe.size_suggested_short", { size: rec.size })
+        : t("board.size_prefix", { size: rec.size });
+  const sizeChip = hasRecSize
+    ? `<span class="result-card__size${rec.estimated ? " is-est" : ""}" title="${escapeHtml(
+        rec.note || "",
+      )}">${escapeHtml(recLabel)}</span>`
+    : "";
   const image = imageTag(item.image, item.title);
   const linkedImage = item.url
     ? `<a class="result-card__link" href="${escapeHtml(item.url)}" target="_blank" rel="noopener noreferrer" aria-label="${escapeHtml(
@@ -142,7 +175,10 @@ function cardMarkup(item) {
         )}" aria-label="${escapeHtml(t("wardrobe.add_to_look"))}: ${escapeHtml(item.title)}">${onBoard ? "✓" : "+"}</button>
       </div>
       <div class="result-card__meta">
-        <span class="result-card__vendor">${escapeHtml(item.vendor || vendorName(item.domain))}</span>
+        <div class="result-card__meta-top">
+          <span class="result-card__vendor">${escapeHtml(item.vendor || vendorName(item.domain))}</span>
+          ${sizeChip}
+        </div>
         <p class="result-card__title" dir="auto">${escapeHtml(item.title)}</p>
         <div class="result-card__row">
           <span class="result-card__price">${item.price_is_from ? `<small>${escapeHtml(t("wardrobe.from"))}</small> ` : ""}${money(item.price, item.currency || state.profile?.currency)}</span>
@@ -211,6 +247,7 @@ async function executeSearch(query, vendor, { keepExisting = false } = {}) {
   searchState.currency = currency;
   searchState.country = country;
   searchState.preferredKey = preferredKey;
+  searchState.sizingKey = activeSizingKey();
   searchState.preferredUsed = false;
   searchState.preferredFallback = false;
   if (!keepExisting) searchState.results = [];
@@ -257,7 +294,13 @@ function refreshSearchIfStale() {
   const preferred = activePreferredDomains();
   const preferredKey = preferred.join(",");
   const preferredChanged = !searchState.vendor && preferredKey !== searchState.preferredKey;
-  if (currency === searchState.currency && country === searchState.country && !preferredChanged) {
+  const sizingChanged = activeSizingKey() !== searchState.sizingKey;
+  if (
+    currency === searchState.currency &&
+    country === searchState.country &&
+    !preferredChanged &&
+    !sizingChanged
+  ) {
     return;
   }
   const vendorStillValid =

@@ -4,7 +4,10 @@ import { escapeHtml, imageTag, toast } from "./dom.js";
 import { getLanguage, t } from "./i18n.js";
 import { money, onChange, patch, state } from "./state.js";
 
-function emptySizesMarkup() {
+function emptySizesMarkup(hasItems = false) {
+  if (hasItems) {
+    return `<p class="muted">${t("board.empty_sizes_no_measure_html")}</p>`;
+  }
   return `<p class="muted">${escapeHtml(t("board.empty_sizes"))}</p>`;
 }
 
@@ -69,16 +72,28 @@ function cardMarkup(item, index) {
   ]
     .filter(Boolean)
     .join(" · ");
+  const isOneSize = /^(one size|מידה אחת)$/i.test(String(rec?.size || ""));
+  const isPrompt = !rec || rec.recommended === null;
+  const isEstimated = Boolean(rec && rec.estimated && !isPrompt && !isOneSize);
   const pillText = rec
-    ? rec.recommended === null || /^(one size|מידה אחת)$/i.test(String(rec.size || ""))
+    ? rec.recommended === null || isOneSize
       ? rec.size
-      : t("board.size_prefix", { size: rec.size })
-    : t("board.size_empty");
-  const sizePill = rec
-    ? `<span class="size-pill ${low ? "size-pill--low" : ""}" title="${escapeHtml(sizeTitle)}">${escapeHtml(
-        pillText
-      )}</span>`
-    : `<span class="size-pill" title="${escapeHtml(t("board.no_size_data"))}">${escapeHtml(t("board.size_empty"))}</span>`;
+      : isEstimated
+        ? t("board.size_suggested", { size: rec.size })
+        : t("board.size_prefix", { size: rec.size })
+    : t("board.add_measurements_cta");
+  const sizePill = isPrompt
+    ? `<button type="button" class="size-pill size-pill--prompt" data-open-profile title="${escapeHtml(
+        rec?.note || t("board.add_measurements_title"),
+      )}">${escapeHtml(pillText)}</button>`
+    : `<span class="size-pill ${low ? "size-pill--low" : ""}${isEstimated ? " size-pill--est" : ""}" title="${escapeHtml(
+        sizeTitle,
+      )}">${escapeHtml(pillText)}</span>`;
+  const inlineNote = rec?.note
+    ? `<p class="look-card__fit-note${low ? " is-low" : ""}">${escapeHtml(rec.note)}${
+        rec.alternate ? escapeHtml(t("board.also_consider", { alt: rec.alternate })) : ""
+      }</p>`
+    : "";
   const image = imageTag(item.image, item.title);
   const linkedImage = item.url
     ? `<a class="look-card__link" href="${escapeHtml(item.url)}" target="_blank" rel="noopener noreferrer" aria-label="${escapeHtml(
@@ -113,6 +128,7 @@ function cardMarkup(item, index) {
           ${sizePill}
         </div>
         <h3 class="look-card__title" dir="auto">${escapeHtml(item.title)}</h3>
+        ${inlineNote}
         <div class="look-card__price-row">
           <button type="button" class="look-card__price look-card__price--edit${item.price_overridden ? " is-overridden" : ""}" data-edit-price="${escapeHtml(item.id)}" data-price="${escapeHtml(String(item.price ?? 0))}" data-currency="${escapeHtml(outfitCurrency())}" title="${escapeHtml(t("board.edit_price_title"))}">${isFrom ? `<small>${escapeHtml(t("wardrobe.from"))}</small> ` : ""}${money(item.price, outfitCurrency())}</button>
         </div>
@@ -181,6 +197,7 @@ let lastSizesKey = "";
 let lastSizesNode = null;
 let lastBudgetCaptionKey = "";
 let lastBudgetCaptionNode = null;
+let sizeBlockUserToggled = false;
 
 function profileBoardFingerprint() {
   const p = state.profile;
@@ -188,6 +205,7 @@ function profileBoardFingerprint() {
   return {
     currency: p.currency || "",
     country: p.country || "",
+    gender: p.gender || "",
     fit: p.fit || "",
     shoe_size: p.shoe_size ?? "",
     shoe_size_system: p.shoe_size_system || "",
@@ -803,13 +821,17 @@ export function renderBoard() {
   }
 
   const sizesEl = document.getElementById("size-list");
+  const sizeBlock = document.getElementById("size-block");
   const sizeCountEl = document.getElementById("size-notes-count");
   if (sizesEl) {
     const sizes = outfit.sizes || [];
     if (sizeCountEl) {
       sizeCountEl.textContent = sizes.length ? `(${sizes.length})` : "";
     }
-    const sizesKey = JSON.stringify([getLanguage(), sizes]);
+    if (sizeBlock && !sizeBlockUserToggled && sizes.length > 0 && !sizeBlock.open) {
+      sizeBlock.open = true;
+    }
+    const sizesKey = JSON.stringify([getLanguage(), items.length > 0, sizes]);
     if (sizesEl !== lastSizesNode || sizesKey !== lastSizesKey) {
       lastSizesNode = sizesEl;
       lastSizesKey = sizesKey;
@@ -817,16 +839,19 @@ export function renderBoard() {
         ? sizes
             .map((row) => {
               const low = row.confidence < 0.55;
+              const estTag = row.estimated
+                ? ` <span class="size-row__est">${escapeHtml(t("board.size_est_tag"))}</span>`
+                : "";
               return `<div class="size-row">
               <span class="size-row__title" dir="auto" title="${escapeHtml(row.title)}">${escapeHtml(row.title)}</span>
-              <span class="size-row__size ${low ? "low" : ""}">${escapeHtml(row.size)}</span>
+              <span class="size-row__size ${low ? "low" : ""}">${escapeHtml(row.size)}${estTag}</span>
               <span class="size-row__note">${escapeHtml(row.note || "")}${
                 row.alternate ? escapeHtml(t("board.also_consider", { alt: row.alternate })) : ""
               }</span>
             </div>`;
             })
             .join("")
-        : emptySizesMarkup();
+        : emptySizesMarkup(items.length > 0);
     }
   }
 
@@ -972,6 +997,12 @@ export function initBoard() {
         document.dispatchEvent(new CustomEvent("ensemble:open-budget"));
         return;
       }
+      const profileBtn = event.target.closest("[data-open-profile]");
+      if (profileBtn) {
+        event.preventDefault();
+        document.dispatchEvent(new CustomEvent("ensemble:open-profile"));
+        return;
+      }
       const editPrice = event.target.closest("[data-edit-price]");
       if (editPrice) {
         event.preventDefault();
@@ -993,6 +1024,20 @@ export function initBoard() {
   }
   document.getElementById("btn-clear-look")?.addEventListener("click", clearBoard);
   document.getElementById("btn-save-look")?.addEventListener("click", saveLook);
+  const sizeBlockEl = document.getElementById("size-block");
+  if (sizeBlockEl) {
+    sizeBlockEl.addEventListener("click", (event) => {
+      if (event.target.closest("summary")) {
+        sizeBlockUserToggled = true;
+        return;
+      }
+      const profileBtn = event.target.closest("[data-open-profile]");
+      if (profileBtn) {
+        event.preventDefault();
+        document.dispatchEvent(new CustomEvent("ensemble:open-profile"));
+      }
+    });
+  }
 
   const lookbook = document.getElementById("lookbook");
   if (lookbook) {

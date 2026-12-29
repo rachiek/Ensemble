@@ -1,5 +1,5 @@
 import { fetchWithTimeout } from "./http.js";
-import { bodyShape, recommend } from "./sizing.js";
+import { bodyShape, recommend, summarizeSizes } from "./sizing.js";
 import { compactWardrobe, outfitPayload, savedPayload, wardrobePayload } from "./state.js";
 import {
   CHAT_ENV_KEYS,
@@ -211,7 +211,8 @@ export async function systemPrompt(env, profile) {
     : [];
   const preferredStores = activeStores.filter((s) => preferredDomains.includes(s.domain));
   const preferredList = preferredStores.map((s) => `${s.name} (${s.domain})`).join(", ");
-  const shape = bodyShape(profile);
+  const shape = bodyShape(profile, language);
+  const sizeSummary = summarizeSizes(profile, language);
   const wardrobe = await compactWardrobe(env, profile);
   const clientBrief = {
     measurements_cm: {
@@ -223,6 +224,7 @@ export async function systemPrompt(env, profile) {
       shoulder: profile.shoulder_cm,
       underbust: profile.underbust_cm,
     },
+    size_summary: sizeSummary,
     shoe_size: profile.shoe_size || "",
     shoe_size_system: profile.shoe_size_system || (country === "US" ? "US" : "EU"),
     ...(profile.age ? { age: profile.age } : {}),
@@ -355,10 +357,11 @@ export async function systemPrompt(env, profile) {
     "- Only recommend pieces that exist in the wardrobe or came back from search_products. " +
     "Never invent products, prices, colours, stock or product links.\n" +
     "- The outfit total must not exceed the client's budget. If it does, swap or remove pieces.\n" +
-    "- Use the size recommendations supplied by the app. Do not recalculate sizes yourself.\n" +
+    "- Use the size recommendations supplied by the app (`size_summary` and each item's `size_recommendation`). " +
+    "Always mention concrete size suggestions when styling an outfit if the shopper has measurements or `size_summary.has_measurements` is true. Do not recalculate sizes yourself.\n" +
     "- Whenever you propose a look, call set_outfit with real item ids so the board updates. " +
     "Include footwear or an accessory when the catalog offers one.\n" +
-    "- If measurements are missing, ask for bust, waist and hips before sizing (and shoe size for footwear).\n" +
+    "- If `size_summary.has_measurements` is false (no measurements saved), briefly invite the shopper to share bust/waist/hips (or open Fit & sizes) for exact sizing.\n" +
     `- STRICT STORE ENFORCEMENT (${marketName} · ${country}): ONLY search and recommend from ` +
     `the shopper's connected stores for ${marketName}: ${storeList}. ` +
     "Never search, cite, or recommend stores from another country. search_products already " +
@@ -554,9 +557,13 @@ export async function executeTool(env, name, arguments_, profile) {
         8,
       );
       await rememberCatalog(env, searchOut.results);
+      const sizedResults = (searchOut.results || []).map((item) => ({
+        ...item,
+        size_recommendation: recommend(item, profile),
+      }));
       return {
-        results: searchOut.results,
-        count: searchOut.results.length,
+        results: sizedResults,
+        count: sizedResults.length,
         ...(searchOut.preferred_used
           ? {
               preferred_stores_used: searchOut.preferred_stores,
@@ -688,6 +695,7 @@ export async function executeTool(env, name, arguments_, profile) {
         underbust_cm: updated.underbust_cm,
         shoe_size: updated.shoe_size,
         shoe_size_system: updated.shoe_size_system,
+        size_summary: summarizeSizes(updated, updated.language),
         ...(updated.age ? { age: updated.age } : {}),
         ...(updated.age_range ? { age_range: updated.age_range } : {}),
         ...(Array.isArray(updated.style_vibes) && updated.style_vibes.length

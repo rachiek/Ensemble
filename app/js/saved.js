@@ -34,10 +34,14 @@ function rowMarkup(item) {
   ]
     .filter(Boolean)
     .join(" · ");
+  const isOneSize = /^(one size|מידה אחת)$/i.test(String(rec?.size || ""));
+  const isEstimated = Boolean(rec && rec.estimated && rec.recommended !== null && !isOneSize);
   const pillText = rec
-    ? rec.recommended === null || /^(one size|מידה אחת)$/i.test(String(rec.size || ""))
+    ? rec.recommended === null || isOneSize
       ? rec.size
-      : t("board.size_prefix", { size: rec.size })
+      : isEstimated
+        ? t("board.size_suggested", { size: rec.size })
+        : t("board.size_prefix", { size: rec.size })
     : "";
   const categoryLabel = tCategory(item.category);
   const image = imageTag(item.image, item.title);
@@ -58,7 +62,7 @@ function rowMarkup(item) {
           <button type="button" class="saved-row__price look-card__price--edit${item.price_overridden ? " is-overridden" : ""}" data-edit-price="${escapeHtml(item.id)}" data-price="${escapeHtml(String(item.price ?? 0))}" data-currency="${escapeHtml(savedCurrency())}" title="${escapeHtml(t("saved.set_price_title", { store: storeName }))}">${isFrom ? `<small>${escapeHtml(t("wardrobe.from"))}</small> ` : ""}${money(item.price, savedCurrency())}</button>
           ${
             rec
-              ? `<span class="size-pill" title="${escapeHtml(sizeTitle)}">${escapeHtml(pillText)}</span>`
+              ? `<span class="size-pill${isEstimated ? " size-pill--est" : ""}" title="${escapeHtml(sizeTitle)}">${escapeHtml(pillText)}</span>`
               : ""
           }
         </div>

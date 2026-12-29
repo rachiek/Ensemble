@@ -318,6 +318,16 @@
         <label class="field field--unit"><span data-i18n="profile.shoe_size">Shoe size</span><input type="text" inputmode="decimal" data-shoe-size placeholder="38" /><i class="unit" id="shoe-size-unit">EU</i></label>
       </div>
 
+      <section class="size-summary-card" id="profile-size-summary" aria-live="polite">
+        <div class="size-summary-card__head">
+          <span class="size-summary-card__title" data-i18n="profile.summary_title">Your recommended sizes</span>
+          <span class="size-summary-card__badge" id="profile-size-summary-badge" data-i18n="profile.summary_live_badge">Live</span>
+        </div>
+        <div class="size-summary-card__body" id="profile-size-summary-body">
+          <p class="size-summary-card__empty" data-i18n="profile.summary_empty">Enter your measurements above to see instant size recommendations for tops, bottoms, dresses &amp; shoes.</p>
+        </div>
+      </section>
+
       <label class="field field--block"><span><span data-i18n="profile.love_label">What you love</span> <em data-i18n="profile.optional">optional</em></span>
         <textarea data-profile="style_notes" dir="auto" rows="3" placeholder="e.g. Minimal, but I like one sculptural piece. Muted colours. Nothing fussy." data-i18n-placeholder="profile.love_placeholder"></textarea>
       </label>

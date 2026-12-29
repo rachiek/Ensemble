@@ -802,21 +802,61 @@ async function refreshSheinItem(item) {
   return next;
 }
 
+function isShopifyLikeItem(item) {
+  const domain = String(item?.domain || "").toLowerCase();
+  if (!domain) return false;
+  if (isShein(domain) || isHm(domain) || isZara(domain) || isTerminalX(domain) || isAeUs(domain)) {
+    return false;
+  }
+  return Boolean(String(item?.handle || "").trim());
+}
+
+function needsShopifyHydration(item) {
+  if (!item?.catalog_only) return false;
+  if (Array.isArray(item.sizes) && item.sizes.length > 0) return false;
+  if (Number(item?.sizes_checked_at || 0) > 0) return false;
+  return isShopifyLikeItem(item);
+}
+
+async function hydrateShopifyCatalogItem(item) {
+  const domain = String(item.domain || "").toLowerCase();
+  const handle = String(item.handle || "").trim();
+  const next = { ...item, sizes_checked_at: Date.now() };
+  if (!domain || !handle) return next;
+  try {
+    const { data } = await fetchShopifyJson(
+      `https://${domain}/products/${encodeURIComponent(handle)}.json`,
+    );
+    const product = data?.product;
+    if (!product || typeof product !== "object") return next;
+    const sizes = extractShopifySizes(product);
+    if (sizes.length) next.sizes = sizes;
+    const variants = compactVariants(product);
+    if (variants.length) next.variants = variants;
+    if (sizes.length || variants.length) delete next.catalog_only;
+    return next;
+  } catch {
+    return next;
+  }
+}
+
 /**
- * Refresh live SHEIN prices before a board or wardrobe render.
- *
- * Search cards and old wardrobe entries carry the price from whenever they
- * were first seen, and SHEIN changes prices often. Pass a short ttl for the
- * board and a long one for background lists.
+ * Refresh live SHEIN prices and hydrate catalog-only Shopify item sizes
+ * before a board or wardrobe render.
  */
 export async function refreshItems(env, items, options = {}) {
   const list = (items || []).filter(Boolean);
   const ttl = Number.isFinite(Number(options.ttl)) ? Number(options.ttl) : SHEIN_PRICE_TTL_MS;
   const force = Boolean(options.force);
-  const targets = list.filter((item) => force || needsSheinRefresh(item, ttl));
-  if (!targets.length) return list;
+  const sheinTargets = list.filter((item) => (force && isShein(item?.domain)) || needsSheinRefresh(item, ttl));
+  const shopifyTargets = list.filter((item) => needsShopifyHydration(item));
+  if (!sheinTargets.length && !shopifyTargets.length) return list;
 
-  const results = await Promise.allSettled(targets.map((item) => refreshSheinItem(item)));
+  const jobs = [
+    ...sheinTargets.map((item) => refreshSheinItem(item)),
+    ...shopifyTargets.map((item) => hydrateShopifyCatalogItem(item)),
+  ];
+  const results = await Promise.allSettled(jobs);
   const wardrobe = await loadWardrobe(env);
   const updated = new Map();
   for (const result of results) {
@@ -2895,6 +2935,7 @@ function shopifySearchItem(product, entry, domain) {
     .filter((value) => Number.isFinite(value) && value > 0);
   const price = prices.length ? Math.min(...prices) : Number(product.price || 0) || 0;
   const remote = product?.images?.[0]?.src || product?.image?.src || product?.image?.url || "";
+  const sizes = extractShopifySizes(product);
   return {
     id: `${domain}:${handle}`,
     handle,
@@ -2907,6 +2948,7 @@ function shopifySearchItem(product, entry, domain) {
     image: imageUrl(remote),
     remote_image: remote,
     category: inferCategory(title, product.product_type || "", tags.join(" ")),
+    sizes,
     tags: tags.slice(0, 12),
   };
 }
@@ -3016,8 +3058,67 @@ function compactVariants(product) {
   return variants;
 }
 
+function isShopifySizeOptionName(name) {
+  const text = String(name || "").trim().toLowerCase();
+  if (!text) return false;
+  return (
+    text.includes("size") ||
+    text.includes("מידה") ||
+    text.includes("מידות") ||
+    text.includes("גודל") ||
+    /(?:^|\b)(?:taille|talla|taglia|gr[öo]ße|maat)(?:\b|$)/i.test(text)
+  );
+}
+
 function sizeLike(value) {
-  return /^(xxs|xs|s|m|l|xl|xxl|xxxl|\d{1,2}(\.\d)?|one size|os)$/i.test(String(value).trim());
+  const v = String(value || "").trim();
+  if (!v) return false;
+  if (/^מידה אחת$/i.test(v)) return true;
+  if (/^(?:xxs|xs|s|m|l|xl|xxl|xxxl|2xl|3xl|4xl|one[\s-]?size|o\/?s|free(?:\s*size)?)$/i.test(v)) {
+    return true;
+  }
+  // Dual letter ranges: XS/S, S/M, M/L, L/XL, S-M, M-L
+  if (/^(?:xxs|xs|s|m|l|xl|xxl)\s*[/\-–]\s*(?:xxs|xs|s|m|l|xl|xxl)$/i.test(v)) {
+    return true;
+  }
+  // Denim waist/length: 28X32, W28/L32, W28 L32, W28, 28/32
+  if (/^w?\d{2}(?:\s*[/x×\-–\s]\s*l?\d{2})?$/i.test(v)) {
+    return true;
+  }
+  // Dual numeric EU ranges: 34/36, 36-38, 38/40
+  if (/^\d{2}\s*[/\-–]\s*\d{2}$/.test(v)) {
+    return true;
+  }
+  // Boutique numeric 00, 0, 1, 2, 3, 4 or EU/US/UK numeric or shoe half-sizes
+  if (/^(?:(?:eu|eur|us|uk|w|m)\s*)?(?:00|\d{1,2}(?:\.\d)?)$/i.test(v)) {
+    return true;
+  }
+  return false;
+}
+
+export function extractShopifySizes(product) {
+  if (!product || typeof product !== "object") return [];
+  const sizes = [];
+  const add = (raw) => {
+    const value = String(raw || "").trim();
+    if (!value) return;
+    if (["default title", "default"].includes(value.toLowerCase())) return;
+    if (!sizes.includes(value)) sizes.push(value);
+  };
+
+  for (const option of product.options || []) {
+    if (!isShopifySizeOptionName(option?.name)) continue;
+    for (const raw of option.values || []) add(raw);
+  }
+
+  for (const variant of product.variants || []) {
+    for (const key of ["option1", "option2", "option3"]) {
+      const value = String(variant?.[key] || "").trim();
+      if (!value || ["default title", "default"].includes(value.toLowerCase())) continue;
+      if (sizeLike(value)) add(value);
+    }
+  }
+  return sizes;
 }
 
 function colourLike(value) {
@@ -3072,7 +3173,7 @@ async function fetchShopify(domain, handle, entry) {
 
   const variants = product.variants || [];
   const prices = [];
-  const sizes = [];
+  const sizes = extractShopifySizes(product);
   const colourNames = [];
   for (const variant of variants) {
     const price = Number(variant.price || 0);
@@ -3080,9 +3181,7 @@ async function fetchShopify(domain, handle, entry) {
     for (const key of ["option1", "option2", "option3"]) {
       const value = String(variant[key] || "").trim();
       if (!value || ["default title", "default"].includes(value.toLowerCase())) continue;
-      if (sizeLike(value)) {
-        if (!sizes.includes(value)) sizes.push(value);
-      } else if (colourLike(value)) {
+      if (!sizeLike(value) && colourLike(value)) {
         if (!colourNames.includes(value)) colourNames.push(value);
       }
     }
@@ -3092,9 +3191,7 @@ async function fetchShopify(domain, handle, entry) {
     for (const raw of option.values || []) {
       const value = String(raw).trim();
       if (!value) continue;
-      if (name.includes("size")) {
-        if (!sizes.includes(value)) sizes.push(value);
-      } else if (name.includes("color") || name.includes("colour")) {
+      if (name.includes("color") || name.includes("colour") || name.includes("צבע")) {
         if (!colourNames.includes(value)) colourNames.push(value);
       }
     }

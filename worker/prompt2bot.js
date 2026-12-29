@@ -1,7 +1,7 @@
 import { hmacHex, timingSafeEqual } from "./crypto.js";
 import { fetchWithTimeout } from "./http.js";
 import { generate as renderLook, RenderError } from "./render.js";
-import { bodyShape } from "./sizing.js";
+import { bodyShape, summarizeSizes } from "./sizing.js";
 import { compactWardrobe, outfitPayload } from "./state.js";
 import {
   bumpDailyQuota,
@@ -256,8 +256,9 @@ export function staticPrompt() {
     "search_products. Never invent products, prices, colours or stock.\n" +
     "- The outfit total must not exceed the brief's budget. If it does, swap or " +
     "remove pieces.\n" +
-    "- Use the size recommendations supplied by the app. Do not recalculate sizes.\n" +
-    "- If measurements are missing, ask for bust, waist and hips before sizing (and shoe size for footwear).\n" +
+    "- Use the size recommendations supplied by the app (`size_summary` and each item's `size_recommendation`). " +
+    "Always mention concrete recommended sizes when styling an outfit whenever `size_summary.has_measurements` is true. Do not recalculate sizes yourself.\n" +
+    "- If `size_summary.has_measurements` is false (no measurements saved), briefly invite the shopper to share measurements or fill Fit & sizes for tailored sizing.\n" +
     "- STRICT STORE ENFORCEMENT: ONLY search and recommend from the active_stores listed in " +
     "the live CLIENT BRIEF for the shopper's shopping country (IL for Israel, US for United States). " +
     "Never search, mention, or recommend stores from another country. If preferred_stores are " +
@@ -302,7 +303,8 @@ export async function conversationContext(env) {
     : [];
   const preferredStores = activeStores.filter((s) => preferredDomains.includes(s.domain));
   const preferredList = preferredStores.map((s) => `${s.name} (${s.domain})`).join(", ");
-  const shape = bodyShape(profile);
+  const shape = bodyShape(profile, language);
+  const sizeSummary = summarizeSizes(profile, language);
   const outfit = await outfitPayload(env, profile);
   const boardItems = (outfit.items || []).map((item) => ({
     id: item.id,
@@ -311,6 +313,8 @@ export async function conversationContext(env) {
     price: item.price,
     currency: item.currency,
     category: item.category,
+    recommended_size: item.size_recommendation?.size || null,
+    size_estimated: Boolean(item.size_recommendation?.estimated),
   }));
   const brief = {
     today: new Date().toLocaleDateString("en-GB", {
@@ -330,6 +334,7 @@ export async function conversationContext(env) {
         shoulder: profile.shoulder_cm,
         underbust: profile.underbust_cm,
       },
+      size_summary: sizeSummary,
       shoe_size: profile.shoe_size || "",
       shoe_size_system: profile.shoe_size_system || (country === "US" ? "US" : "EU"),
       ...(profile.age ? { age: profile.age } : {}),
@@ -425,6 +430,7 @@ export async function conversationContext(env) {
     "slouchy/lug boots — 'wrong shoe' styling welcome) + a strong third piece (cropped trench, oversized blazer, " +
     "leather jacket, draped knit, east-west/slouchy bag) and 1 short concrete styling trick (half-tuck, pushed-up " +
     "blazer sleeves, contrast bag).\n" +
+    "- Sizing guidance: reference the client's `size_summary` and each piece's `size_recommendation` (from search_products / board) to mention concrete size suggestions when styling outfits; if `size_summary.has_measurements` is false, briefly invite them to add measurements in Fit & sizes.\n" +
     regionalLine +
     preferredLine +
     "- Smart search craft: query search_products piece-by-piece with specific silhouette/fabric terms ('wide leg " +

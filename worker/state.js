@@ -142,6 +142,7 @@ export async function outfitPayload(env, profile) {
       size: recommendation.size,
       recommended:
         recommendation.recommended !== undefined ? recommendation.recommended : recommendation.size,
+      estimated: Boolean(recommendation.estimated),
       alternate: recommendation.alternate || "",
       confidence: recommendation.confidence,
       note: recommendation.note,
@@ -242,6 +243,8 @@ export async function compactWardrobe(env, profile, limit = 40) {
         colours: (item.colors || []).map((colour) => colour.name).slice(0, 2),
         sizes: item.sizes || [],
         recommended_size: recommendation ? recommendation.size : null,
+        size_estimated: Boolean(recommendation?.estimated),
+        size_note: recommendation?.note || "",
       };
     }),
   );
