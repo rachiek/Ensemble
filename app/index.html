@@ -564,6 +564,86 @@
 
           <div class="settings-divider"></div>
 
+          <div class="settings-section owner-stats" id="owner-stats-dashboard">
+            <div class="owner-stats__head">
+              <div>
+                <span class="meta-label" data-i18n="owner_stats.title">Live studio stats</span>
+                <p class="owner-stats__updated" id="owner-stats-updated" data-i18n="owner_stats.loading">Loading live stats…</p>
+              </div>
+              <button type="button" class="btn btn--line btn--sm" id="btn-owner-stats-refresh" data-i18n="owner_stats.refresh">Refresh</button>
+            </div>
+
+            <div class="owner-kpi-grid" id="owner-stats-kpis">
+              <div class="owner-kpi">
+                <span class="owner-kpi__label" data-i18n="owner_stats.kpi_sessions">Sessions</span>
+                <strong class="owner-kpi__value" id="stat-sessions">—</strong>
+                <small class="owner-kpi__sub" id="stat-sessions-sub"></small>
+              </div>
+              <div class="owner-kpi">
+                <span class="owner-kpi__label" data-i18n="owner_stats.kpi_accounts">Accounts</span>
+                <strong class="owner-kpi__value" id="stat-accounts">—</strong>
+                <small class="owner-kpi__sub" id="stat-accounts-sub"></small>
+              </div>
+              <div class="owner-kpi">
+                <span class="owner-kpi__label" data-i18n="owner_stats.kpi_mannequins_today">Mannequins today</span>
+                <strong class="owner-kpi__value owner-kpi__value--ratio" id="stat-mannequins-today">—</strong>
+                <small class="owner-kpi__sub" id="stat-mannequins-sub"></small>
+              </div>
+              <div class="owner-kpi">
+                <span class="owner-kpi__label" data-i18n="owner_stats.kpi_chats_today">Chats today</span>
+                <strong class="owner-kpi__value owner-kpi__value--ratio" id="stat-chats-today">—</strong>
+                <small class="owner-kpi__sub" id="stat-chats-sub"></small>
+              </div>
+              <div class="owner-kpi">
+                <span class="owner-kpi__label" data-i18n="owner_stats.kpi_looks">Looks saved</span>
+                <strong class="owner-kpi__value" id="stat-looks">—</strong>
+                <small class="owner-kpi__sub" id="stat-looks-sub"></small>
+              </div>
+              <div class="owner-kpi">
+                <span class="owner-kpi__label" data-i18n="owner_stats.kpi_clicks">Store clicks</span>
+                <strong class="owner-kpi__value" id="stat-clicks">—</strong>
+                <small class="owner-kpi__sub" id="stat-clicks-sub"></small>
+              </div>
+              <div class="owner-kpi owner-kpi--accent">
+                <span class="owner-kpi__label" data-i18n="owner_stats.kpi_pro_clicks">Pro clicks (unique)</span>
+                <strong class="owner-kpi__value" id="stat-pro-clicks">—</strong>
+                <small class="owner-kpi__sub" id="stat-pro-clicks-sub"></small>
+              </div>
+              <div class="owner-kpi owner-kpi--accent">
+                <span class="owner-kpi__label" data-i18n="owner_stats.kpi_pro_activations">Pro activations</span>
+                <strong class="owner-kpi__value" id="stat-pro-activations">—</strong>
+                <small class="owner-kpi__sub" id="stat-pro-activations-sub"></small>
+              </div>
+            </div>
+
+            <div class="owner-chart-box" id="owner-stats-chart-box">
+              <div class="owner-chart-box__head">
+                <span class="owner-chart-box__title" data-i18n="owner_stats.chart_title">14-day daily activity</span>
+                <span class="owner-chart-box__total" id="owner-stats-chart-total"></span>
+              </div>
+              <div class="owner-chart-tabs" id="owner-stats-series-tabs" role="tablist" aria-label="14-day activity metric" data-i18n-aria="owner_stats.chart_title">
+                <button type="button" role="tab" aria-selected="true" class="owner-chart-tab is-active" data-stats-series="sessions" data-i18n="owner_stats.series_sessions">Sessions</button>
+                <button type="button" role="tab" aria-selected="false" class="owner-chart-tab" data-stats-series="renders" data-i18n="owner_stats.series_renders">Mannequins</button>
+                <button type="button" role="tab" aria-selected="false" class="owner-chart-tab" data-stats-series="clicks" data-i18n="owner_stats.series_clicks">Store clicks</button>
+                <button type="button" role="tab" aria-selected="false" class="owner-chart-tab" data-stats-series="pro_clicks" data-i18n="owner_stats.series_pro_clicks">Pro clicks</button>
+              </div>
+              <div class="owner-chart" id="owner-stats-chart" dir="ltr"></div>
+            </div>
+
+            <div class="owner-stats-split">
+              <div class="owner-stats-card">
+                <span class="owner-stats-card__title" data-i18n="owner_stats.top_stores">Top stores clicked</span>
+                <div class="owner-top-stores" id="owner-stats-top-stores"></div>
+              </div>
+              <div class="owner-stats-card">
+                <span class="owner-stats-card__title" data-i18n="owner_stats.audience_title">Region &amp; language</span>
+                <div class="owner-audience" id="owner-stats-audience"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="settings-divider"></div>
+
           <div class="settings-section" id="owner-limits-section">
             <span class="meta-label">Daily shopper limits &amp; Ensemble Pro</span>
             <p class="settings-note">Applies to all shoppers immediately. Owner sessions always stay unlimited, and cached mannequin renders are free. Pro shoppers still obey the site-wide daily cap.</p>

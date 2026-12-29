@@ -12,6 +12,7 @@ import {
   isValidEmail,
   normalizeCountry,
   normalizeVendor,
+  pruneDailyMap,
   utcDay,
 } from "./store.js";
 
@@ -83,6 +84,7 @@ export async function incrementAuthStats(env, now = Date.now()) {
   const day = utcDay(now);
   stats.total += 1;
   stats.by_day[day] = (stats.by_day[day] || 0) + 1;
+  stats.by_day = pruneDailyMap(stats.by_day);
   await writeRaw(env, "auth:stats", stats);
   return stats;
 }

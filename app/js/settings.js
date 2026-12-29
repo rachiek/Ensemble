@@ -22,6 +22,11 @@ let activeTab = "shops";
 let proActivating = false;
 let authSubmitting = false;
 let ownerWaitlistLoaded = false;
+let ownerStatsLoaded = false;
+let ownerStatsLoading = false;
+let ownerStatsData = null;
+let ownerStatsSeries = "sessions"; // "sessions" | "renders" | "clicks" | "pro_clicks"
+let ownerStatsUpdatedAt = 0;
 let plansStep = "pricing"; // "pricing" | "auth" | "early_access" | "active"
 let proAuthMode = "register"; // "register" | "login"
 let authModalMode = "login"; // "register" | "login"
@@ -703,6 +708,243 @@ function renderOwnerDemandStats(demand) {
   }
 }
 
+function recentUtcDays(days = 14) {
+  const out = [];
+  const now = new Date();
+  const baseUtc = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+  for (let i = days - 1; i >= 0; i -= 1) {
+    const d = new Date(baseUtc - i * 86400000);
+    out.push(d.toISOString().slice(0, 10));
+  }
+  return out;
+}
+
+function renderOwnerStatsChart(stats) {
+  const chartEl = document.getElementById("owner-stats-chart");
+  const totalEl = document.getElementById("owner-stats-chart-total");
+  const tabsEl = document.getElementById("owner-stats-series-tabs");
+  if (tabsEl) {
+    tabsEl.querySelectorAll("[data-stats-series]").forEach((btn) => {
+      const active = btn.dataset.statsSeries === ownerStatsSeries;
+      btn.classList.toggle("is-active", active);
+      btn.setAttribute("aria-selected", active ? "true" : "false");
+    });
+  }
+  if (!chartEl) return;
+
+  const seriesMap = {
+    sessions: stats?.sessions_by_day || {},
+    renders: stats?.renders_by_day || {},
+    clicks: stats?.clicks_by_day || {},
+    pro_clicks: stats?.pro_clicks_by_day || {},
+  };
+  const map = seriesMap[ownerStatsSeries] || {};
+  const days = recentUtcDays(14);
+  const values = days.map((day) => Number(map[day] || 0));
+  const maxVal = Math.max(1, ...values);
+  const sum14 = values.reduce((acc, n) => acc + n, 0);
+
+  if (totalEl) {
+    totalEl.textContent = t("owner_stats.chart_total_14d", { count: sum14 });
+  }
+
+  chartEl.innerHTML = days
+    .map((day, idx) => {
+      const val = values[idx];
+      const pct = val > 0 ? Math.max(8, Math.round((val / maxVal) * 100)) : 2;
+      const showLabel = idx === 0 || idx === 6 || idx === days.length - 1;
+      const shortDay = day.slice(5);
+      const isProSeries = ownerStatsSeries === "pro_clicks";
+      return `<div class="owner-chart__col${val > 0 ? " has-value" : ""}${isProSeries ? " is-accent" : ""}" title="${escapeHtml(`${day}: ${val}`)}">
+        <span class="owner-chart__val">${val > 0 ? escapeHtml(String(val)) : ""}</span>
+        <div class="owner-chart__track">
+          <div class="owner-chart__bar" style="height:${pct}%"></div>
+        </div>
+        <span class="owner-chart__day">${showLabel ? escapeHtml(shortDay) : ""}</span>
+      </div>`;
+    })
+    .join("");
+}
+
+function renderOwnerSplitRows(countsObj, preferredOrder = []) {
+  const entries = Object.entries(countsObj || {})
+    .map(([code, n]) => [String(code), Number(n || 0)])
+    .filter(([, n]) => n > 0);
+  if (!entries.length) return "";
+  const total = entries.reduce((sum, [, n]) => sum + n, 0);
+  entries.sort((a, b) => {
+    const ai = preferredOrder.indexOf(a[0]);
+    const bi = preferredOrder.indexOf(b[0]);
+    if (ai !== -1 && bi !== -1) return ai - bi;
+    if (ai !== -1) return -1;
+    if (bi !== -1) return 1;
+    return b[1] - a[1] || a[0].localeCompare(b[0]);
+  });
+  return entries
+    .slice(0, 5)
+    .map(([code, n]) => {
+      const pct = total > 0 ? Math.round((n / total) * 100) : 0;
+      return `<div class="owner-split-row">
+        <div class="owner-split-row__meta">
+          <span class="owner-split-row__code">${escapeHtml(code.toUpperCase())}</span>
+          <span class="owner-split-row__num" dir="ltr">${escapeHtml(String(n))} (${pct}%)</span>
+        </div>
+        <div class="owner-split-row__bar"><i style="width:${Math.max(4, pct)}%"></i></div>
+      </div>`;
+    })
+    .join("");
+}
+
+function renderOwnerStatsDashboard() {
+  const root = document.getElementById("owner-stats-dashboard");
+  if (!root) return;
+  root.classList.toggle("is-hidden", !state.owner);
+  if (!state.owner) {
+    const clearHtml = (id) => {
+      const el = document.getElementById(id);
+      if (el) el.innerHTML = "";
+    };
+    clearHtml("owner-stats-chart");
+    clearHtml("owner-stats-top-stores");
+    clearHtml("owner-stats-audience");
+    return;
+  }
+
+  const stats = ownerStatsData;
+  const updatedEl = document.getElementById("owner-stats-updated");
+  if (!stats) {
+    if (updatedEl && !ownerStatsLoading) {
+      updatedEl.textContent = t("owner_stats.loading");
+    }
+    return;
+  }
+
+  if (updatedEl && ownerStatsUpdatedAt) {
+    const timeStr = new Date(ownerStatsUpdatedAt).toLocaleTimeString(undefined, {
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+    updatedEl.textContent = t("owner_stats.updated_at", { time: timeStr });
+  }
+
+  const today = stats.today || {};
+  const todayDay = today.day || new Date().toISOString().slice(0, 10);
+  const setText = (id, value) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = String(value);
+  };
+
+  const sessionsToday = Number(stats.sessions_by_day?.[todayDay] || 0);
+  const accountsToday = Number(stats.accounts_by_day?.[todayDay] || 0);
+  const looksToday = Number(stats.looks_by_day?.[todayDay] || 0);
+  const clicksToday = Number(stats.clicks_by_day?.[todayDay] || 0);
+  const mToday = Number(today.renders ?? 0);
+  const mCap = Number(today.renders_cap ?? currentLimits().global_mannequins_per_day);
+  const cToday = Number(today.chats ?? 0);
+  const cCap = Number(today.chats_cap ?? currentLimits().global_messages_per_day);
+
+  setText("stat-sessions", Number(stats.visitor_sessions_total || 0));
+  setText("stat-sessions-sub", t("owner_stats.sub_today", { count: sessionsToday }));
+
+  setText("stat-accounts", Number(stats.accounts_total || 0));
+  setText("stat-accounts-sub", t("owner_stats.sub_today", { count: accountsToday }));
+
+  setText("stat-mannequins-today", `${mToday} / ${mCap}`);
+  setText("stat-mannequins-sub", t("owner_stats.sub_all_time", { count: Number(stats.renders_total || 0) }));
+
+  setText("stat-chats-today", `${cToday} / ${cCap}`);
+  setText("stat-chats-sub", t("owner_stats.sub_all_time", { count: Number(stats.chats_total || 0) }));
+
+  setText("stat-looks", Number(stats.looks_saved_total || 0));
+  setText("stat-looks-sub", t("owner_stats.sub_today", { count: looksToday }));
+
+  setText("stat-clicks", Number(stats.total_clicks || 0));
+  setText("stat-clicks-sub", t("owner_stats.sub_today", { count: clicksToday }));
+
+  setText("stat-pro-clicks", Number(stats.pro_clicks_unique || 0));
+  setText("stat-pro-clicks-sub", t("owner_stats.sub_pro_total", { total: Number(stats.pro_clicks_total || 0) }));
+
+  setText("stat-pro-activations", Number(stats.pro_activations_total || 0));
+  setText("stat-pro-activations-sub", t("owner_stats.sub_waitlist", { count: Number(stats.pro_waitlist_count || 0) }));
+
+  renderOwnerStatsChart(stats);
+
+  const topStoresEl = document.getElementById("owner-stats-top-stores");
+  if (topStoresEl) {
+    const stores = Array.isArray(stats.top_stores) ? stats.top_stores.slice(0, 6) : [];
+    if (!stores.length) {
+      topStoresEl.innerHTML = `<p class="settings-note">${escapeHtml(t("owner_stats.no_clicks_yet"))}</p>`;
+    } else {
+      const topMax = Math.max(1, Number(stores[0]?.clicks || 1));
+      topStoresEl.innerHTML = stores
+        .map((entry) => {
+          const pct = Math.max(6, Math.round((Number(entry.clicks || 0) / topMax) * 100));
+          return `<div class="owner-split-row">
+            <div class="owner-split-row__meta">
+              <span class="owner-split-row__name">${escapeHtml(entry.store)}</span>
+              <span class="owner-split-row__num" dir="ltr">${escapeHtml(String(entry.clicks))}</span>
+            </div>
+            <div class="owner-split-row__bar"><i style="width:${pct}%"></i></div>
+          </div>`;
+        })
+        .join("");
+    }
+  }
+
+  const audienceEl = document.getElementById("owner-stats-audience");
+  if (audienceEl) {
+    const regionHtml = renderOwnerSplitRows(stats.visitors_by_country, ["IL", "US"]);
+    const langHtml = renderOwnerSplitRows(stats.visitors_by_lang, ["en", "he"]);
+    if (!regionHtml && !langHtml) {
+      audienceEl.innerHTML = `<p class="settings-note">${escapeHtml(t("owner_stats.no_sessions_yet"))}</p>`;
+    } else {
+      audienceEl.innerHTML = `
+        ${regionHtml ? `<div class="owner-audience__group"><span class="owner-audience__label">${escapeHtml(t("owner_stats.regions_label"))}</span>${regionHtml}</div>` : ""}
+        ${langHtml ? `<div class="owner-audience__group"><span class="owner-audience__label">${escapeHtml(t("owner_stats.languages_label"))}</span>${langHtml}</div>` : ""}
+      `;
+    }
+  }
+
+  renderOwnerDemandStats({
+    pro_clicks_unique: stats.pro_clicks_unique,
+    pro_clicks_total: stats.pro_clicks_total,
+    pro_activations_total: stats.pro_activations_total,
+    waitlist_count: stats.pro_waitlist_count,
+  });
+}
+
+async function loadOwnerStats({ force = false } = {}) {
+  if (!state.owner) return;
+  if (ownerStatsLoading || (ownerStatsLoaded && !force)) return;
+  ownerStatsLoading = true;
+  const btn = document.getElementById("btn-owner-stats-refresh");
+  const updatedEl = document.getElementById("owner-stats-updated");
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = t("owner_stats.refreshing");
+  }
+  if (updatedEl && !ownerStatsData) {
+    updatedEl.textContent = t("owner_stats.loading");
+  }
+  try {
+    const data = await api.getOwnerStats();
+    ownerStatsData = data;
+    ownerStatsLoaded = true;
+    ownerStatsUpdatedAt = Date.now();
+    renderOwnerStatsDashboard();
+  } catch (error) {
+    if (updatedEl) {
+      updatedEl.textContent = error.message || t("owner_stats.load_error");
+    }
+  } finally {
+    ownerStatsLoading = false;
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = t("owner_stats.refresh");
+    }
+  }
+}
+
 function fillLimitsSettings() {
   if (!state.owner) return;
   const limits = currentLimits();
@@ -897,6 +1139,9 @@ function setSettingsTab(tab) {
     shopsPanel?.classList.toggle("is-hidden", activeTab !== "shops");
     enginePanel?.classList.toggle("is-hidden", activeTab !== "engine");
     regionPanel?.classList.toggle("is-hidden", activeTab !== "region");
+    if (activeTab === "engine" && !ownerStatsLoaded) {
+      loadOwnerStats();
+    }
   } else {
     // Visitors see a single calm view: Region + Connected Shops + collapsible Owner sign in.
     shopsPanel?.classList.remove("is-hidden");
@@ -1097,8 +1342,12 @@ async function submitOwnerLogin(event) {
     if (input) input.value = "";
     const disclosure = document.getElementById("owner-login-section");
     if (disclosure) disclosure.open = false;
+    ownerStatsLoaded = false;
+    ownerWaitlistLoaded = false;
+    ownerStatsData = null;
     fillSettings();
     setSettingsTab("shops");
+    loadOwnerStats({ force: true });
     toast(t("settings.signed_in_toast"));
   } catch (error) {
     if (errorEl) {
@@ -1131,8 +1380,13 @@ async function ownerLogout() {
     if (state.settings?.prompt2bot?.enabled && state.settings?.prompt2bot?.public_id) {
       p2bStart(state.settings.prompt2bot);
     }
+    ownerStatsLoaded = false;
+    ownerWaitlistLoaded = false;
+    ownerStatsData = null;
+    ownerStatsUpdatedAt = 0;
     fillSettings();
     setSettingsTab("shops");
+    renderOwnerStatsDashboard();
     toast(t("settings.signed_out_toast"));
   } catch (error) {
     toast(error.message, true);
@@ -1424,8 +1678,12 @@ function fillSettings() {
 export function openSettings(tab = "shops") {
   fillSettings();
   setSettingsTab(tab);
-  if (state.owner && !ownerWaitlistLoaded) {
-    loadOwnerWaitlist();
+  if (state.owner) {
+    renderOwnerStatsDashboard();
+    loadOwnerStats({ force: true });
+    if (!ownerWaitlistLoaded) {
+      loadOwnerWaitlist();
+    }
   }
   openModal("modal-settings");
 }
@@ -1677,6 +1935,15 @@ export function initSettings() {
   document.getElementById("owner-waitlist-details")?.addEventListener("toggle", (event) => {
     if (event.target.open && state.owner) loadOwnerWaitlist();
   });
+  document.getElementById("btn-owner-stats-refresh")?.addEventListener("click", () => {
+    if (state.owner) loadOwnerStats({ force: true });
+  });
+  document.getElementById("owner-stats-series-tabs")?.addEventListener("click", (event) => {
+    const btn = event.target.closest("[data-stats-series]");
+    if (!btn) return;
+    ownerStatsSeries = btn.dataset.statsSeries || "sessions";
+    if (ownerStatsData) renderOwnerStatsChart(ownerStatsData);
+  });
 
   syncCountrySwitch();
   syncCurrencySwitch();
@@ -1700,7 +1967,10 @@ export function initSettings() {
     renderSettingsPlanSummary();
     renderAuthModal();
     renderPlansModal();
-    if (state.owner) fillLimitsSettings();
+    if (state.owner) {
+      fillLimitsSettings();
+      renderOwnerStatsDashboard();
+    }
     setSettingsTab(activeTab);
   });
 }

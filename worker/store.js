@@ -1218,6 +1218,7 @@ export async function recordClick(env, itemId, kind, storeName) {
   clicks.clicks_by_kind[kind] = (clicks.clicks_by_kind[kind] || 0) + 1;
   clicks.clicks_by_store[storeName] = (clicks.clicks_by_store[storeName] || 0) + 1;
   clicks.clicks_by_day[day] = (clicks.clicks_by_day[day] || 0) + 1;
+  clicks.clicks_by_day = pruneDailyMap(clicks.clicks_by_day);
   clicks.items[itemId] = (clicks.items[itemId] || 0) + 1;
   clicks.unique_items_clicked = Object.keys(clicks.items).length;
   clicks.last_click_at = now;
@@ -1225,28 +1226,98 @@ export async function recordClick(env, itemId, kind, storeName) {
   return clicks;
 }
 
+const DAY_KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
+const MAX_DAILY_KEYS = 90;
+
+export function pruneDailyMap(raw, maxDays = MAX_DAILY_KEYS) {
+  const out = {};
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return out;
+  const keys = Object.keys(raw)
+    .filter((k) => DAY_KEY_RE.test(k) && count(raw[k]) > 0)
+    .sort();
+  const kept = keys.length > maxDays ? keys.slice(-maxDays) : keys;
+  for (const day of kept) {
+    out[day] = count(raw[day]);
+  }
+  return out;
+}
+
+function cleanCountMap(raw) {
+  const out = {};
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return out;
+  for (const [k, v] of Object.entries(raw)) {
+    const key = String(k || "").trim();
+    const n = count(v);
+    if (key && n > 0) out[key] = n;
+  }
+  return out;
+}
+
 const METRIC_FIELDS = new Set([
   "looks_saved_total",
   "renders_total",
   "visitor_sessions_total",
+  "chats_total",
 ]);
+
+const METRIC_DAILY_FIELD = {
+  visitor_sessions_total: "sessions_by_day",
+  renders_total: "renders_by_day",
+  chats_total: "chats_by_day",
+  looks_saved_total: "looks_by_day",
+};
 
 export async function loadMetricsMeta(env) {
   const data = await doc(env, "metrics_meta", {});
   if (!data || typeof data !== "object" || Array.isArray(data)) {
-    return { looks_saved_total: 0, renders_total: 0, visitor_sessions_total: 0 };
+    return {
+      looks_saved_total: 0,
+      renders_total: 0,
+      visitor_sessions_total: 0,
+      chats_total: 0,
+      sessions_by_day: {},
+      renders_by_day: {},
+      chats_by_day: {},
+      looks_by_day: {},
+      visitors_by_country: {},
+      visitors_by_lang: {},
+    };
   }
   return {
     looks_saved_total: count(data.looks_saved_total),
     renders_total: count(data.renders_total),
     visitor_sessions_total: count(data.visitor_sessions_total),
+    chats_total: count(data.chats_total),
+    sessions_by_day: pruneDailyMap(data.sessions_by_day),
+    renders_by_day: pruneDailyMap(data.renders_by_day),
+    chats_by_day: pruneDailyMap(data.chats_by_day),
+    looks_by_day: pruneDailyMap(data.looks_by_day),
+    visitors_by_country: cleanCountMap(data.visitors_by_country),
+    visitors_by_lang: cleanCountMap(data.visitors_by_lang),
   };
 }
 
-export async function incrementMetric(env, field) {
+export async function incrementMetric(env, field, opts = {}) {
   if (!METRIC_FIELDS.has(field)) return null;
   const meta = await loadMetricsMeta(env);
+  const now = Number(opts?.now) || Date.now();
+  const day = utcDay(now);
   meta[field] = count(meta[field]) + 1;
+  const dayField = METRIC_DAILY_FIELD[field];
+  if (dayField) {
+    meta[dayField][day] = count(meta[dayField][day]) + 1;
+    meta[dayField] = pruneDailyMap(meta[dayField]);
+  }
+  if (field === "visitor_sessions_total") {
+    const rawCountry = String(opts?.country ?? env?._geoCountry ?? "")
+      .trim()
+      .toUpperCase();
+    const countryCode = /^[A-Z]{2}$/.test(rawCountry) ? rawCountry : "IL";
+    meta.visitors_by_country[countryCode] = count(meta.visitors_by_country[countryCode]) + 1;
+    const rawLang = String(opts?.lang || "").trim().toLowerCase();
+    const langCode = rawLang === "he" ? "he" : "en";
+    meta.visitors_by_lang[langCode] = count(meta.visitors_by_lang[langCode]) + 1;
+  }
   await putDoc(env, "metrics_meta", meta);
   return meta;
 }
@@ -1573,6 +1644,29 @@ export async function bumpDailyQuota(env, check) {
   if (check.ipKey) writes.push(writeRateCounter(env, check.ipKey, (check.ipUsed || 0) + 1));
   if (check.globalKey) writes.push(writeRateCounter(env, check.globalKey, (check.globalUsed || 0) + 1));
   await Promise.all(writes);
+  if (check.bucket === "chat") {
+    try {
+      await incrementMetric(env, "chats_total");
+    } catch {
+      // best effort
+    }
+  }
+}
+
+export async function loadTodayUsage(env, { limits = null, now = Date.now() } = {}) {
+  const resolvedLimits = limits ? normalizeLimits(limits) : await loadLimits(env);
+  const day = utcDay(now);
+  const [renders, chats] = await Promise.all([
+    readRateCounter(env, `rl:render:global:${day}`),
+    readRateCounter(env, `rl:chat:global:${day}`),
+  ]);
+  return {
+    day,
+    renders,
+    renders_cap: resolvedLimits.global_mannequins_per_day,
+    chats,
+    chats_cap: resolvedLimits.global_messages_per_day,
+  };
 }
 
 export async function quotaSnapshot(env, { profile = null, limits = null } = {}) {
@@ -1673,6 +1767,7 @@ const emptyProIntent = () => ({
   clicks_by_source: Object.create(null),
   clicks_by_country: Object.create(null),
   activations_total: 0,
+  activations_by_day: Object.create(null),
   activated_sessions: Object.create(null),
   last_click_at: 0,
   last_activation_at: 0,
@@ -1691,6 +1786,7 @@ export async function loadProIntent(env) {
     "clicks_by_day",
     "clicks_by_source",
     "clicks_by_country",
+    "activations_by_day",
     "activated_sessions",
   ]) {
     const map = data[key];
@@ -1700,6 +1796,8 @@ export async function loadProIntent(env) {
       if (n > 0) out[key][String(k)] = n;
     }
   }
+  out.clicks_by_day = pruneDailyMap(out.clicks_by_day);
+  out.activations_by_day = pruneDailyMap(out.activations_by_day);
   const activatedUnique = Object.keys(out.activated_sessions).length;
   if (activatedUnique > out.activations_total) {
     out.activations_total = activatedUnique;
@@ -1709,15 +1807,12 @@ export async function loadProIntent(env) {
 
 export function proIntentSummary(data) {
   const safe = data || emptyProIntent();
-  const clicksByDay = {};
-  for (const [day, n] of Object.entries(safe.clicks_by_day || {})) {
-    clicksByDay[day] = count(n);
-  }
   return {
     pro_clicks_total: count(safe.total_clicks),
     pro_clicks_unique: Object.keys(safe.unique_sessions || {}).length,
-    pro_clicks_by_day: clicksByDay,
+    pro_clicks_by_day: pruneDailyMap(safe.clicks_by_day),
     pro_activations_total: count(safe.activations_total),
+    pro_activations_by_day: pruneDailyMap(safe.activations_by_day),
   };
 }
 
@@ -1728,27 +1823,33 @@ export async function recordProIntent(env, { source = "plans_modal", country = "
   const sid = String(env?._sid || (env?._isOwner ? "owner" : "anon")).trim() || "anon";
   const cleanSource = String(source || "plans_modal").trim().slice(0, 40) || "plans_modal";
   const cleanCountry = normalizeCountry(country || "IL");
+  const isNewUnique = !Object.prototype.hasOwnProperty.call(data.unique_sessions, sid);
   data.total_clicks += 1;
   data.unique_sessions[sid] = (data.unique_sessions[sid] || 0) + 1;
   data.clicks_by_day[day] = (data.clicks_by_day[day] || 0) + 1;
+  data.clicks_by_day = pruneDailyMap(data.clicks_by_day);
   data.clicks_by_source[cleanSource] = (data.clicks_by_source[cleanSource] || 0) + 1;
   data.clicks_by_country[cleanCountry] = (data.clicks_by_country[cleanCountry] || 0) + 1;
   data.last_click_at = ts;
   await putDoc(env, PRO_INTENT_KEY, data);
-  return data;
+  return { ...data, is_new_unique: isNewUnique };
 }
 
 export async function recordProActivation(env, { now = Date.now() } = {}) {
   const data = await loadProIntent(env);
   const ts = Math.floor(now / 1000);
+  const day = utcDay(now);
   const sid = String(env?._sid || (env?._isOwner ? "owner" : "anon")).trim() || "anon";
-  if (!data.activated_sessions[sid]) {
+  const isNewActivation = !data.activated_sessions[sid];
+  if (isNewActivation) {
     data.activated_sessions[sid] = ts || 1;
     data.activations_total += 1;
+    data.activations_by_day[day] = (data.activations_by_day[day] || 0) + 1;
+    data.activations_by_day = pruneDailyMap(data.activations_by_day);
   }
   data.last_activation_at = ts;
   await putDoc(env, PRO_INTENT_KEY, data);
-  return data;
+  return { ...data, is_new_activation: isNewActivation };
 }
 
 /* ---------------- Pro waitlist (unscoped D1 kv; keeps legacy waitlist:plus key) ---------------- */

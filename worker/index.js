@@ -41,10 +41,12 @@ import {
   loadProIntent,
   loadProfile,
   loadSaved,
+  loadTodayUsage,
   loadVendors,
   loadWaitlist,
   loadWardrobe,
   normalizeCountry,
+  normalizeLanguage,
   normalizeVendor,
   proIntentSummary,
   publicSettings,
@@ -93,6 +95,76 @@ const OWNER_ONLY_POST_PATHS = new Set([
 ]);
 
 const noContent = () => new Response(null, { status: 204, headers: { "Cache-Control": "no-store" } });
+
+export function notifyDeclareWebhook(env, ctx, payload) {
+  const url = String(env?.DECLARE_WEBHOOK_URL || "").trim();
+  if (!url) return;
+  const safePayload = {};
+  for (const [key, value] of Object.entries(payload || {})) {
+    const lower = key.toLowerCase();
+    if (lower === "email" || lower === "password" || lower === "password_hash") continue;
+    safePayload[key] = value;
+  }
+  const task = (async () => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5000);
+    try {
+      await fetch(url, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "User-Agent": "ensemble-worker",
+        },
+        body: JSON.stringify(safePayload),
+        signal: controller.signal,
+      });
+    } catch {
+      // Never slow down or fail shopper requests on webhook hiccups
+    } finally {
+      clearTimeout(timer);
+    }
+  })();
+  if (ctx && typeof ctx.waitUntil === "function") {
+    ctx.waitUntil(task);
+  }
+}
+
+async function loadMetricsBundle(env) {
+  const [clicks, meta, proIntent, waitlist, authStats, limits] = await Promise.all([
+    loadClicks(env),
+    loadMetricsMeta(env),
+    loadProIntent(env),
+    loadWaitlist(env),
+    loadAuthStats(env),
+    loadLimits(env),
+  ]);
+  const today = await loadTodayUsage(env, { limits });
+  const proSummary = proIntentSummary(proIntent);
+  const metrics = {
+    ...clicksSummary(clicks),
+    looks_saved_total: meta.looks_saved_total,
+    renders_total: meta.renders_total,
+    chats_total: meta.chats_total,
+    visitor_sessions_total: meta.visitor_sessions_total,
+    sessions_by_day: meta.sessions_by_day,
+    renders_by_day: meta.renders_by_day,
+    chats_by_day: meta.chats_by_day,
+    looks_by_day: meta.looks_by_day,
+    visitors_by_country: meta.visitors_by_country,
+    visitors_by_lang: meta.visitors_by_lang,
+    stores_count: COUNTRIES.IL.stores.length,
+    pro_clicks_total: proSummary.pro_clicks_total,
+    pro_clicks_unique: proSummary.pro_clicks_unique,
+    pro_clicks_by_day: proSummary.pro_clicks_by_day,
+    pro_activations_total: proSummary.pro_activations_total,
+    pro_activations_by_day: proSummary.pro_activations_by_day,
+    pro_waitlist_count: waitlist.entries.length,
+    accounts_total: authStats.total,
+    accounts_by_day: authStats.by_day,
+    today,
+  };
+  return { metrics, clicks, waitlist, limits };
+}
 
 function originOf(request) {
   try {
@@ -432,7 +504,7 @@ async function addVendor(env, body) {
   return json({ vendors: active() });
 }
 
-async function handlePost(env, rawEnv, request, url, path, origin) {
+async function handlePost(env, rawEnv, request, url, path, origin, ctx) {
   if (path.startsWith("/api/p2b/tools/")) {
     return handleP2bTool(rawEnv, request, path.slice("/api/p2b/tools/".length));
   }
@@ -821,8 +893,22 @@ async function handlePost(env, rawEnv, request, url, path, origin) {
     if (path === "/api/pro-intent") {
       const profile = await loadProfile(env);
       const country = body.country ? normalizeCountry(body.country) : profile.country;
+      const lang = normalizeLanguage(body.lang || profile.language, country);
       const source = String(body.source || "plans_modal").trim().slice(0, 40) || "plans_modal";
-      await recordProIntent(env, { source, country });
+      const intentResult = await recordProIntent(env, { source, country });
+      if (intentResult.is_new_unique) {
+        const proSummary = proIntentSummary(intentResult);
+        notifyDeclareWebhook(env, ctx, {
+          event: "pro_intent",
+          country,
+          lang,
+          source,
+          has_email: Boolean(env._user?.email),
+          pro_clicks_unique: proSummary.pro_clicks_unique,
+          pro_clicks_total: proSummary.pro_clicks_total,
+          timestamp: new Date().toISOString(),
+        });
+      }
       return json({ ok: true });
     }
 
@@ -839,12 +925,28 @@ async function handlePost(env, rawEnv, request, url, path, origin) {
       }
       const profileBefore = await loadProfile(env);
       const country = body.country ? normalizeCountry(body.country) : profileBefore.country;
+      const lang = normalizeLanguage(body.lang || profileBefore.language, country);
       const source = String(body.source || "pro_early_access").trim().slice(0, 40) || "pro_early_access";
       const wl = await addWaitlistEntry(env, { email: authedEmail, country, source });
       const waitlist = { joined: true, already_joined: Boolean(wl.already_joined) };
       const profile = await setShopperTier(env, "pro");
-      await recordProActivation(env);
-      const limits = await loadLimits(env);
+      const proData = await recordProActivation(env);
+      const [limits, authStats] = await Promise.all([
+        loadLimits(env),
+        loadAuthStats(env),
+      ]);
+      const proSummary = proIntentSummary(proData);
+      notifyDeclareWebhook(env, ctx, {
+        event: "pro_activate",
+        country,
+        lang,
+        tier: "pro",
+        has_email: true,
+        pro_activations_total: proSummary.pro_activations_total,
+        pro_clicks_unique: proSummary.pro_clicks_unique,
+        accounts_total: authStats.total,
+        timestamp: new Date().toISOString(),
+      });
       return json({
         ok: true,
         tier: profile.tier,
@@ -1115,27 +1217,26 @@ async function handleGet(env, request, url, origin) {
   }
 
   if (path === "/api/metrics") {
-    const [clicks, meta, proIntent, waitlist, authStats] = await Promise.all([
-      loadClicks(env),
-      loadMetricsMeta(env),
-      loadProIntent(env),
-      loadWaitlist(env),
-      loadAuthStats(env),
-    ]);
-    const proSummary = proIntentSummary(proIntent);
+    const { metrics } = await loadMetricsBundle(env);
+    return json(metrics);
+  }
+
+  if (path === "/api/owner/stats") {
+    if (!env._isOwner) return fail("Owner sign-in required.", 403);
+    const { metrics, clicks, waitlist, limits } = await loadMetricsBundle(env);
+    const top_stores = Object.entries(clicks.clicks_by_store || {})
+      .map(([store, clicksCount]) => ({ store, clicks: clicksCount }))
+      .filter((entry) => entry.clicks > 0)
+      .sort((a, b) => b.clicks - a.clicks || a.store.localeCompare(b.store));
+    const waitlist_entries = waitlist.entries
+      .map((entry, idx) => ({ entry, idx }))
+      .sort((a, b) => (b.entry.created_at || 0) - (a.entry.created_at || 0) || b.idx - a.idx)
+      .map(({ entry }) => entry);
     return json({
-      ...clicksSummary(clicks),
-      looks_saved_total: meta.looks_saved_total,
-      renders_total: meta.renders_total,
-      visitor_sessions_total: meta.visitor_sessions_total,
-      stores_count: COUNTRIES.IL.stores.length,
-      pro_clicks_total: proSummary.pro_clicks_total,
-      pro_clicks_unique: proSummary.pro_clicks_unique,
-      pro_clicks_by_day: proSummary.pro_clicks_by_day,
-      pro_activations_total: proSummary.pro_activations_total,
-      pro_waitlist_count: waitlist.entries.length,
-      accounts_total: authStats.total,
-      accounts_by_day: authStats.by_day,
+      ...metrics,
+      top_stores,
+      waitlist_entries,
+      limits,
     });
   }
 
@@ -1257,7 +1358,7 @@ async function handleGet(env, request, url, origin) {
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const origin = originOf(request);
     const path = url.pathname;
@@ -1302,6 +1403,7 @@ export default {
       !isOwner &&
       !user &&
       path !== "/api/metrics" &&
+      path !== "/api/owner/stats" &&
       path !== "/api/image" &&
       path !== "/api/owner/login" &&
       path !== "/api/owner/logout" &&
@@ -1310,8 +1412,13 @@ export default {
       !path.startsWith("/api/renders/");
 
     if (shouldCountSession) {
+      const acceptLang = String(request.headers.get("Accept-Language") || "").trim().toLowerCase();
+      const sessionLang = acceptLang.startsWith("he") || acceptLang.startsWith("iw") ? "he" : "en";
       try {
-        await incrementMetric(scopedEnv, "visitor_sessions_total");
+        await incrementMetric(scopedEnv, "visitor_sessions_total", {
+          country: geoCountry,
+          lang: sessionLang,
+        });
       } catch {
         // best effort
       }
@@ -1328,7 +1435,7 @@ export default {
     if (request.method === "GET" || request.method === "HEAD") {
       response = await handleGet(scopedEnv, request, url, origin);
     } else if (request.method === "POST") {
-      response = await handlePost(scopedEnv, env, request, url, path, origin);
+      response = await handlePost(scopedEnv, env, request, url, path, origin, ctx);
     } else {
       response = fail("Method not allowed.", 405);
     }
