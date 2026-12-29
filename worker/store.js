@@ -83,12 +83,15 @@ const clone = (value) => JSON.parse(JSON.stringify(value));
  * profile.country decides which shops search fans out over. It is deliberately
  * separate from profile.currency (display denomination). Every vendor entry is
  * { name, domain, currency, country, platform, ... }:
- *   platform "shein" | "hm" | "terminalx" | "shopify" | "shopify_html"
- * H&M needs market + locale because the Israeli and US storefronts share
- * www2.hm.com. Terminal X renders its search catalog in window.__INITIAL_STATE__
- * and is queried in Hebrew ("lang": "he"). Fox, Renuar, Adika, Twentyfourseven,
- * Story, Steve Madden IL and Belle & Sue are Israeli Shopify shops queried via
- * their storefront search page ("shopify_html") with Hebrew search terms.
+ *   platform "shein" | "hm" | "zara" | "terminalx" | "ae_us" | "shopify" | "shopify_html"
+ * H&M and Zara need market + locale (and storeId for Zara) because the Israeli
+ * and US storefronts share www2.hm.com / www.zara.com. Terminal X renders its
+ * search catalog in window.__INITIAL_STATE__ and is queried in Hebrew ("lang": "he");
+ * American Eagle Israel uses the same Terminal X storefront filtered strictly to
+ * brandQuery "american eagle". American Eagle US queries Constructor.io + AE PDP
+ * shoebox JSON ("ae_us"). Fox, Renuar, Adika, Twentyfourseven, Story, Steve Madden IL
+ * and Belle & Sue are Israeli Shopify shops queried via their storefront search page
+ * ("shopify_html") with Hebrew search terms.
  * A registry entry is only a default: the client can remove or add shops per
  * country in Settings.
  */
@@ -108,11 +111,28 @@ export const COUNTRIES = {
         locale: "",
       },
       {
+        name: "Zara Israel",
+        domain: "www.zara.com",
+        currency: "ILS",
+        platform: "zara",
+        market: "il",
+        storeId: 11747,
+        locale: "en_GB",
+      },
+      {
         name: "Terminal X",
         domain: "www.terminalx.com",
         currency: "ILS",
         platform: "terminalx",
         lang: "he",
+      },
+      {
+        name: "American Eagle Israel",
+        domain: "americaneagle.terminalx.com",
+        currency: "ILS",
+        platform: "terminalx",
+        lang: "he",
+        brandQuery: "american eagle",
       },
       {
         name: "Fox",
@@ -202,6 +222,21 @@ export const COUNTRIES = {
         market: "hw_us",
         locale: "en_US",
       },
+      {
+        name: "Zara US",
+        domain: "www.zara.com",
+        currency: "USD",
+        platform: "zara",
+        market: "us",
+        storeId: 11719,
+        locale: "en_US",
+      },
+      {
+        name: "American Eagle US",
+        domain: "www.ae.com",
+        currency: "USD",
+        platform: "ae_us",
+      },
       { name: "Edikted", domain: "edikted.com", currency: "USD", platform: "shopify" },
       { name: "Fashion Nova", domain: "fashionnova.com", currency: "USD", platform: "shopify" },
       { name: "Oh Polly", domain: "ohpolly.com", currency: "USD", platform: "shopify" },
@@ -267,7 +302,9 @@ export function inferPlatform(domain) {
   const value = bareDomain(domain);
   if (value === "shein.com" || value.endsWith(".shein.com")) return "shein";
   if (value === "hm.com" || /^(www|www2|m)\.hm\.com$/.test(value)) return "hm";
+  if (value === "zara.com" || value.endsWith(".zara.com")) return "zara";
   if (value === "terminalx.com" || value.endsWith(".terminalx.com")) return "terminalx";
+  if (value === "ae.com" || value === "www.ae.com") return "ae_us";
   return "shopify";
 }
 
@@ -288,10 +325,16 @@ export function normalizeVendor(vendor, fallbackCountry = "IL") {
   };
   const market = vendor.market || reg?.market;
   if (market) entry.market = String(market);
+  const storeId = vendor.storeId ?? reg?.storeId;
+  if (storeId !== undefined && storeId !== null && Number.isFinite(Number(storeId))) {
+    entry.storeId = Number(storeId);
+  }
   if (vendor.locale !== undefined) entry.locale = String(vendor.locale || "");
   else if (reg && reg.locale !== undefined) entry.locale = String(reg.locale || "");
   const lang = vendor.lang || vendor.search_lang || reg?.lang;
   if (lang) entry.lang = String(lang);
+  const brandQuery = vendor.brandQuery || reg?.brandQuery;
+  if (brandQuery) entry.brandQuery = String(brandQuery).trim();
   const department = vendor.department || reg?.department;
   if (department && typeof department === "object" && department.filter) {
     entry.department = clone(department);
@@ -447,6 +490,18 @@ export function normalizePreferredStores(value, country = "IL", extraStores = []
     if (bare === "www2.hm.com") {
       if (!byBare.has("hm.com")) byBare.set("hm.com", domain);
       if (!byName.has("h&m")) byName.set("h&m", domain);
+    }
+    if (bare === "zara.com") {
+      if (!byName.has("zara")) byName.set("zara", domain);
+    }
+    if (bare === "americaneagle.terminalx.com") {
+      if (!byName.has("american eagle")) byName.set("american eagle", domain);
+      if (!byName.has("ae")) byName.set("ae", domain);
+      if (!byBare.has("aeo.co.il")) byBare.set("aeo.co.il", domain);
+    }
+    if (bare === "ae.com") {
+      if (!byName.has("american eagle")) byName.set("american eagle", domain);
+      if (!byName.has("ae")) byName.set("ae", domain);
     }
   }
 

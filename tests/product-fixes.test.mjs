@@ -99,19 +99,21 @@ function extractCookieValue(res, name) {
   return "";
 }
 
-test("Strict IL (13 ILS stores) vs US (11 stores) store separation", () => {
+test("Strict IL (15 ILS stores) vs US (13 stores) store separation", () => {
   const il = storesForCountry("IL");
   const us = storesForCountry("US");
 
-  assert.equal(COUNTRIES.IL.stores.length, 13);
-  assert.equal(il.length, 13);
-  assert.equal(COUNTRIES.US.stores.length, 11);
-  assert.equal(us.length, 11);
+  assert.equal(COUNTRIES.IL.stores.length, 15);
+  assert.equal(il.length, 15);
+  assert.equal(COUNTRIES.US.stores.length, 13);
+  assert.equal(us.length, 13);
 
   const expectedIlDomains = [
     "il.shein.com",
     "www2.hm.com",
+    "www.zara.com",
     "www.terminalx.com",
+    "americaneagle.terminalx.com",
     "fox.co.il",
     "renuar.co.il",
     "adikastyle.com",
@@ -131,6 +133,8 @@ test("Strict IL (13 ILS stores) vs US (11 stores) store separation", () => {
   const expectedUsDomains = [
     "us.shein.com",
     "www2.hm.com",
+    "www.zara.com",
+    "www.ae.com",
     "edikted.com",
     "fashionnova.com",
     "ohpolly.com",
@@ -144,11 +148,11 @@ test("Strict IL (13 ILS stores) vs US (11 stores) store separation", () => {
   assert.deepEqual(us.map((s) => s.domain), expectedUsDomains);
 
   const ilSet = new Set(il.map((s) => s.domain));
-  for (const usOnly of ["edikted.com", "motelrocks.com", "brandymelvilleusa.com", "allbirds.com", "fashionnova.com"]) {
+  for (const usOnly of ["www.ae.com", "edikted.com", "motelrocks.com", "brandymelvilleusa.com", "allbirds.com", "fashionnova.com"]) {
     assert.ok(!ilSet.has(usOnly), `${usOnly} must NOT be in IL`);
   }
   const usSet = new Set(us.map((s) => s.domain));
-  for (const ilOnly of ["fox.co.il", "renuar.co.il", "www.terminalx.com", "adikastyle.com", "sacksfashion.com"]) {
+  for (const ilOnly of ["americaneagle.terminalx.com", "fox.co.il", "renuar.co.il", "www.terminalx.com", "adikastyle.com", "sacksfashion.com"]) {
     assert.ok(!usSet.has(ilOnly), `${ilOnly} must NOT be in US`);
   }
 });
@@ -168,7 +172,7 @@ test("Cloudflare request.cf.country geo defaults for brand-new guests without cl
     updated_at: 1700000000,
   });
 
-  // 1. Brand-new US guest gets US / USD / 150 / in / US shoe system + 11 US stores
+  // 1. Brand-new US guest gets US / USD / 150 / in / US shoe system + 13 US stores
   const usBoot = await worker.fetch(
     requestWithCf("https://ensemble.example.com/api/bootstrap", {}, { country: "US" }),
     env,
@@ -181,7 +185,7 @@ test("Cloudflare request.cf.country geo defaults for brand-new guests without cl
   assert.equal(usData.profile.budget, 150);
   assert.equal(usData.profile.unit, "in");
   assert.equal(usData.profile.shoe_size_system, "US");
-  assert.equal(usData.vendors.length, 11);
+  assert.equal(usData.vendors.length, 13);
   assert.ok(usData.vendors.some((v) => v.domain === "edikted.com"));
   assert.ok(!usData.vendors.some((v) => v.domain === "fox.co.il"));
 
@@ -197,7 +201,7 @@ test("Cloudflare request.cf.country geo defaults for brand-new guests without cl
   assert.equal(usStateData.profile.currency, "USD");
   assert.equal(usStateData.profile.budget, 150);
 
-  // 2. Brand-new non-US guest defaults to IL / ILS / 500 / cm / EU + 13 IL stores
+  // 2. Brand-new non-US guest defaults to IL / ILS / 500 / cm / EU + 15 IL stores
   const ilBoot = await worker.fetch(
     requestWithCf("https://ensemble.example.com/api/bootstrap", {}, { country: "IL" }),
     env,
@@ -209,7 +213,7 @@ test("Cloudflare request.cf.country geo defaults for brand-new guests without cl
   assert.equal(ilData.profile.budget, 500);
   assert.equal(ilData.profile.unit, "cm");
   assert.equal(ilData.profile.shoe_size_system, "EU");
-  assert.equal(ilData.vendors.length, 13);
+  assert.equal(ilData.vendors.length, 15);
 
   // 3. Returning guest who explicitly saved IL profile is NOT clobbered when visiting from US
   await worker.fetch(

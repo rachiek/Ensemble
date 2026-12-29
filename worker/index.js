@@ -345,7 +345,9 @@ async function addVendor(env, body) {
     return fail("Enter a shop domain such as shop.example.com.", 400);
   }
   if (vendors.isHm(domain)) domain = "www2.hm.com";
-  if (vendors.isTerminalX(domain)) domain = "www.terminalx.com";
+  if (domain === "terminalx.com") domain = "www.terminalx.com";
+  if (vendors.isZara(domain)) domain = "www.zara.com";
+  if (vendors.isAeUs(domain)) domain = "www.ae.com";
   const profile = await loadProfile(env);
   const country = normalizeCountry(profile.country);
   const vendorsList = await loadVendors(env);
@@ -370,6 +372,8 @@ async function addVendor(env, body) {
     vendors.isHm(canonical) ||
     vendors.isShein(canonical) ||
     vendors.isTerminalX(canonical) ||
+    vendors.isZara(canonical) ||
+    vendors.isAeUs(canonical) ||
     (reg && reg.platform === "shopify_html")
   ) {
     const currency = vendors.isShein(canonical)
@@ -381,7 +385,9 @@ async function addVendor(env, body) {
         }[canonical] || "USD"
       : vendors.isTerminalX(canonical)
         ? "ILS"
-        : reg?.currency;
+        : vendors.isAeUs(canonical)
+          ? "USD"
+          : reg?.currency;
     const entry = normalizeVendor({ name, domain: canonical, currency, country }, country);
     vendorsList.push(entry);
     await saveVendors(env, vendorsList);

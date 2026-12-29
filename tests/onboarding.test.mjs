@@ -115,9 +115,9 @@ test("Brand-new IL and US guest sessions receive onboarding_completed: false", a
   assert.equal(ilData.profile.age_range, "");
   assert.deepEqual(ilData.profile.style_vibes, []);
   assert.deepEqual(ilData.profile.preferred_stores, []);
-  assert.equal(ilData.vendors.length, 13);
-  assert.equal(ilData.country_stores.IL.length, 13);
-  assert.equal(ilData.country_stores.US.length, 11);
+  assert.equal(ilData.vendors.length, 15);
+  assert.equal(ilData.country_stores.IL.length, 15);
+  assert.equal(ilData.country_stores.US.length, 13);
 
   // Subsequent /api/state before completing onboarding stays onboarding_completed: false
   const ilState = await worker.fetch(
@@ -144,7 +144,7 @@ test("Brand-new IL and US guest sessions receive onboarding_completed: false", a
   assert.equal(usData.profile.unit, "in");
   assert.equal(usData.profile.shoe_size_system, "US");
   assert.deepEqual(usData.profile.preferred_stores, []);
-  assert.equal(usData.vendors.length, 11);
+  assert.equal(usData.vendors.length, 13);
 
   // Confirm D1 row explicitly persisted onboarding_completed: false so reload stays false
   const rawUs = JSON.parse(env.DB.rows.get(`u:${usSid}:profile`).value);
@@ -265,7 +265,7 @@ test("Submitting onboarding saves all fields, preserves explicit budget on count
   assert.equal(submitted.profile.hips_cm, 94);
 
   // Israeli vendors are seeded and returned
-  assert.equal(submitted.vendors.length, 13);
+  assert.equal(submitted.vendors.length, 15);
   assert.ok(submitted.vendors.some((v) => v.domain === "fox.co.il"));
   assert.ok(!submitted.vendors.some((v) => v.domain === "edikted.com"));
 
@@ -294,7 +294,7 @@ test("Submitting onboarding saves all fields, preserves explicit budget on count
   assert.equal(usSwitched.profile.height_cm, 172);
   assert.equal(usSwitched.profile.waist_cm, 70);
   assert.equal(usSwitched.profile.bust_cm, 86);
-  assert.equal(usSwitched.vendors.length, 11);
+  assert.equal(usSwitched.vendors.length, 13);
   assert.ok(usSwitched.vendors.some((v) => v.domain === "edikted.com"));
   assert.ok(!usSwitched.vendors.some((v) => v.domain === "fox.co.il"));
 

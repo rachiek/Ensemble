@@ -195,6 +195,26 @@ export function isTerminalX(domain) {
   return value === "terminalx.com" || value.endsWith(".terminalx.com");
 }
 
+export function isZara(domain) {
+  const value = String(domain || "")
+    .toLowerCase()
+    .replace(/^https?:\/\//, "")
+    .split("/")[0]
+    .replace(/:\d+$/, "")
+    .replace(/^www\./, "");
+  return value === "zara.com" || value.endsWith(".zara.com");
+}
+
+export function isAeUs(domain) {
+  const value = String(domain || "")
+    .toLowerCase()
+    .replace(/^https?:\/\//, "")
+    .split("/")[0]
+    .replace(/:\d+$/, "")
+    .replace(/^www\./, "");
+  return value === "ae.com";
+}
+
 export function cleanText(value) {
   return String(value || "")
     .replace(/<[^>]+>/g, " ")
@@ -369,7 +389,37 @@ function inferVendor(domain, ref = "") {
       locale: us ? "en_US" : "",
     };
   }
+  if (isZara(value)) {
+    const us = /\/us\//i.test(String(ref || ""));
+    return {
+      name: us ? "Zara US" : "Zara Israel",
+      domain: "www.zara.com",
+      currency: us ? "USD" : "ILS",
+      platform: "zara",
+      market: us ? "us" : "il",
+      storeId: us ? 11719 : 11747,
+      locale: us ? "en_US" : "en_GB",
+    };
+  }
+  if (isAeUs(value)) {
+    return {
+      name: "American Eagle US",
+      domain: "www.ae.com",
+      currency: "USD",
+      platform: "ae_us",
+    };
+  }
   if (isTerminalX(value)) {
+    if (value === "americaneagle.terminalx.com") {
+      return {
+        name: "American Eagle Israel",
+        domain: "americaneagle.terminalx.com",
+        currency: "ILS",
+        platform: "terminalx",
+        lang: "he",
+        brandQuery: "american eagle",
+      };
+    }
     return {
       name: "Terminal X",
       domain: "www.terminalx.com",
@@ -401,16 +451,28 @@ export function vendorMatches(entry, wanted) {
   const domain = String(entry.domain || "").trim().toLowerCase();
   const name = String(entry.name || "").trim().toLowerCase();
   if (target === name) return true;
-  // "H&M" should find "H&M Israel" / "H&M US" (the active country decides which).
+  // "H&M" / "Zara" / "American Eagle" should match "H&M Israel" / "Zara US" / "American Eagle Israel".
   if (!target.includes(".") && (name.startsWith(`${target} `) || target.startsWith(`${name} `))) {
     return true;
   }
   const wantedDomain = target.replace(/^www\./, "");
   const entryDomain = domain.replace(/^www\./, "");
   if (wantedDomain === entryDomain) return true;
-  return (
-    entryDomain.endsWith(`.${wantedDomain}`) || wantedDomain.endsWith(`.${entryDomain}`)
-  );
+  // Allow apex aliases ("shein.com" -> "il.shein.com", "hm.com" -> "www2.hm.com")
+  // without conflating distinct brand storefronts like americaneagle.terminalx.com and terminalx.com.
+  if (
+    (wantedDomain === "shein.com" || wantedDomain === "hm.com") &&
+    entryDomain.endsWith(`.${wantedDomain}`)
+  ) {
+    return true;
+  }
+  if (
+    (entryDomain === "shein.com" || entryDomain === "hm.com") &&
+    wantedDomain.endsWith(`.${entryDomain}`)
+  ) {
+    return true;
+  }
+  return false;
 }
 
 export function imageUrl(remote) {
@@ -1070,6 +1132,576 @@ async function fetchHm(domain, handle, ref, entry) {
   };
 }
 
+const ZARA_DOMAIN = "www.zara.com";
+const ZARA_API = "https://www.zara.com/itxrest/1/search/store";
+
+function zaraMarket(entry) {
+  const market = String(entry?.market || "").trim().toLowerCase();
+  if (market === "us" || market === "il") return market;
+  if (Number(entry?.storeId) === 11719 || String(entry?.currency || "").toUpperCase() === "USD") {
+    return "us";
+  }
+  return "il";
+}
+
+function zaraStoreId(entry) {
+  const explicit = Number(entry?.storeId || 0);
+  if (Number.isFinite(explicit) && explicit > 0) return explicit;
+  return zaraMarket(entry) === "us" ? 11719 : 11747;
+}
+
+function zaraLocale(entry) {
+  const explicit = String(entry?.locale || "").trim();
+  if (explicit) return explicit;
+  return zaraMarket(entry) === "us" ? "en_US" : "en_GB";
+}
+
+function zaraHeaders(entry) {
+  const market = zaraMarket(entry);
+  return {
+    "User-Agent": UA,
+    Accept: "application/json, text/plain, */*",
+    "Accept-Language": market === "us" ? "en-US,en;q=0.9" : "en-GB,en;q=0.9,he-IL;q=0.8",
+    Referer: `https://${ZARA_DOMAIN}/${market}/en/`,
+    Origin: `https://${ZARA_DOMAIN}`,
+  };
+}
+
+function zaraSectionParam(gender = "neutral") {
+  const raw = String(gender || "neutral").trim().toLowerCase();
+  if (raw === "female" || raw === "woman" || raw === "women") return "WOMAN";
+  if (raw === "male" || raw === "man" || raw === "men") return "MAN";
+  return "";
+}
+
+function zaraMediaUrl(media) {
+  if (!media || typeof media !== "object") return "";
+  const rawUrl = String(media.url || "").trim();
+  if (rawUrl) {
+    const resolved = rawUrl.replace(/\{width\}/gi, "850");
+    if (resolved.startsWith("https://") || resolved.startsWith("http://")) return resolved;
+    if (resolved.startsWith("//")) return `https:${resolved}`;
+  }
+  const path = String(media.path || "").trim();
+  const name = String(media.name || "").trim();
+  if (path && name) {
+    const ts = media.timestamp ? `ts=${encodeURIComponent(String(media.timestamp))}&` : "";
+    const cleanPath = path.startsWith("/") ? path : `/${path}`;
+    return `https://static.zara.net${cleanPath}/${name}.jpg?${ts}w=850`;
+  }
+  return "";
+}
+
+function zaraImage(content) {
+  const pools = [];
+  for (const color of content?.detail?.colors || []) {
+    if (Array.isArray(color?.xmedia)) pools.push(color.xmedia);
+  }
+  if (Array.isArray(content?.xmedia)) pools.push(content.xmedia);
+  for (const pool of pools) {
+    const imageEntry =
+      pool.find((m) => m && String(m.type || "image").toLowerCase() === "image") || pool[0];
+    const resolved = zaraMediaUrl(imageEntry);
+    if (resolved) return resolved;
+  }
+  return "";
+}
+
+function zaraProductUrl(content, market) {
+  const seo = content?.seo || {};
+  const keyword = String(seo.keyword || "")
+    .trim()
+    .replace(/^\/+|\/+$/g, "");
+  const seoId = String(seo.seoProductId || "").trim();
+  const discernId = String(seo.discernProductId || content?.id || "").trim();
+  const prefix = `https://${ZARA_DOMAIN}/${market}/en`;
+  if (keyword && seoId) {
+    const v1 = discernId ? `?v1=${encodeURIComponent(discernId)}` : "";
+    return `${prefix}/${keyword}-p${seoId}.html${v1}`;
+  }
+  if (seoId) {
+    const v1 = discernId ? `?v1=${encodeURIComponent(discernId)}` : "";
+    return `${prefix}/p${seoId}.html${v1}`;
+  }
+  if (keyword && discernId) {
+    return `${prefix}/${keyword}-p${discernId}.html`;
+  }
+  return "";
+}
+
+function zaraColours(content, title = "") {
+  const names = [];
+  for (const color of content?.detail?.colors || []) {
+    const name = cleanText(color?.name || "");
+    if (name && !names.includes(name)) names.push(name);
+  }
+  const swatches = [];
+  for (const name of names) {
+    const fromText = colourFromText(name);
+    if (fromText.length) swatches.push(...fromText);
+    else {
+      const hex = NAMED_MAP.get(name.toLowerCase());
+      if (hex) swatches.push({ hex, name });
+    }
+  }
+  return {
+    colour_names: names.slice(0, 3),
+    colors: dedupeColours(swatches, colourFromText(title, names.join(" "))).slice(0, 3),
+  };
+}
+
+export function parseZaraResult(row, entry = {}) {
+  const content = row?.content && typeof row.content === "object" ? row.content : row;
+  if (!content || typeof content !== "object") return null;
+  if (content.type && String(content.type).toLowerCase() !== "product") return null;
+  const section = String(content.sectionName || "").trim().toUpperCase();
+  if (section === "KID" || section === "KIDS") return null;
+  if (String(content.availability || "").toLowerCase() === "out_of_stock") return null;
+
+  const market = zaraMarket(entry);
+  const currency = market === "us" ? "USD" : "ILS";
+  const rawPrice = Number(content.price ?? content.detail?.colors?.[0]?.price ?? 0);
+  const price = Number.isFinite(rawPrice) && rawPrice > 0 ? Math.round(rawPrice) / 100 : 0;
+  if (!(price > 0)) return null;
+
+  const url = zaraProductUrl(content, market);
+  if (!url) return null;
+  const remote = zaraImage(content);
+  if (!remote) return null;
+
+  const seo = content.seo || {};
+  const handle = String(seo.discernProductId || content.id || seo.seoProductId || "").trim();
+  if (!handle) return null;
+  const title = cleanText(content.name) || `Zara item ${handle}`;
+  const family = cleanText(content.familyName || "");
+  const subfamily = cleanText(content.subfamilyName || "");
+  const { colour_names, colors } = zaraColours(content, title);
+  const materials = inferMaterials(title, family, subfamily);
+  const tags = [section, family, subfamily, seo.seoProductId, ...colour_names]
+    .map((tag) => cleanText(tag))
+    .filter(Boolean);
+
+  return {
+    id: `${ZARA_DOMAIN}:${handle}`,
+    handle,
+    domain: ZARA_DOMAIN,
+    vendor: entry?.name || (market === "us" ? "Zara US" : "Zara Israel"),
+    title,
+    price,
+    currency,
+    url,
+    image: imageUrl(remote),
+    remote_image: remote,
+    category: inferCategory(title, family, subfamily),
+    product_type: family || subfamily,
+    material: materials,
+    sizes: [],
+    colour_names,
+    colors,
+    tags: tags.slice(0, 16),
+    description: title.slice(0, 700),
+    ...materialFlags(materials),
+  };
+}
+
+async function zaraApiSearch(entry, query, options = {}) {
+  const storeId = zaraStoreId(entry);
+  const locale = zaraLocale(entry);
+  const params = new URLSearchParams({
+    query: String(query || "").trim(),
+    locale,
+  });
+  const section = zaraSectionParam(options.gender);
+  if (section) params.set("section", section);
+  const url = `${ZARA_API}/${storeId}/query?${params.toString()}`;
+  try {
+    const response = await fetchWithTimeout(url, { headers: zaraHeaders(entry) }, 18000);
+    if (response.ok) {
+      const payload = await response.json();
+      if (Array.isArray(payload?.results)) return payload.results;
+    }
+  } catch {
+    // fall through to Jina fallback
+  }
+  const fallback = await jinaJson(url, 20000);
+  return Array.isArray(fallback?.results) ? fallback.results : [];
+}
+
+async function zaraSearch(entry, query, limit = 10, options = {}) {
+  const max = Math.max(1, Math.min(Number(limit) || 10, 20));
+  const cleanQuery = String(query || "").trim();
+  if (!cleanQuery) return [];
+  const rows = await zaraApiSearch(entry, cleanQuery, options);
+  const results = [];
+  const seen = new Set();
+  for (const row of rows) {
+    const item = parseZaraResult(row, entry);
+    if (!item || seen.has(item.id)) continue;
+    seen.add(item.id);
+    results.push(item);
+    if (results.length >= max) break;
+  }
+  return results;
+}
+
+function zaraProductRef(ref) {
+  const text = String(ref || "").trim();
+  if (!text) return null;
+  let pathname = text;
+  let v1 = "";
+  if (/^https?:\/\//i.test(text)) {
+    try {
+      const parsed = new URL(text);
+      pathname = parsed.pathname;
+      v1 = String(parsed.searchParams.get("v1") || "").trim();
+    } catch {
+      return null;
+    }
+  }
+  const match = pathname.match(/\/([^/]+?)-p(\d+)\.html/i) || pathname.match(/\/p(\d+)\.html/i);
+  if (match) {
+    const keyword = match.length === 3 ? match[1] : "";
+    const seoProductId = match.length === 3 ? match[2] : match[1];
+    return {
+      keyword,
+      seoProductId,
+      discernProductId: v1,
+      handle: v1 || seoProductId,
+    };
+  }
+  if (/^\d{6,}$/.test(text)) {
+    return { keyword: "", seoProductId: text, discernProductId: text, handle: text };
+  }
+  return null;
+}
+
+async function fetchZara(domain, handle, ref, entry) {
+  const matched = entry && isZara(entry.domain) ? entry : inferVendor(domain, ref);
+  const parsed = zaraProductRef(ref) || zaraProductRef(handle);
+  if (!parsed) throw new Error("That link is not a Zara product page.");
+  const searchTerms = [
+    parsed.keyword ? parsed.keyword.replace(/-/g, " ") : "",
+    parsed.seoProductId,
+  ].filter(Boolean);
+
+  let found = null;
+  for (const term of searchTerms) {
+    const rows = await zaraApiSearch(matched, term, { gender: "neutral" });
+    found =
+      rows.find((row) => {
+        const c = row?.content || row;
+        return (
+          (parsed.discernProductId &&
+            (String(c?.seo?.discernProductId || "") === parsed.discernProductId ||
+              String(c?.id || "") === parsed.discernProductId)) ||
+          (parsed.seoProductId && String(c?.seo?.seoProductId || "") === parsed.seoProductId)
+        );
+      }) || rows[0];
+    if (found) break;
+  }
+
+  const item = found ? parseZaraResult(found, matched) : null;
+  if (!item) {
+    throw new Error("Zara did not return this product. Check the link or try again.");
+  }
+  return {
+    ...item,
+    added_at: Math.floor(Date.now() / 1000),
+  };
+}
+
+const AE_US_DOMAIN = "www.ae.com";
+const AE_CNSTRC_URL = "https://pwcdauseo-zone.cnstrc.com/search";
+const AE_CNSTRC_KEY = "key_1O1krNmVZLba2F7Z";
+const AE_US_HEADERS = {
+  "User-Agent": UA,
+  Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+  "Accept-Language": "en-US,en;q=0.9",
+  Referer: "https://www.ae.com/",
+};
+
+function aeFacetValues(hit, name) {
+  const facets = Array.isArray(hit?.data?.facets) ? hit.data.facets : [];
+  const found = facets.find((f) => String(f?.name || "").toLowerCase() === name.toLowerCase());
+  return Array.isArray(found?.values) ? found.values.map((v) => String(v)) : [];
+}
+
+function aeUsAvailable(hit) {
+  const enabled = aeFacetValues(hit, "enabled_sites");
+  if (enabled.length && !enabled.includes("AEO_US")) return false;
+  const avail = aeFacetValues(hit, "avail_aeo_us");
+  if (avail.length && !avail.includes("IN_STOCK")) return false;
+  return true;
+}
+
+function aeUsMatchesGender(hit, gender = "neutral") {
+  const raw = String(gender || "neutral").trim().toLowerCase();
+  const path = String(hit?.data?.url || "").toLowerCase();
+  if (raw === "female" || raw === "woman" || raw === "women") {
+    return !path.includes("/p/men/");
+  }
+  if (raw === "male" || raw === "man" || raw === "men") {
+    return !path.includes("/p/women/") && !path.includes("/p/aerie/");
+  }
+  return true;
+}
+
+function aeNormalizeImage(raw) {
+  const value = String(raw || "").trim();
+  if (!value) return "";
+  if (value.startsWith("https://") || value.startsWith("http://")) return value;
+  if (value.startsWith("//")) return `https:${value}`;
+  return "";
+}
+
+function aeNormalizeUrl(raw) {
+  const value = String(raw || "").trim();
+  if (!value) return "";
+  if (/^https?:\/\/(?:www\.)?ae\.com\//i.test(value)) return value;
+  if (value.startsWith("/")) return `https://${AE_US_DOMAIN}${value}`;
+  return "";
+}
+
+function aePositivePrice(...values) {
+  for (const raw of values) {
+    const num = Number(raw);
+    if (Number.isFinite(num) && num > 0) return Math.round(num * 100) / 100;
+  }
+  return 0;
+}
+
+export function parseAeShoebox(html, productId = "") {
+  const body = String(html || "");
+  if (!body) return null;
+  const pattern = /<script[^>]*id="shoebox-[^"]+"[^>]*>([\s\S]*?)<\/script>/gi;
+  let match;
+  while ((match = pattern.exec(body))) {
+    const rawJson = String(match[1] || "").trim();
+    if (!rawJson || (!rawJson.includes("salePrice") && !rawJson.includes("listPrice"))) {
+      continue;
+    }
+    let parsed;
+    try {
+      parsed = JSON.parse(rawJson);
+    } catch {
+      continue;
+    }
+    const included = Array.isArray(parsed?.included) ? parsed.included : [];
+    const dataNode = parsed?.data && typeof parsed.data === "object" ? parsed.data : null;
+    const products = included.filter((item) => item && item.type === "product" && item.attributes);
+    const skus = included.filter((item) => item && item.type === "sku" && item.attributes);
+    if (!products.length && !skus.length) continue;
+
+    const product =
+      (productId && products.find((p) => String(p.id || "") === String(productId))) ||
+      products[0] ||
+      null;
+    const attrs = product?.attributes || {};
+
+    let price = aePositivePrice(attrs.salePrice, attrs.listPrice);
+    if (!(price > 0)) {
+      const skuPrices = skus
+        .map((sku) => aePositivePrice(sku.attributes?.salePrice, sku.attributes?.listPrice))
+        .filter((v) => v > 0);
+      if (skuPrices.length) price = Math.min(...skuPrices);
+    }
+    if (!(price > 0)) continue;
+
+    const sizes = [];
+    for (const sku of skus) {
+      const label = cleanText(sku.attributes?.sizeName || sku.attributes?.size || "");
+      if (label && !sizes.includes(label)) sizes.push(label);
+    }
+
+    const copySections = dataNode?.attributes?.copySections || {};
+    const detailsDesc = cleanText(copySections?.details?.longDesc || "");
+    const materialBullets = Array.isArray(copySections?.material?.bullets)
+      ? copySections.material.bullets.map(cleanText).filter(Boolean)
+      : [];
+    const pdpImages = Array.isArray(attrs.pdpImages)
+      ? attrs.pdpImages.map(aeNormalizeImage).filter(Boolean)
+      : [];
+
+    return {
+      id: String(product?.id || dataNode?.id || productId || "").trim(),
+      title: cleanText(attrs.displayName || ""),
+      price,
+      listPrice: aePositivePrice(attrs.listPrice),
+      colorName: cleanText(attrs.colorName || ""),
+      gender: cleanText(attrs.gender || ""),
+      categoryL4: cleanText(attrs.categoryL4 || ""),
+      sizes,
+      images: pdpImages,
+      description: detailsDesc,
+      materialText: materialBullets.join(" "),
+      isSoldOut: Boolean(attrs.isSoldOut),
+      url: aeNormalizeUrl(attrs.url || ""),
+    };
+  }
+  return null;
+}
+
+export function parseAeUsResult(hit, pdpData, entry = {}) {
+  if (!pdpData || !(Number(pdpData.price) > 0) || pdpData.isSoldOut) return null;
+  const id = String(hit?.data?.id || pdpData.id || "").trim();
+  if (!id) return null;
+  const url = aeNormalizeUrl(hit?.data?.url || pdpData.url || "");
+  if (!url) return null;
+  const remote =
+    aeNormalizeImage(hit?.data?.image_url) ||
+    aeNormalizeImage(hit?.data?.plpSortMediaArray?.[0]) ||
+    aeNormalizeImage(pdpData.images?.[0]) ||
+    "";
+  if (!remote) return null;
+
+  const title = cleanText(pdpData.title || hit?.value || "") || `American Eagle ${id}`;
+  const colorName = cleanText(pdpData.colorName || aeFacetValues(hit, "color_name")[0] || "");
+  const colours = dedupeColours(colourFromText(colorName, title));
+  const materials = inferMaterials(title, pdpData.materialText, pdpData.description);
+  const category = inferCategory(title, pdpData.categoryL4, url.replace(/[-_/]/g, " "));
+  const tags = [pdpData.gender, pdpData.categoryL4, colorName, hit?.data?.brandName]
+    .map((tag) => cleanText(tag))
+    .filter(Boolean);
+
+  return {
+    id: `${AE_US_DOMAIN}:${id}`,
+    handle: id,
+    domain: AE_US_DOMAIN,
+    vendor: entry?.name || "American Eagle US",
+    title,
+    price: Math.round(Number(pdpData.price) * 100) / 100,
+    currency: "USD",
+    url,
+    image: imageUrl(remote),
+    remote_image: remote,
+    category,
+    product_type: pdpData.categoryL4 || "",
+    material: materials,
+    sizes: Array.isArray(pdpData.sizes) ? pdpData.sizes : [],
+    colour_names: colorName ? [colorName] : colours.map((c) => c.name).slice(0, 3),
+    colors: colours.slice(0, 3),
+    tags: tags.slice(0, 16),
+    description: (pdpData.description || title).slice(0, 700),
+    ...materialFlags(materials),
+  };
+}
+
+async function aeUsCnstrcSearch(query, perPage = 12) {
+  const url =
+    `${AE_CNSTRC_URL}/${encodeURIComponent(String(query || "").trim())}` +
+    `?key=${AE_CNSTRC_KEY}&num_results_per_page=${Math.max(1, Math.min(Number(perPage) || 12, 20))}`;
+  const response = await fetchWithTimeout(
+    url,
+    {
+      headers: {
+        "User-Agent": UA,
+        Accept: "application/json",
+        "Accept-Language": "en-US,en;q=0.9",
+        Referer: "https://www.ae.com/",
+      },
+    },
+    12000,
+  );
+  if (!response.ok) return [];
+  const payload = await response.json();
+  return Array.isArray(payload?.response?.results) ? payload.response.results : [];
+}
+
+async function aeUsFetchPdp(pdpUrl, productId = "") {
+  try {
+    const response = await fetchWithTimeout(pdpUrl, { headers: AE_US_HEADERS }, 9000);
+    if (!response.ok) return null;
+    return parseAeShoebox(await response.text(), productId);
+  } catch {
+    return null;
+  }
+}
+
+async function mapBounded(items, concurrency, fn) {
+  const out = new Array(items.length);
+  let cursor = 0;
+  const workers = Array.from({ length: Math.min(concurrency, items.length) }, async () => {
+    while (cursor < items.length) {
+      const idx = cursor;
+      cursor += 1;
+      out[idx] = await fn(items[idx], idx);
+    }
+  });
+  await Promise.all(workers);
+  return out;
+}
+
+async function aeUsSearch(entry, query, limit = 8, options = {}) {
+  const max = Math.max(1, Math.min(Number(limit) || 8, 12));
+  const cleanQuery = String(query || "").trim();
+  if (!cleanQuery) return [];
+  let hits = [];
+  try {
+    hits = await aeUsCnstrcSearch(cleanQuery, 12);
+  } catch {
+    hits = [];
+  }
+  const available = hits.filter((hit) => hit?.data?.id && hit?.data?.url && aeUsAvailable(hit));
+  const gendered = available.filter((hit) => aeUsMatchesGender(hit, options.gender));
+  const pool = gendered.length ? gendered : available;
+  const candidates = pool.slice(0, Math.min(Math.max(max + 2, 6), 8));
+  if (!candidates.length) return [];
+
+  const hydrated = await mapBounded(candidates, 4, async (hit) => {
+    const pdpUrl = aeNormalizeUrl(hit.data.url);
+    if (!pdpUrl) return null;
+    const pdpData = await aeUsFetchPdp(pdpUrl, hit.data.id);
+    return parseAeUsResult(hit, pdpData, entry);
+  });
+
+  const results = [];
+  const seen = new Set();
+  for (const item of hydrated) {
+    if (!item || seen.has(item.id)) continue;
+    seen.add(item.id);
+    results.push(item);
+    if (results.length >= max) break;
+  }
+  return results;
+}
+
+function aeUsProductId(ref) {
+  const text = String(ref || "").trim();
+  if (!text) return "";
+  const match = text.match(/\/(\d{4}_\d{4}_\d{3})(?:[/?#]|$)/);
+  if (match) return match[1];
+  return /^\d{4}_\d{4}_\d{3}$/.test(text) ? text : "";
+}
+
+async function fetchAeUs(domain, handle, ref, entry) {
+  const matched = entry && isAeUs(entry.domain) ? entry : inferVendor(AE_US_DOMAIN, ref);
+  const productId = aeUsProductId(handle) || aeUsProductId(ref) || String(handle || "").trim();
+  if (!productId) throw new Error("That link is not an American Eagle product page.");
+  let pdpUrl = /^https?:\/\/(?:www\.)?ae\.com\//i.test(String(ref || "")) ? String(ref) : "";
+  let hit = null;
+  if (!pdpUrl) {
+    const hits = await aeUsCnstrcSearch(productId, 5);
+    hit = hits.find((h) => String(h?.data?.id || "") === productId) || hits[0] || null;
+    pdpUrl = aeNormalizeUrl(hit?.data?.url || "");
+  }
+  if (!pdpUrl) {
+    throw new Error("American Eagle did not return this product. Check the link or try again.");
+  }
+  const pdpData = await aeUsFetchPdp(pdpUrl, productId);
+  const item = parseAeUsResult(
+    hit || { data: { id: productId, url: pdpUrl } },
+    pdpData,
+    matched,
+  );
+  if (!item) {
+    throw new Error("American Eagle did not return this product. Check the link or try again.");
+  }
+  return {
+    ...item,
+    added_at: Math.floor(Date.now() / 1000),
+  };
+}
+
 const TERMINALX_DOMAIN = "www.terminalx.com";
 const TERMINALX_MEDIA = "https://media.terminalx.com";
 const TERMINALX_HEADERS = {
@@ -1305,7 +1937,22 @@ function terminalXColours(product, title = "") {
   };
 }
 
-function terminalXResult(product, entry, domain = TERMINALX_DOMAIN) {
+export function terminalXMatchesBrand(product, brandQuery = "") {
+  const needle = cleanText(brandQuery).toLowerCase();
+  if (!needle) return true;
+  const brand = cleanText(
+    product?.tx_labels?.brand || product?.brand_url?.name || "",
+  ).toLowerCase();
+  const name = cleanText(
+    product?.name ||
+      product?.variants?.[0]?.product?.parent_product?.product?.name ||
+      product?.variants?.[0]?.product?.name ||
+      "",
+  ).toLowerCase();
+  return brand.includes(needle) || name.includes(needle);
+}
+
+export function terminalXResult(product, entry, domain = TERMINALX_DOMAIN) {
   const sku = String(product?.sku || "").trim();
   if (!sku) return null;
   const host = String(domain || entry?.domain || TERMINALX_DOMAIN).trim().toLowerCase();
@@ -1351,7 +1998,9 @@ function terminalXResult(product, entry, domain = TERMINALX_DOMAIN) {
     title,
     price,
     currency,
-    url: terminalXProductUrl(product, sku, normalizedDomain),
+    // Always point to the real Terminal X storefront (e.g. americaneagle.terminalx.com
+    // is a logical brand storefront whose live PDPs live on www.terminalx.com).
+    url: terminalXProductUrl(product, sku, TERMINALX_DOMAIN),
     image: imageUrl(remote),
     remote_image: remote,
     category: inferCategory(title, divLabel, categoryNames.join(" ")),
@@ -1374,21 +2023,46 @@ async function terminalXCatalogFetch(query) {
 
 async function terminalXSearch(entry, query, limit = 10, options = {}) {
   const max = Math.max(1, Math.min(Number(limit) || 10, 24));
-  const queries = [];
-  if (entry?.lang === "he" || !/[א-ת]/.test(String(query || ""))) {
-    const translated = hebrewQuery(query);
-    if (translated.full) queries.push(translated.full);
-    if (translated.primary && translated.primary !== translated.full) {
-      queries.push(translated.primary);
+  const brandQuery = cleanText(entry?.brandQuery || "");
+  const rawQuery = cleanText(query || "");
+  const strippedQuery = brandQuery
+    ? cleanText(rawQuery.replace(new RegExp(escapeRegExp(brandQuery), "ig"), ""))
+    : rawQuery;
+
+  const rawQueries = [];
+  const pushQuery = (q) => {
+    const clean = cleanText(q);
+    if (clean && !rawQueries.includes(clean)) rawQueries.push(clean);
+  };
+
+  if (brandQuery) {
+    if (strippedQuery) {
+      if (entry?.lang === "he" || !/[א-ת]/.test(strippedQuery)) {
+        const translated = hebrewQuery(strippedQuery);
+        if (translated.full) pushQuery(`${brandQuery} ${translated.full}`);
+        if (translated.primary && translated.primary !== translated.full) {
+          pushQuery(`${brandQuery} ${translated.primary}`);
+        }
+      }
+      pushQuery(`${brandQuery} ${strippedQuery}`);
+    } else {
+      pushQuery(brandQuery);
     }
+  } else {
+    if (entry?.lang === "he" || !/[א-ת]/.test(rawQuery)) {
+      const translated = hebrewQuery(rawQuery);
+      if (translated.full) pushQuery(translated.full);
+      if (translated.primary && translated.primary !== translated.full) {
+        pushQuery(translated.primary);
+      }
+    }
+    pushQuery(rawQuery);
   }
-  const original = String(query || "").trim();
-  if (original && !queries.includes(original)) queries.push(original);
-  if (!queries.length) return [];
+  if (!rawQueries.length) return [];
 
   const results = [];
   const seen = new Set();
-  for (const candidate of queries) {
+  for (const candidate of rawQueries) {
     if (results.length >= max) break;
     let products = [];
     try {
@@ -1397,6 +2071,7 @@ async function terminalXSearch(entry, query, limit = 10, options = {}) {
       products = [];
     }
     for (const product of products) {
+      if (brandQuery && !terminalXMatchesBrand(product, brandQuery)) continue;
       if (!terminalXMatchesGender(product, options.gender)) continue;
       if (String(product?.stock_status2 || "").toUpperCase() === "OUT_OF_STOCK") continue;
       const item = terminalXResult(product, entry, entry?.domain || TERMINALX_DOMAIN);
@@ -2174,6 +2849,16 @@ export function parseRef(ref, vendor = "", vendors = []) {
       if (!productId) throw new Error("That link is not an H&M product page.");
       return { domain, handle: productId, url: ref };
     }
+    if (isZara(domain)) {
+      const zaraRef = zaraProductRef(ref);
+      if (!zaraRef) throw new Error("That link is not a Zara product page.");
+      return { domain: ZARA_DOMAIN, handle: zaraRef.handle, url: ref };
+    }
+    if (isAeUs(domain)) {
+      const aeId = aeUsProductId(ref);
+      if (!aeId) throw new Error("That link is not an American Eagle product page.");
+      return { domain: AE_US_DOMAIN, handle: aeId, url: ref };
+    }
     if (isTerminalX(domain)) {
       const sku = terminalXSku(ref);
       if (!sku) throw new Error("That link is not a Terminal X product page.");
@@ -2221,6 +2906,16 @@ export function parseRef(ref, vendor = "", vendors = []) {
     if (!productId) throw new Error("That link is not an H&M product page.");
     return { domain, handle: productId };
   }
+  if (isZara(domain)) {
+    const zaraRef = zaraProductRef(handle) || zaraProductRef(ref);
+    if (!zaraRef) throw new Error("That link is not a Zara product page.");
+    return { domain: ZARA_DOMAIN, handle: zaraRef.handle };
+  }
+  if (isAeUs(domain)) {
+    const aeId = aeUsProductId(handle) || aeUsProductId(ref);
+    if (!aeId) throw new Error("That link is not an American Eagle product page.");
+    return { domain: AE_US_DOMAIN, handle: aeId };
+  }
   if (isTerminalX(domain)) {
     const sku = terminalXSku(handle) || terminalXSku(ref);
     if (!sku) throw new Error("That link is not a Terminal X product page.");
@@ -2237,6 +2932,12 @@ export async function searchVendor(entry, query, limit = 10, options = {}) {
   }
   if (entry.platform === "hm" || isHm(entry.domain)) {
     return hmSearch(entry, query, limit);
+  }
+  if (entry.platform === "zara" || isZara(entry.domain)) {
+    return zaraSearch(entry, query, limit, options);
+  }
+  if (entry.platform === "ae_us" || isAeUs(entry.domain)) {
+    return aeUsSearch(entry, query, limit, options);
   }
   if (entry.platform === "terminalx" || isTerminalX(entry.domain)) {
     return terminalXSearch(entry, query, limit, options);
@@ -2426,6 +3127,8 @@ export async function search(env, query, vendor = "", maxPrice = 0, limit = 10) 
 function buildProduct(env, domain, handle, ref, entry) {
   if (isShein(domain)) return fetchShein(domain, handle, ref, entry);
   if (isHm(domain)) return fetchHm(domain, handle, ref, entry);
+  if (isZara(domain)) return fetchZara(domain, handle, ref, entry);
+  if (isAeUs(domain)) return fetchAeUs(domain, handle, ref, entry);
   if (isTerminalX(domain)) return fetchTerminalX(domain, handle, ref, entry);
   return fetchShopify(domain, handle, entry);
 }
@@ -2501,7 +3204,15 @@ export async function removeItem(env, itemId) {
 }
 
 export async function fetchVariants(domain, handle) {
-  if (isShein(domain) || isHm(domain) || isTerminalX(domain)) return [];
+  if (
+    isShein(domain) ||
+    isHm(domain) ||
+    isTerminalX(domain) ||
+    isZara(domain) ||
+    isAeUs(domain)
+  ) {
+    return [];
+  }
   const reg = registryStore(domain);
   if (reg && reg.platform && reg.platform !== "shopify") return [];
   try {

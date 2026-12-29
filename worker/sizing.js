@@ -94,6 +94,7 @@ const SHOE_TABLE_MEN = [
 const UK_SHOE_DOMAINS = new Set(["motelrocks.com", "uk.shein.com"]);
 const US_SHOE_DOMAINS = new Set([
   "us.shein.com",
+  "ae.com",
   "edikted.com",
   "fashionnova.com",
   "ohpolly.com",

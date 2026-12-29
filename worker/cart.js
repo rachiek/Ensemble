@@ -1,4 +1,4 @@
-import { fetchVariants, isHm, isShein, isTerminalX } from "./vendors.js";
+import { fetchVariants, isAeUs, isHm, isShein, isTerminalX, isZara } from "./vendors.js";
 import { inferPlatform, loadWardrobe, registryStore, saveWardrobe } from "./store.js";
 
 const clean = (value) => String(value || "").replace(/\s+/g, " ").trim();
@@ -15,7 +15,16 @@ function bareDomain(domain) {
 export function supportsDirectCart(item) {
   if (!item || typeof item !== "object") return false;
   const domain = bareDomain(item.domain);
-  if (!domain || isShein(domain) || isHm(domain) || isTerminalX(domain)) return false;
+  if (
+    !domain ||
+    isShein(domain) ||
+    isHm(domain) ||
+    isTerminalX(domain) ||
+    isZara(domain) ||
+    isAeUs(domain)
+  ) {
+    return false;
+  }
   const reg = registryStore(domain);
   const platform = String(item.platform || reg?.platform || inferPlatform(domain)).toLowerCase();
   if (platform !== "shopify") return false;
@@ -51,7 +60,10 @@ export function wrapAffiliateUrl(url, vendorKey = "", env = null) {
   if (!config || typeof config !== "object" || Array.isArray(config)) return rawUrl;
 
   const key = bareDomain(vendorKey);
-  const rule = (key && (config[key] || config[`www.${key}`])) || config["*"];
+  const rule =
+    (key && (config[key] || config[`www.${key}`])) ||
+    (key.endsWith(".terminalx.com") ? config["terminalx.com"] || config["www.terminalx.com"] : null) ||
+    config["*"];
   if (!rule || typeof rule !== "object") return rawUrl;
 
   if (typeof rule.template === "string" && rule.template.trim()) {

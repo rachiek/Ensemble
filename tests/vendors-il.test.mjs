@@ -52,7 +52,9 @@ const EXISTING_IL_DOMAINS = [
 ];
 
 const NEW_IL_STORES = [
+  { name: "Zara Israel", domain: "www.zara.com", query: "jeans", gender: "female" },
   { name: "Terminal X", domain: "www.terminalx.com", query: "dress", gender: "female" },
+  { name: "American Eagle Israel", domain: "americaneagle.terminalx.com", query: "jeans", gender: "female" },
   { name: "Adika", domain: "adikastyle.com", query: "dress", gender: "female" },
   { name: "Twentyfourseven", domain: "twentyfourseven.co.il", query: "dress", gender: "female" },
   { name: "Story", domain: "storyonline.co.il", query: "dress", gender: "female" },
@@ -65,8 +67,8 @@ const NEW_IL_STORES = [
 
 async function testRegistry() {
   const ilStores = storesForCountry("IL");
-  assert.equal(COUNTRIES.IL.stores.length, 13, "COUNTRIES.IL.stores must have 13 stores");
-  assert.equal(ilStores.length, 13, "storesForCountry('IL') must return 13 stores");
+  assert.equal(COUNTRIES.IL.stores.length, 15, "COUNTRIES.IL.stores must have 15 stores");
+  assert.equal(ilStores.length, 15, "storesForCountry('IL') must return 15 stores");
 
   const byDomain = new Map(ilStores.map((s) => [s.domain, s]));
   for (const domain of EXISTING_IL_DOMAINS) {
@@ -91,7 +93,7 @@ async function testRegistry() {
   assert.equal(tx.lang, "he");
   assert.ok(isTerminalX("www.terminalx.com"));
   assert.ok(isTerminalX("https://terminalx.com/r796450001"));
-  console.log("PASS: registry has all 13 IL stores configured cleanly");
+  console.log("PASS: registry has all 15 IL stores configured cleanly");
 }
 
 async function testLoadVendorsMerge() {
@@ -108,7 +110,7 @@ async function testLoadVendorsMerge() {
   await putDoc(env, "vendors", oldFourPlusCustom);
 
   const loaded = vendorsForCountry(await loadVendors(env), "IL");
-  assert.equal(loaded.length, 14, "loadVendors must merge 9 new defaults onto 4 existing + 1 custom store");
+  assert.equal(loaded.length, 16, "loadVendors must merge 11 new defaults onto 4 existing + 1 custom store");
   const domains = new Set(loaded.map((s) => s.domain));
   assert.ok(domains.has("mycustomtlv.co.il"), "Custom store must be preserved");
   for (const s of NEW_IL_STORES) {
@@ -119,12 +121,12 @@ async function testLoadVendorsMerge() {
   const withoutSacks = loaded.filter((s) => s.domain !== "sacksfashion.com");
   await saveVendors(env, withoutSacks);
   const afterRemove = vendorsForCountry(await loadVendors(env), "IL");
-  assert.equal(afterRemove.length, 13, "Removed default store must stay removed");
+  assert.equal(afterRemove.length, 15, "Removed default store must stay removed");
   assert.ok(!afterRemove.some((s) => s.domain === "sacksfashion.com"), "sacksfashion.com should stay removed");
 
   // Pure helper check
   const mergedPure = mergeDefaultVendors(oldFourPlusCustom.slice(0, 4), "IL");
-  assert.equal(mergedPure.length, 13, "mergeDefaultVendors must merge 4 -> 13 IL stores");
+  assert.equal(mergedPure.length, 15, "mergeDefaultVendors must merge 4 -> 15 IL stores");
   console.log("PASS: loadVendors merges new IL defaults, preserves custom stores, respects removals");
 }
 

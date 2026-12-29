@@ -107,8 +107,8 @@ test("preferred_stores persistence: normalization, deduplication, partial update
   const sid = extractCookieValue(bootRes, "ens_sid");
   const boot = await bootRes.json();
   assert.deepEqual(boot.profile.preferred_stores, []);
-  assert.equal(boot.country_stores.IL.length, 13);
-  assert.equal(boot.country_stores.US.length, 11);
+  assert.equal(boot.country_stores.IL.length, 15);
+  assert.equal(boot.country_stores.US.length, 13);
 
   // Save with mixed case, duplicates, bare domain, store name, and cross-country US domains
   const saveRes = await worker.fetch(
