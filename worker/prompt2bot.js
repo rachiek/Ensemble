@@ -490,7 +490,11 @@ export async function bindSession(env, { conversationId = "", publicKey = "" } =
   if (!isOwner && !sid) {
     return { ok: false, status: 400, error: "Missing visitor session." };
   }
-  const scope = isOwner ? "" : `u:${sid}:`;
+  const scope = isOwner
+    ? ""
+    : typeof env._scope === "string" && /^(?:u|acct):[^:]+:$/.test(env._scope)
+      ? env._scope
+      : `u:${sid}:`;
   const now = Math.floor(Date.now() / 1000);
   const record = {
     scope,
@@ -534,11 +538,14 @@ export async function resolveSessionScope(env, meta = {}) {
     if (binding.owner === true) {
       return { scope: "", isOwner: true, sid: "", ipHash: "", matched: true };
     }
-    if (typeof binding.scope === "string" && /^u:[^:]+:$/.test(binding.scope)) {
+    if (typeof binding.scope === "string" && /^(?:u|acct):[^:]+:$/.test(binding.scope)) {
+      const fallbackSid = binding.scope.startsWith("acct:")
+        ? `acct_${binding.scope.slice(5, -1)}`
+        : binding.scope.slice(2, -1);
       return {
         scope: binding.scope,
         isOwner: false,
-        sid: String(binding.sid || binding.scope.slice(2, -1)),
+        sid: String(binding.sid || fallbackSid),
         ipHash: String(binding.ip_hash || "").trim(),
         matched: true,
       };

@@ -1,3 +1,14 @@
+import {
+  USER_COOKIE,
+  USER_COOKIE_MAX_AGE,
+  loadAuthStats,
+  loginUser,
+  loginWithGoogle,
+  migrateGuestToAccount,
+  registerUser,
+  resolveUserSession,
+  revokeUserSession,
+} from "./auth.js";
 import { hmacHex, timingSafeEqual } from "./crypto.js";
 import { fail, json, readJson, fetchWithTimeout } from "./http.js";
 import { convert } from "./money.js";
@@ -194,14 +205,25 @@ async function isOwnerRequest(request, env, cookies) {
   return verifyBasicAuth(request, env);
 }
 
-function scopeEnv(env, { scope = "", isOwner = false, sid = "", geoCountry = "", ipHash = "" } = {}) {
+function scopeEnv(
+  env,
+  { scope = "", isOwner = false, sid = "", guestSid = "", user = null, geoCountry = "", ipHash = "" } = {},
+) {
   const scoped = Object.create(env);
   scoped._scope = scope;
   scoped._isOwner = Boolean(isOwner);
   scoped._sid = sid;
+  scoped._guestSid = String(guestSid || "").trim();
+  scoped._user = user || null;
   scoped._geoCountry = String(geoCountry || "").trim().toUpperCase();
   scoped._ipHash = String(ipHash || "").trim();
   return scoped;
+}
+
+function publicAuthConfig(env) {
+  return {
+    google_client_id: String(env.GOOGLE_CLIENT_ID || "").trim(),
+  };
 }
 
 async function bootstrap(env, origin) {
@@ -211,6 +233,8 @@ async function bootstrap(env, origin) {
   return {
     owner: Boolean(env._isOwner),
     owner_auth_configured: Boolean(env.APP_PASSWORD),
+    user: env._user || null,
+    auth: publicAuthConfig(env),
     profile,
     wardrobe: await wardrobePayload(env, profile),
     outfit: await outfitPayload(env, profile),
@@ -417,6 +441,16 @@ async function handlePost(env, rawEnv, request, url, path, origin) {
     return fail("Owner sign-in required.", 403);
   }
 
+  if (path === "/api/auth/logout") {
+    const reqCookies = parseCookies(request);
+    if (reqCookies[USER_COOKIE]) {
+      await revokeUserSession(rawEnv, reqCookies[USER_COOKIE]);
+    }
+    return withCookies(json({ ok: true }), [
+      buildCookie(USER_COOKIE, "", 0, url),
+    ]);
+  }
+
   let body;
   try {
     body = await readJson(request);
@@ -451,6 +485,36 @@ async function handlePost(env, rawEnv, request, url, path, origin) {
     if (path === "/api/owner/logout") {
       return withCookies(json({ ok: true, owner: false }), [
         buildCookie(OWNER_COOKIE, "", 0, url),
+      ]);
+    }
+
+    if (path === "/api/auth/register") {
+      const { user, token } = await registerUser(rawEnv, body);
+      if (env._guestSid) {
+        await migrateGuestToAccount(rawEnv, env._guestSid, user.id);
+      }
+      return withCookies(json({ ok: true, user }), [
+        buildCookie(USER_COOKIE, token, USER_COOKIE_MAX_AGE, url),
+      ]);
+    }
+
+    if (path === "/api/auth/login") {
+      const { user, token } = await loginUser(rawEnv, body);
+      if (env._guestSid) {
+        await migrateGuestToAccount(rawEnv, env._guestSid, user.id);
+      }
+      return withCookies(json({ ok: true, user }), [
+        buildCookie(USER_COOKIE, token, USER_COOKIE_MAX_AGE, url),
+      ]);
+    }
+
+    if (path === "/api/auth/google") {
+      const { user, token } = await loginWithGoogle(rawEnv, body.credential);
+      if (env._guestSid) {
+        await migrateGuestToAccount(rawEnv, env._guestSid, user.id);
+      }
+      return withCookies(json({ ok: true, user }), [
+        buildCookie(USER_COOKIE, token, USER_COOKIE_MAX_AGE, url),
       ]);
     }
 
@@ -763,18 +827,21 @@ async function handlePost(env, rawEnv, request, url, path, origin) {
     }
 
     if (path === "/api/pro-activate") {
-      const rawEmail = String(body.email || "").trim().toLowerCase();
+      const authedEmail = String(env._user?.email || "").trim().toLowerCase();
+      if (!authedEmail || !isValidEmail(authedEmail)) {
+        return json(
+          {
+            error: "Sign in or create an account first.",
+            auth_required: true,
+          },
+          401,
+        );
+      }
       const profileBefore = await loadProfile(env);
       const country = body.country ? normalizeCountry(body.country) : profileBefore.country;
       const source = String(body.source || "pro_early_access").trim().slice(0, 40) || "pro_early_access";
-      let waitlist = null;
-      if (rawEmail) {
-        if (!isValidEmail(rawEmail)) {
-          return fail("Enter a valid email address.", 400);
-        }
-        const wl = await addWaitlistEntry(env, { email: rawEmail, country, source });
-        waitlist = { joined: true, already_joined: Boolean(wl.already_joined) };
-      }
+      const wl = await addWaitlistEntry(env, { email: authedEmail, country, source });
+      const waitlist = { joined: true, already_joined: Boolean(wl.already_joined) };
       const profile = await setShopperTier(env, "pro");
       await recordProActivation(env);
       const limits = await loadLimits(env);
@@ -782,6 +849,7 @@ async function handlePost(env, rawEnv, request, url, path, origin) {
         ok: true,
         tier: profile.tier,
         early_access: true,
+        email: authedEmail,
         profile,
         limits,
         quota: await quotaSnapshot(env, { profile, limits }),
@@ -1042,12 +1110,17 @@ async function handleGet(env, request, url, origin) {
     return json({ ok: true, runtime: "cloudflare-workers" });
   }
 
+  if (path === "/api/auth/me") {
+    return json({ user: env._user || null });
+  }
+
   if (path === "/api/metrics") {
-    const [clicks, meta, proIntent, waitlist] = await Promise.all([
+    const [clicks, meta, proIntent, waitlist, authStats] = await Promise.all([
       loadClicks(env),
       loadMetricsMeta(env),
       loadProIntent(env),
       loadWaitlist(env),
+      loadAuthStats(env),
     ]);
     const proSummary = proIntentSummary(proIntent);
     return json({
@@ -1061,6 +1134,8 @@ async function handleGet(env, request, url, origin) {
       pro_clicks_by_day: proSummary.pro_clicks_by_day,
       pro_activations_total: proSummary.pro_activations_total,
       pro_waitlist_count: waitlist.entries.length,
+      accounts_total: authStats.total,
+      accounts_by_day: authStats.by_day,
     });
   }
 
@@ -1095,6 +1170,8 @@ async function handleGet(env, request, url, origin) {
     return json({
       owner: Boolean(env._isOwner),
       owner_auth_configured: Boolean(env.APP_PASSWORD),
+      user: env._user || null,
+      auth: publicAuthConfig(env),
       profile,
       wardrobe: await wardrobePayload(env, profile),
       outfit: await outfitPayload(env, profile),
@@ -1200,15 +1277,20 @@ export default {
 
     const cookies = parseCookies(request);
     const isOwner = await isOwnerRequest(request, env, cookies);
+    const user = !isOwner ? await resolveUserSession(env, cookies[USER_COOKIE]) : null;
     const existingSid = cookies[VISITOR_COOKIE] || "";
     const hasValidSid = /^[a-f0-9]{32}$/.test(existingSid);
     const sid = hasValidSid ? existingSid : randomSid();
     const geoCountry = String(request.cf?.country || "").trim().toUpperCase();
     const ipHash = await hashIp(clientIp(request));
+    const scope = isOwner ? "" : user ? `acct:${user.id}:` : `u:${sid}:`;
+    const effectiveSid = isOwner ? "" : user ? `acct_${user.id}` : sid;
     const scopedEnv = scopeEnv(env, {
-      scope: isOwner ? "" : `u:${sid}:`,
+      scope,
       isOwner,
-      sid,
+      sid: effectiveSid,
+      guestSid: hasValidSid ? existingSid : "",
+      user,
       geoCountry,
       ipHash,
     });
@@ -1218,10 +1300,12 @@ export default {
     const shouldCountSession =
       shouldSetSid &&
       !isOwner &&
+      !user &&
       path !== "/api/metrics" &&
       path !== "/api/image" &&
       path !== "/api/owner/login" &&
       path !== "/api/owner/logout" &&
+      !path.startsWith("/api/auth/") &&
       !path.startsWith("/media/") &&
       !path.startsWith("/api/renders/");
 

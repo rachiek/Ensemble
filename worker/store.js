@@ -394,7 +394,7 @@ const pick = (source, keys) => {
   return out;
 };
 
-const SCOPED_KEYS = new Set([
+export const SCOPED_KEYS = new Set([
   "profile",
   "wardrobe",
   "outfit",

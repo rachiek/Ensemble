@@ -853,28 +853,31 @@ test("8. Frontend Pro demand-test modal, header button, sendWithP2b quota gate, 
   const boardJs = fs.readFileSync(path.join(repoRoot, "app/js/board.js"), "utf8");
   const settingsJs = fs.readFileSync(path.join(repoRoot, "app/js/settings.js"), "utf8");
 
-  // Header Upgrade to Pro button + 2-step Pro demand-test modal + active state
+  // Header Upgrade to Pro button + 3-step account-gated Pro demand-test modal + active state
   assert.match(html, /id="btn-header-pro"/);
   assert.match(html, /id="modal-plans"/);
   assert.match(html, /id="plans-step-pricing"/);
   assert.match(html, /id="btn-pro-upgrade"/);
+  assert.match(html, /id="plans-step-auth"/);
+  assert.match(html, /id="pro-auth-form"/);
+  assert.match(html, /id="pro-auth-email"/);
+  assert.match(html, /id="pro-auth-password"/);
+  assert.match(html, /id="btn-pro-auth-submit"/);
   assert.match(html, /id="plans-step-early-access"/);
-  assert.match(html, /id="waitlist-form"/);
-  assert.match(html, /id="waitlist-email"/);
-  assert.match(html, /id="btn-waitlist-submit"/);
-  assert.match(html, /id="btn-pro-skip-email"/);
   assert.match(html, /id="plans-step-active"/);
   assert.match(html, /Ensemble Pro/);
-  assert.match(html, /Unlock Pro free/);
-  assert.match(html, /Continue without email/);
+  assert.match(html, /Continue to Pro/);
+  assert.doesNotMatch(html, /id="btn-pro-skip-email"/);
 
-  // Step 1 pricing block must NOT reveal free early access before the click
+  // Steps 1 & 2 (pricing + account gate) must NOT reveal free early access before signup/login
   const step1Start = html.indexOf('id="plans-step-pricing"');
-  const step2Start = html.indexOf('id="plans-step-early-access"');
-  assert.ok(step1Start > -1 && step2Start > step1Start);
-  const step1Html = html.slice(step1Start, step2Start);
-  assert.match(step1Html, /Upgrade to Pro/);
-  assert.doesNotMatch(step1Html, /free during early access/i);
+  const step2Start = html.indexOf('id="plans-step-auth"');
+  const step3Start = html.indexOf('id="plans-step-early-access"');
+  assert.ok(step1Start > -1 && step2Start > step1Start && step3Start > step2Start);
+  const beforeSurpriseHtml = html.slice(step1Start, step3Start);
+  assert.match(beforeSurpriseHtml, /Upgrade to Pro/);
+  assert.match(beforeSurpriseHtml, /Continue to Pro/);
+  assert.doesNotMatch(beforeSurpriseHtml, /free during early access/i);
 
   // Owner Settings limits, price inputs, Pro demand counters, & waitlist viewer
   for (const id of [
@@ -1004,36 +1007,50 @@ test("9. POST /api/pro-intent logs total, deduplicated unique sessions, and dail
   assert.equal(ownerData.settings.pro_demand.pro_activations_total, 0);
 });
 
-test("10. POST /api/pro-activate unlocks Pro with or without email, updates /api/limits & /api/metrics, and leaks zero PII", async () => {
+test("10. POST /api/pro-activate requires authenticated shopper (401 for guests), unlocks Pro with account email, and leaks zero PII", async () => {
   const { env } = createFixtureEnv();
   const basicAuth = "Basic " + btoa("owner:owner-test-password-77");
 
-  // Shopper A: invalid email returns 400 and does NOT upgrade
-  const bootA = await worker.fetch(new Request("https://ensemble.example.com/api/bootstrap"), env);
-  const sidA = extractCookieValue(getSetCookies(bootA), "ens_sid");
-  const badActivate = await worker.fetch(
+  // Anonymous guest attempting POST /api/pro-activate is strictly blocked with 401 auth_required: true
+  const bootGuest = await worker.fetch(new Request("https://ensemble.example.com/api/bootstrap"), env);
+  const sidGuest = extractCookieValue(getSetCookies(bootGuest), "ens_sid");
+  const anonActivate = await worker.fetch(
     new Request("https://ensemble.example.com/api/pro-activate", {
       method: "POST",
-      headers: { "Content-Type": "application/json", Cookie: `ens_sid=${sidA}` },
-      body: JSON.stringify({ email: "not-valid" }),
+      headers: { "Content-Type": "application/json", Cookie: `ens_sid=${sidGuest}` },
+      body: JSON.stringify({ email: "pro.shopper@example.com" }),
     }),
     env,
   );
-  assert.equal(badActivate.status, 400);
+  assert.equal(anonActivate.status, 401);
+  const anonData = await anonActivate.json();
+  assert.equal(anonData.auth_required, true);
   const limitsBefore = await (
     await worker.fetch(
-      new Request("https://ensemble.example.com/api/limits", { headers: { Cookie: `ens_sid=${sidA}` } }),
+      new Request("https://ensemble.example.com/api/limits", { headers: { Cookie: `ens_sid=${sidGuest}` } }),
       env,
     )
   ).json();
   assert.equal(limitsBefore.quota.tier, "free");
 
-  // Shopper A: activate WITH email -> unlocks Pro (10/100) AND saves to waitlist
+  // Shopper A registers an account -> activates Pro using their account email automatically
+  const regA = await worker.fetch(
+    new Request("https://ensemble.example.com/api/auth/register", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: `ens_sid=${sidGuest}` },
+      body: JSON.stringify({ email: "pro.shopper@example.com", password: "password1234", name: "Dana" }),
+    }),
+    env,
+  );
+  assert.equal(regA.status, 200);
+  const userCookieA = extractCookieValue(getSetCookies(regA), "ens_user");
+  assert.ok(userCookieA);
+
   const actA = await worker.fetch(
     new Request("https://ensemble.example.com/api/pro-activate", {
       method: "POST",
-      headers: { "Content-Type": "application/json", Cookie: `ens_sid=${sidA}` },
-      body: JSON.stringify({ email: "pro.shopper@example.com", country: "IL", source: "header" }),
+      headers: { "Content-Type": "application/json", Cookie: `ens_user=${userCookieA}` },
+      body: JSON.stringify({ country: "IL", source: "header" }),
     }),
     env,
   );
@@ -1042,27 +1059,29 @@ test("10. POST /api/pro-activate unlocks Pro with or without email, updates /api
   assert.equal(actAData.ok, true);
   assert.equal(actAData.tier, "pro");
   assert.equal(actAData.early_access, true);
+  assert.equal(actAData.email, "pro.shopper@example.com");
   assert.equal(actAData.profile.tier, "pro");
   assert.equal(actAData.quota.tier, "pro");
   assert.equal(actAData.quota.mannequins.limit, 10);
   assert.equal(actAData.quota.messages.limit, 100);
   assert.deepEqual(actAData.waitlist, { joined: true, already_joined: false });
 
-  // Repeat activation on same session does NOT double-count activations
+  // Repeat activation on same account does NOT double-count activations or waitlist
   const actARepeat = await worker.fetch(
     new Request("https://ensemble.example.com/api/pro-activate", {
       method: "POST",
-      headers: { "Content-Type": "application/json", Cookie: `ens_sid=${sidA}` },
+      headers: { "Content-Type": "application/json", Cookie: `ens_user=${userCookieA}` },
       body: JSON.stringify({}),
     }),
     env,
   );
   assert.equal(actARepeat.status, 200);
+  assert.deepEqual((await actARepeat.json()).waitlist, { joined: true, already_joined: true });
 
   // GET /api/limits reflects Pro limits for Shopper A
   const limitsAfter = await (
     await worker.fetch(
-      new Request("https://ensemble.example.com/api/limits", { headers: { Cookie: `ens_sid=${sidA}` } }),
+      new Request("https://ensemble.example.com/api/limits", { headers: { Cookie: `ens_user=${userCookieA}` } }),
       env,
     )
   ).json();
@@ -1070,13 +1089,21 @@ test("10. POST /api/pro-activate unlocks Pro with or without email, updates /api
   assert.equal(limitsAfter.quota.mannequins.limit, 10);
   assert.equal(limitsAfter.quota.messages.limit, 100);
 
-  // Shopper B: activate WITHOUT email -> unlocks Pro without touching waitlist
-  const bootB = await worker.fetch(new Request("https://ensemble.example.com/api/bootstrap"), env);
-  const sidB = extractCookieValue(getSetCookies(bootB), "ens_sid");
+  // Shopper B registers and activates Pro
+  const regB = await worker.fetch(
+    new Request("https://ensemble.example.com/api/auth/register", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: "shopper.b@example.com", password: "password1234" }),
+    }),
+    env,
+  );
+  assert.equal(regB.status, 200);
+  const userCookieB = extractCookieValue(getSetCookies(regB), "ens_user");
   const actB = await worker.fetch(
     new Request("https://ensemble.example.com/api/pro-activate", {
       method: "POST",
-      headers: { "Content-Type": "application/json", Cookie: `ens_sid=${sidB}` },
+      headers: { "Content-Type": "application/json", Cookie: `ens_user=${userCookieB}` },
       body: JSON.stringify({ country: "US", source: "plans_modal" }),
     }),
     env,
@@ -1084,28 +1111,31 @@ test("10. POST /api/pro-activate unlocks Pro with or without email, updates /api
   assert.equal(actB.status, 200);
   const actBData = await actB.json();
   assert.equal(actBData.tier, "pro");
-  assert.equal(actBData.waitlist, null);
+  assert.equal(actBData.email, "shopper.b@example.com");
   assert.equal(actBData.quota.mannequins.limit, 10);
 
-  // GET /api/metrics exposes aggregate counts and NEVER leaks the email
+  // GET /api/metrics exposes aggregate counts and NEVER leaks emails
   const metricsRes = await worker.fetch(new Request("https://ensemble.example.com/api/metrics"), env);
   const metricsText = await metricsRes.text();
   assert.ok(!metricsText.includes("pro.shopper@example.com"), "GET /api/metrics must NEVER leak emails");
+  assert.ok(!metricsText.includes("shopper.b@example.com"), "GET /api/metrics must NEVER leak emails");
   const metrics = JSON.parse(metricsText);
   assert.equal(metrics.pro_activations_total, 2);
-  assert.equal(metrics.pro_waitlist_count, 1);
+  assert.equal(metrics.pro_waitlist_count, 2);
+  assert.equal(metrics.accounts_total, 2);
 
-  // Owner GET /api/waitlist shows the saved email and pro_demand summary
+  // Owner GET /api/waitlist shows the saved emails and pro_demand summary
   const ownerWl = await (
     await worker.fetch(
       new Request("https://ensemble.example.com/api/waitlist", { headers: { Authorization: basicAuth } }),
       env,
     )
   ).json();
-  assert.equal(ownerWl.count, 1);
+  assert.equal(ownerWl.count, 2);
   assert.equal(ownerWl.entries[0].email, "pro.shopper@example.com");
+  assert.equal(ownerWl.entries[1].email, "shopper.b@example.com");
   assert.equal(ownerWl.pro_demand.pro_activations_total, 2);
-  assert.equal(ownerWl.pro_demand.waitlist_count, 1);
+  assert.equal(ownerWl.pro_demand.waitlist_count, 2);
 });
 
 test("11. Pro shoppers get 10 mannequins/day & 100 messages/day, and STILL obey global 20/day site-wide cap", async () => {
@@ -1115,37 +1145,51 @@ test("11. Pro shoppers get 10 mannequins/day & 100 messages/day, and STILL obey 
   try {
     const item = makeSampleItem("procap");
 
-    // Helper to create & activate a Pro shopper on a distinct IP
+    // Helper to register & activate an authenticated Pro shopper on a distinct IP
+    let idx = 0;
     async function createProShopper(ip) {
-      const boot = await worker.fetch(
-        new Request("https://ensemble.example.com/api/bootstrap", {
-          headers: { "CF-Connecting-IP": ip },
+      idx += 1;
+      const reg = await worker.fetch(
+        new Request("https://ensemble.example.com/api/auth/register", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "CF-Connecting-IP": ip },
+          body: JSON.stringify({ email: `pro${idx}@example.com`, password: "password1234" }),
         }),
         env,
       );
-      const sid = extractCookieValue(getSetCookies(boot), "ens_sid");
+      assert.equal(reg.status, 200);
+      const userCookie = extractCookieValue(getSetCookies(reg), "ens_user");
+      const { user } = await reg.json();
       const act = await worker.fetch(
         new Request("https://ensemble.example.com/api/pro-activate", {
           method: "POST",
-          headers: { "Content-Type": "application/json", Cookie: `ens_sid=${sid}`, "CF-Connecting-IP": ip },
+          headers: { "Content-Type": "application/json", Cookie: `ens_user=${userCookie}`, "CF-Connecting-IP": ip },
           body: JSON.stringify({}),
         }),
         env,
       );
       assert.equal(act.status, 200);
-      seedVisitorOutfit(db, sid, item);
-      return sid;
+      const scope = `acct:${user.id}:`;
+      db.rows.set(`${scope}wardrobe`, {
+        value: JSON.stringify({ items: { [item.id]: item } }),
+        updated_at: 1700000000,
+      });
+      db.rows.set(`${scope}outfit`, {
+        value: JSON.stringify({ item_ids: [item.id], title: "Synthetic Look", updated_at: 1700000000 }),
+        updated_at: 1700000000,
+      });
+      return userCookie;
     }
 
     // Pro Shopper 1 renders 10 mannequins -> 10 succeed, 11th blocked by user_limit (10/day)
-    const sid1 = await createProShopper("198.51.100.101");
+    const cookie1 = await createProShopper("198.51.100.101");
     for (let i = 0; i < 10; i += 1) {
       const r = await worker.fetch(
         new Request("https://ensemble.example.com/api/render", {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
-            Cookie: `ens_sid=${sid1}`,
+            Cookie: `ens_user=${cookie1}`,
             "CF-Connecting-IP": "198.51.100.101",
           },
           body: JSON.stringify({ force: true }),
@@ -1159,7 +1203,7 @@ test("11. Pro shoppers get 10 mannequins/day & 100 messages/day, and STILL obey 
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          Cookie: `ens_sid=${sid1}`,
+          Cookie: `ens_user=${cookie1}`,
           "CF-Connecting-IP": "198.51.100.101",
         },
         body: JSON.stringify({ force: true }),
@@ -1173,14 +1217,14 @@ test("11. Pro shoppers get 10 mannequins/day & 100 messages/day, and STILL obey 
     assert.equal(r11Data.quota.mannequins.limit, 10);
 
     // Pro Shopper 2 renders 10 more mannequins -> global reaches 20/20
-    const sid2 = await createProShopper("198.51.100.102");
+    const cookie2 = await createProShopper("198.51.100.102");
     for (let i = 0; i < 10; i += 1) {
       const r = await worker.fetch(
         new Request("https://ensemble.example.com/api/render", {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
-            Cookie: `ens_sid=${sid2}`,
+            Cookie: `ens_user=${cookie2}`,
             "CF-Connecting-IP": "198.51.100.102",
           },
           body: JSON.stringify({ force: true }),
@@ -1192,13 +1236,13 @@ test("11. Pro shoppers get 10 mannequins/day & 100 messages/day, and STILL obey 
     assert.equal(mock.calls, 20);
 
     // Pro Shopper 3 (0/10 personal used!) attempts 21st site-wide render -> BLOCKED by global_limit!
-    const sid3 = await createProShopper("198.51.100.103");
+    const cookie3 = await createProShopper("198.51.100.103");
     const blockedGlobal = await worker.fetch(
       new Request("https://ensemble.example.com/api/render", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          Cookie: `ens_sid=${sid3}`,
+          Cookie: `ens_user=${cookie3}`,
           "CF-Connecting-IP": "198.51.100.103",
         },
         body: JSON.stringify({ force: true }),
@@ -1220,7 +1264,7 @@ test("11. Pro shoppers get 10 mannequins/day & 100 messages/day, and STILL obey 
           method: "POST",
           headers: {
             "Content-Type": "application/json",
-            Cookie: `ens_sid=${sid3}`,
+            Cookie: `ens_user=${cookie3}`,
             "CF-Connecting-IP": "198.51.100.103",
           },
           body: "{}",
@@ -1234,7 +1278,7 @@ test("11. Pro shoppers get 10 mannequins/day & 100 messages/day, and STILL obey 
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          Cookie: `ens_sid=${sid3}`,
+          Cookie: `ens_user=${cookie3}`,
           "CF-Connecting-IP": "198.51.100.103",
         },
         body: "{}",

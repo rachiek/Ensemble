@@ -1,6 +1,8 @@
 export const state = {
   owner: false,
   owner_auth_configured: false,
+  user: null,
+  auth: { google_client_id: "" },
   profile: null,
   wardrobe: { items: [], count: 0 },
   outfit: { item_ids: [], items: [], total: 0, budget: 0, currency: "ILS", palette: null, sizes: [] },
@@ -71,6 +73,8 @@ export function hydrate(data) {
       data.owner_auth_configured === undefined
         ? state.owner_auth_configured
         : Boolean(data.owner_auth_configured),
+    user: data.user === undefined ? state.user : data.user || null,
+    auth: data.auth ? { ...state.auth, ...data.auth } : state.auth,
     profile: data.profile ?? state.profile,
     wardrobe: data.wardrobe || { items: [] },
     outfit: data.outfit || state.outfit,

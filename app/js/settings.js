@@ -20,10 +20,16 @@ let savingSettings = false;
 let savingPreferredStores = false;
 let activeTab = "shops";
 let proActivating = false;
+let authSubmitting = false;
 let ownerWaitlistLoaded = false;
-let plansStep = "pricing"; // "pricing" | "early_access" | "active"
+let plansStep = "pricing"; // "pricing" | "auth" | "early_access" | "active"
+let proAuthMode = "register"; // "register" | "login"
+let authModalMode = "login"; // "register" | "login"
 let plansOpenSource = "plans_modal";
 let lastActivationJoinedWaitlist = false;
+let lastActivatedEmail = "";
+let googleScriptPromise = null;
+let googleActiveContext = "modal"; // "modal" | "pro"
 
 function isProTier(tier) {
   return tier === "pro" || tier === "plus";
@@ -32,6 +38,24 @@ function isProTier(tier) {
 function shopperHasPro() {
   if (state.owner || state.quota?.unlimited) return false;
   return isProTier(state.quota?.tier) || isProTier(state.profile?.tier);
+}
+
+function userDisplayName(user) {
+  if (!user) return "";
+  const rawName = String(user.name || "").trim();
+  if (rawName) return rawName.split(/\s+/)[0].slice(0, 16);
+  const email = String(user.email || "").trim();
+  if (email.includes("@")) return email.split("@")[0].slice(0, 16);
+  return email.slice(0, 16);
+}
+
+function userInitial(user) {
+  const source = String(user?.name || user?.email || "E").trim();
+  return (source[0] || "E").toUpperCase();
+}
+
+function isEmailFormat(email) {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(email || "").trim());
 }
 
 function currentLimits() {
@@ -58,6 +82,52 @@ function renderHeaderPro() {
   btn.classList.toggle("is-active-pro", activePro);
   label.textContent = activePro ? t("header.pro_early_access") : t("header.upgrade_pro");
   btn.title = activePro ? t("header.pro_active_title") : t("header.pro_title");
+}
+
+function renderHeaderAccount() {
+  const btn = document.getElementById("btn-header-account");
+  const avatar = document.getElementById("btn-header-account-avatar");
+  const label = document.getElementById("btn-header-account-label");
+  if (!btn || !label) return;
+  btn.classList.toggle("is-hidden", Boolean(state.owner));
+  if (state.owner) return;
+  const user = state.user;
+  const signedIn = Boolean(user && user.email);
+  btn.classList.toggle("is-signed-in", signedIn);
+  if (avatar) {
+    avatar.classList.toggle("is-hidden", !signedIn);
+    avatar.textContent = signedIn ? userInitial(user) : "";
+  }
+  label.textContent = signedIn ? userDisplayName(user) : t("header.sign_in");
+  btn.title = signedIn ? `${t("header.account_title")} (${user.email})` : t("header.sign_in_title");
+}
+
+function renderSettingsAccount() {
+  const section = document.getElementById("settings-account-section");
+  const titleEl = document.getElementById("settings-account-title");
+  const subEl = document.getElementById("settings-account-sub");
+  const signInBtn = document.getElementById("btn-settings-open-auth");
+  const signOutBtn = document.getElementById("btn-settings-signout");
+  const visitorHint = document.getElementById("visitor-hint");
+
+  const user = state.user;
+  const signedIn = Boolean(!state.owner && user && user.email);
+  if (visitorHint) {
+    visitorHint.textContent = signedIn ? t("saved.account_hint") : t("saved.visitor_hint");
+  }
+  if (section) section.classList.toggle("is-hidden", Boolean(state.owner));
+  if (!titleEl || !subEl) return;
+  if (signedIn) {
+    titleEl.textContent = user.name ? user.name : user.email;
+    subEl.textContent = t("settings.account_synced_note", { email: user.email });
+    signInBtn?.classList.add("is-hidden");
+    signOutBtn?.classList.remove("is-hidden");
+  } else {
+    titleEl.textContent = t("settings.account_guest_title");
+    subEl.textContent = t("settings.account_guest_sub");
+    signInBtn?.classList.remove("is-hidden");
+    signOutBtn?.classList.add("is-hidden");
+  }
 }
 
 function renderSettingsPlanSummary() {
@@ -134,8 +204,40 @@ function renderPlansModal() {
   const earlyBody = document.getElementById("pro-early-body");
   if (earlyBody) {
     earlyBody.textContent = t("plans.early_body", {
-      zero: zeroPrice,
+      email: lastActivatedEmail || state.user?.email || "",
     });
+  }
+
+  const proAuthTitle = document.getElementById("pro-auth-title");
+  if (proAuthTitle) {
+    proAuthTitle.textContent =
+      proAuthMode === "register" ? t("plans.auth_title_register") : t("plans.auth_title_login");
+  }
+  const proAuthSub = document.getElementById("pro-auth-sub");
+  if (proAuthSub) {
+    proAuthSub.textContent =
+      proAuthMode === "register" ? t("plans.auth_sub") : t("plans.auth_sub_login");
+  }
+  const proAuthNameField = document.getElementById("pro-auth-name-field");
+  proAuthNameField?.classList.toggle("is-hidden", proAuthMode !== "register");
+  const proAuthPassword = document.getElementById("pro-auth-password");
+  if (proAuthPassword) {
+    proAuthPassword.autocomplete = proAuthMode === "register" ? "new-password" : "current-password";
+    proAuthPassword.placeholder =
+      proAuthMode === "register"
+        ? t("auth.password_placeholder_register")
+        : t("auth.password_placeholder_login");
+  }
+  const proAuthSubmit = document.getElementById("btn-pro-auth-submit");
+  if (proAuthSubmit && !proActivating) {
+    proAuthSubmit.textContent = t("plans.auth_cta");
+  }
+  const proAuthToggle = document.getElementById("btn-pro-auth-toggle");
+  if (proAuthToggle) {
+    proAuthToggle.textContent =
+      proAuthMode === "register"
+        ? t("plans.auth_toggle_to_login")
+        : t("plans.auth_toggle_to_register");
   }
 
   const mUsed = quota?.mannequins?.used ?? 0;
@@ -152,9 +254,10 @@ function renderPlansModal() {
   }
   const activeSub = document.getElementById("pro-active-sub");
   if (activeSub) {
-    activeSub.textContent = lastActivationJoinedWaitlist
-      ? t("plans.active_sub_email", { mUsed, mLim, cUsed, cLim })
-      : t("plans.active_sub", { mUsed, mLim, cUsed, cLim });
+    activeSub.textContent =
+      lastActivationJoinedWaitlist || state.user?.email
+        ? t("plans.active_sub_email", { mUsed, mLim, cUsed, cLim })
+        : t("plans.active_sub", { mUsed, mLim, cUsed, cLim });
   }
 
   const usageEl = document.getElementById("plans-usage-summary");
@@ -175,19 +278,25 @@ function renderPlansModal() {
     }
   }
 
-  const effectiveStep = activePro && plansStep !== "pricing" ? "active" : plansStep;
   const pricingEl = document.getElementById("plans-step-pricing");
+  const authEl = document.getElementById("plans-step-auth");
   const earlyEl = document.getElementById("plans-step-early-access");
   const activeEl = document.getElementById("plans-step-active");
-  pricingEl?.classList.toggle("is-hidden", effectiveStep !== "pricing");
-  earlyEl?.classList.toggle("is-hidden", effectiveStep !== "early_access");
-  activeEl?.classList.toggle("is-hidden", effectiveStep !== "active");
+  pricingEl?.classList.toggle("is-hidden", plansStep !== "pricing");
+  authEl?.classList.toggle("is-hidden", plansStep !== "auth");
+  earlyEl?.classList.toggle("is-hidden", plansStep !== "early_access");
+  activeEl?.classList.toggle("is-hidden", plansStep !== "active");
+
+  if (plansStep === "auth") {
+    mountGoogleButton("pro-auth-google-wrap", "pro-auth-google-btn", "pro");
+  }
 }
 
 export function openPlans(source = "plans_modal") {
   plansOpenSource = typeof source === "string" && source ? source : "plans_modal";
   plansStep = shopperHasPro() ? "active" : "pricing";
-  const statusEl = document.getElementById("waitlist-status");
+  proAuthMode = "register";
+  const statusEl = document.getElementById("pro-auth-status");
   if (statusEl) {
     statusEl.className = "waitlist-status is-hidden";
     statusEl.textContent = "";
@@ -196,60 +305,58 @@ export function openPlans(source = "plans_modal") {
   openModal("modal-plans");
 }
 
-function onClickProUpgrade() {
-  const country = state.profile?.country || "IL";
-  const lang = getLanguage();
-  api.proIntent(plansOpenSource, country, lang).catch(() => {
-    /* non-blocking demand telemetry */
-  });
-  plansStep = "early_access";
-  const statusEl = document.getElementById("waitlist-status");
-  if (statusEl) {
-    statusEl.className = "waitlist-status is-hidden";
-    statusEl.textContent = "";
-  }
-  renderPlansModal();
-  requestAnimationFrame(() => {
-    document.getElementById("waitlist-email")?.focus();
-  });
-}
-
-async function activateProEarlyAccess({ email = "", requireEmail = false } = {}) {
-  if (proActivating) return;
-  const input = document.getElementById("waitlist-email");
-  const submitBtn = document.getElementById("btn-waitlist-submit");
-  const skipBtn = document.getElementById("btn-pro-skip-email");
-  const statusEl = document.getElementById("waitlist-status");
-  const cleanedEmail = String(email || "").trim();
-
-  if (requireEmail && !cleanedEmail) {
-    if (statusEl) {
-      statusEl.className = "waitlist-status is-error";
-      statusEl.textContent = t("plans.waitlist_invalid");
-    }
-    input?.focus();
+function setStatusLine(id, message = "", kind = "") {
+  const el = document.getElementById(id);
+  if (!el) return;
+  if (!message) {
+    el.className = "waitlist-status is-hidden";
+    el.textContent = "";
     return;
   }
+  el.className = `waitlist-status${kind ? ` ${kind}` : ""}`;
+  el.textContent = message;
+}
 
-  proActivating = true;
-  if (submitBtn) {
-    submitBtn.disabled = true;
-    submitBtn.textContent = t("plans.unlocking_btn");
+async function refreshAfterShopperAuth({ resetP2b = false } = {}) {
+  const boot = await api.bootstrap();
+  hydrate(boot);
+  if (resetP2b) {
+    p2bStop();
+    p2bReset();
+    emit();
+    if (state.settings?.prompt2bot?.enabled && state.settings?.prompt2bot?.public_id) {
+      p2bStart(state.settings.prompt2bot);
+    }
+  } else {
+    emit();
+    await p2bRebindSession();
   }
-  if (skipBtn) skipBtn.disabled = true;
-  if (statusEl) {
-    statusEl.className = "waitlist-status is-hidden";
-    statusEl.textContent = "";
+  renderHeaderAccount();
+  renderSettingsAccount();
+  renderHeaderPro();
+  renderSettingsPlanSummary();
+  renderAuthModal();
+  renderPlansModal();
+}
+
+async function activateProForAuthedUser() {
+  if (proActivating) return;
+  proActivating = true;
+  const upgradeBtn = document.getElementById("btn-pro-upgrade");
+  const authSubmitBtn = document.getElementById("btn-pro-auth-submit");
+  if (upgradeBtn) upgradeBtn.disabled = true;
+  if (authSubmitBtn) {
+    authSubmitBtn.disabled = true;
+    authSubmitBtn.textContent = t("plans.auth_submitting");
   }
   try {
     const result = await api.activatePro({
-      email: cleanedEmail,
       country: state.profile?.country || "IL",
       source: plansOpenSource || "pro_early_access",
     });
     lastActivationJoinedWaitlist = Boolean(result.waitlist?.joined);
-    if (input && cleanedEmail) input.value = "";
-    plansStep = "active";
+    lastActivatedEmail = result.email || state.user?.email || "";
+    plansStep = "early_access";
     patch({
       ...(result.profile ? { profile: result.profile } : {}),
       ...(result.limits ? { limits: result.limits } : {}),
@@ -261,25 +368,321 @@ async function activateProEarlyAccess({ email = "", requireEmail = false } = {})
     renderPlansModal();
     toast(t("plans.unlocked_toast"));
   } catch (error) {
-    if (statusEl) {
-      statusEl.className = "waitlist-status is-error";
-      statusEl.textContent = error.message || t("plans.waitlist_invalid");
+    if (error.status === 401 && error.data?.auth_required) {
+      plansStep = "auth";
+      renderPlansModal();
+      setStatusLine("pro-auth-status", error.message || t("auth.failed_toast"), "is-error");
+      return;
     }
+    setStatusLine("pro-auth-status", error.message || t("plans.unlock_failed_toast"), "is-error");
     toast(error.message || t("plans.unlock_failed_toast"), true);
   } finally {
     proActivating = false;
-    if (submitBtn) {
-      submitBtn.disabled = false;
-      submitBtn.textContent = t("plans.unlock_free_btn");
+    if (upgradeBtn) upgradeBtn.disabled = false;
+    if (authSubmitBtn) {
+      authSubmitBtn.disabled = false;
+      authSubmitBtn.textContent = t("plans.auth_cta");
     }
-    if (skipBtn) skipBtn.disabled = false;
   }
 }
 
-async function submitProEmailUnlock(event) {
+async function onClickProUpgrade() {
+  const country = state.profile?.country || "IL";
+  const lang = getLanguage();
+  api.proIntent(plansOpenSource, country, lang).catch(() => {
+    /* non-blocking demand telemetry */
+  });
+  setStatusLine("pro-auth-status");
+  if (state.user && state.user.email) {
+    await activateProForAuthedUser();
+    return;
+  }
+  plansStep = "auth";
+  proAuthMode = "register";
+  renderPlansModal();
+  requestAnimationFrame(() => {
+    document.getElementById("pro-auth-email")?.focus();
+  });
+}
+
+async function submitProAuth(event) {
   event.preventDefault();
-  const input = document.getElementById("waitlist-email");
-  await activateProEarlyAccess({ email: input?.value || "", requireEmail: true });
+  if (proActivating || authSubmitting) return;
+  const nameInput = document.getElementById("pro-auth-name");
+  const emailInput = document.getElementById("pro-auth-email");
+  const passwordInput = document.getElementById("pro-auth-password");
+  const submitBtn = document.getElementById("btn-pro-auth-submit");
+
+  const email = String(emailInput?.value || "").trim();
+  const password = String(passwordInput?.value || "");
+  const name = String(nameInput?.value || "").trim();
+
+  if (!isEmailFormat(email)) {
+    setStatusLine("pro-auth-status", t("auth.invalid_email"), "is-error");
+    emailInput?.focus();
+    return;
+  }
+  if (proAuthMode === "register" && password.length < 8) {
+    setStatusLine("pro-auth-status", t("auth.password_too_short"), "is-error");
+    passwordInput?.focus();
+    return;
+  }
+  if (proAuthMode === "login" && !password) {
+    setStatusLine("pro-auth-status", t("auth.missing_password"), "is-error");
+    passwordInput?.focus();
+    return;
+  }
+
+  authSubmitting = true;
+  setStatusLine("pro-auth-status");
+  if (submitBtn) {
+    submitBtn.disabled = true;
+    submitBtn.textContent = t("plans.auth_submitting");
+  }
+  try {
+    if (proAuthMode === "register") {
+      await api.authRegister({ email, password, name });
+    } else {
+      await api.authLogin({ email, password });
+    }
+    if (passwordInput) passwordInput.value = "";
+    await refreshAfterShopperAuth({ resetP2b: false });
+    await activateProForAuthedUser();
+  } catch (error) {
+    setStatusLine("pro-auth-status", error.message || t("auth.failed_toast"), "is-error");
+    toast(error.message || t("auth.failed_toast"), true);
+  } finally {
+    authSubmitting = false;
+    if (submitBtn && !proActivating) {
+      submitBtn.disabled = false;
+      submitBtn.textContent = t("plans.auth_cta");
+    }
+  }
+}
+
+/* ---------------- shopper account modal (#modal-auth) ---------------- */
+
+function setAuthModalMode(mode) {
+  authModalMode = mode === "register" ? "register" : "login";
+  setStatusLine("auth-status");
+  renderAuthModal();
+}
+
+function renderAuthModal() {
+  const user = state.user;
+  const signedIn = Boolean(!state.owner && user && user.email);
+  const titleEl = document.getElementById("auth-modal-title");
+  const guestView = document.getElementById("auth-guest-view");
+  const userView = document.getElementById("auth-user-view");
+
+  guestView?.classList.toggle("is-hidden", signedIn);
+  userView?.classList.toggle("is-hidden", !signedIn);
+
+  if (signedIn) {
+    if (titleEl) titleEl.textContent = t("auth.title_account");
+    const avatarEl = document.getElementById("auth-user-avatar");
+    const nameEl = document.getElementById("auth-user-name");
+    const emailEl = document.getElementById("auth-user-email");
+    if (avatarEl) avatarEl.textContent = userInitial(user);
+    if (nameEl) nameEl.textContent = user.name || userDisplayName(user);
+    if (emailEl) emailEl.textContent = user.email;
+    return;
+  }
+
+  if (titleEl) {
+    titleEl.textContent =
+      authModalMode === "register" ? t("auth.title_register") : t("auth.title_login");
+  }
+  document.querySelectorAll("#auth-tabs [data-auth-tab]").forEach((btn) => {
+    const active = btn.dataset.authTab === authModalMode;
+    btn.classList.toggle("is-active", active);
+    btn.setAttribute("aria-selected", active ? "true" : "false");
+  });
+  document.getElementById("auth-name-field")?.classList.toggle("is-hidden", authModalMode !== "register");
+  document.getElementById("auth-password-hint")?.classList.toggle("is-hidden", authModalMode !== "register");
+
+  const pwInput = document.getElementById("auth-password");
+  if (pwInput) {
+    pwInput.autocomplete = authModalMode === "register" ? "new-password" : "current-password";
+    pwInput.placeholder =
+      authModalMode === "register"
+        ? t("auth.password_placeholder_register")
+        : t("auth.password_placeholder_login");
+  }
+  const submitBtn = document.getElementById("btn-auth-submit");
+  if (submitBtn && !authSubmitting) {
+    submitBtn.textContent =
+      authModalMode === "register" ? t("auth.submit_register") : t("auth.submit_login");
+  }
+
+  mountGoogleButton("auth-google-wrap", "auth-google-btn", "modal");
+}
+
+export function openAuth(mode = "login") {
+  authModalMode = mode === "register" ? "register" : "login";
+  setStatusLine("auth-status");
+  renderAuthModal();
+  openModal("modal-auth");
+  if (!state.user) {
+    requestAnimationFrame(() => {
+      document.getElementById("auth-email")?.focus();
+    });
+  }
+}
+
+async function submitAuthForm(event) {
+  event.preventDefault();
+  if (authSubmitting) return;
+  const nameInput = document.getElementById("auth-name");
+  const emailInput = document.getElementById("auth-email");
+  const passwordInput = document.getElementById("auth-password");
+  const submitBtn = document.getElementById("btn-auth-submit");
+
+  const email = String(emailInput?.value || "").trim();
+  const password = String(passwordInput?.value || "");
+  const name = String(nameInput?.value || "").trim();
+
+  if (!isEmailFormat(email)) {
+    setStatusLine("auth-status", t("auth.invalid_email"), "is-error");
+    emailInput?.focus();
+    return;
+  }
+  if (authModalMode === "register" && password.length < 8) {
+    setStatusLine("auth-status", t("auth.password_too_short"), "is-error");
+    passwordInput?.focus();
+    return;
+  }
+  if (authModalMode === "login" && !password) {
+    setStatusLine("auth-status", t("auth.missing_password"), "is-error");
+    passwordInput?.focus();
+    return;
+  }
+
+  authSubmitting = true;
+  setStatusLine("auth-status");
+  if (submitBtn) {
+    submitBtn.disabled = true;
+    submitBtn.textContent =
+      authModalMode === "register" ? t("auth.submitting_register") : t("auth.submitting_login");
+  }
+  try {
+    const isRegister = authModalMode === "register";
+    if (isRegister) {
+      await api.authRegister({ email, password, name });
+    } else {
+      await api.authLogin({ email, password });
+    }
+    if (passwordInput) passwordInput.value = "";
+    await refreshAfterShopperAuth({ resetP2b: false });
+    closeModal("modal-auth");
+    toast(isRegister ? t("auth.welcome_toast") : t("auth.signed_in_toast"));
+  } catch (error) {
+    setStatusLine("auth-status", error.message || t("auth.failed_toast"), "is-error");
+    toast(error.message || t("auth.failed_toast"), true);
+  } finally {
+    authSubmitting = false;
+    if (submitBtn) {
+      submitBtn.disabled = false;
+      submitBtn.textContent =
+        authModalMode === "register" ? t("auth.submit_register") : t("auth.submit_login");
+    }
+  }
+}
+
+async function shopperLogout() {
+  const modalBtn = document.getElementById("btn-auth-logout");
+  const settingsBtn = document.getElementById("btn-settings-signout");
+  if (modalBtn) {
+    modalBtn.disabled = true;
+    modalBtn.textContent = t("auth.signing_out_btn");
+  }
+  if (settingsBtn) settingsBtn.disabled = true;
+  try {
+    await api.authLogout();
+    await refreshAfterShopperAuth({ resetP2b: true });
+    closeModal("modal-auth");
+    toast(t("auth.signed_out_toast"));
+  } catch (error) {
+    toast(error.message || t("auth.failed_toast"), true);
+  } finally {
+    if (modalBtn) {
+      modalBtn.disabled = false;
+      modalBtn.textContent = t("auth.sign_out_btn");
+    }
+    if (settingsBtn) settingsBtn.disabled = false;
+  }
+}
+
+function loadGoogleScript() {
+  if (typeof window === "undefined" || typeof document === "undefined") {
+    return Promise.resolve(false);
+  }
+  if (window.google?.accounts?.id) return Promise.resolve(true);
+  if (googleScriptPromise) return googleScriptPromise;
+  googleScriptPromise = new Promise((resolve) => {
+    const script = document.createElement("script");
+    script.src = "https://accounts.google.com/gsi/client";
+    script.async = true;
+    script.defer = true;
+    script.onload = () => resolve(Boolean(window.google?.accounts?.id));
+    script.onerror = () => resolve(false);
+    document.head.appendChild(script);
+  });
+  return googleScriptPromise;
+}
+
+async function handleGoogleCredential(response) {
+  const credential = String(response?.credential || "").trim();
+  if (!credential || authSubmitting || proActivating) return;
+  const fromPro = googleActiveContext === "pro";
+  authSubmitting = true;
+  setStatusLine(fromPro ? "pro-auth-status" : "auth-status");
+  try {
+    await api.authGoogle(credential);
+    await refreshAfterShopperAuth({ resetP2b: false });
+    if (fromPro) {
+      await activateProForAuthedUser();
+    } else {
+      closeModal("modal-auth");
+      toast(t("auth.signed_in_toast"));
+    }
+  } catch (error) {
+    setStatusLine(
+      fromPro ? "pro-auth-status" : "auth-status",
+      error.message || t("auth.failed_toast"),
+      "is-error",
+    );
+    toast(error.message || t("auth.failed_toast"), true);
+  } finally {
+    authSubmitting = false;
+  }
+}
+
+function mountGoogleButton(wrapId, btnId, context) {
+  const wrap = document.getElementById(wrapId);
+  const target = document.getElementById(btnId);
+  const clientId = String(state.auth?.google_client_id || "").trim();
+  if (!wrap || !target) return;
+  if (!clientId) {
+    wrap.classList.add("is-hidden");
+    return;
+  }
+  wrap.classList.remove("is-hidden");
+  googleActiveContext = context;
+  loadGoogleScript().then((ok) => {
+    if (!ok || !window.google?.accounts?.id) return;
+    window.google.accounts.id.initialize({
+      client_id: clientId,
+      callback: handleGoogleCredential,
+    });
+    target.innerHTML = "";
+    window.google.accounts.id.renderButton(target, {
+      theme: "outline",
+      size: "large",
+      width: 320,
+      text: "continue_with",
+    });
+  });
 }
 
 function renderOwnerDemandStats(demand) {
@@ -1236,6 +1639,21 @@ export function initSettings() {
     savePreferredStores([]);
   });
 
+  document.getElementById("btn-header-account")?.addEventListener("click", () => {
+    openAuth(state.user ? "login" : "login");
+  });
+  document.getElementById("btn-settings-open-auth")?.addEventListener("click", () => {
+    closeModal("modal-settings");
+    openAuth("register");
+  });
+  document.getElementById("btn-settings-signout")?.addEventListener("click", shopperLogout);
+  document.getElementById("auth-tabs")?.addEventListener("click", (event) => {
+    const btn = event.target.closest("[data-auth-tab]");
+    if (btn) setAuthModalMode(btn.dataset.authTab);
+  });
+  document.getElementById("auth-form")?.addEventListener("submit", submitAuthForm);
+  document.getElementById("btn-auth-logout")?.addEventListener("click", shopperLogout);
+
   document.getElementById("btn-header-pro")?.addEventListener("click", () => openPlans("header"));
   document.getElementById("btn-settings-open-plans")?.addEventListener("click", () => {
     closeModal("modal-settings");
@@ -1245,12 +1663,15 @@ export function initSettings() {
     openPlans(event?.detail?.source || "limit_cta");
   });
   document.getElementById("btn-pro-upgrade")?.addEventListener("click", onClickProUpgrade);
-  document.getElementById("waitlist-form")?.addEventListener("submit", submitProEmailUnlock);
-  document.getElementById("btn-pro-skip-email")?.addEventListener("click", () => {
-    activateProEarlyAccess({ email: "", requireEmail: false });
+  document.getElementById("pro-auth-form")?.addEventListener("submit", submitProAuth);
+  document.getElementById("btn-pro-auth-toggle")?.addEventListener("click", () => {
+    proAuthMode = proAuthMode === "register" ? "login" : "register";
+    setStatusLine("pro-auth-status");
+    renderPlansModal();
   });
   document.getElementById("btn-pro-back")?.addEventListener("click", () => {
     plansStep = "pricing";
+    setStatusLine("pro-auth-status");
     renderPlansModal();
   });
   document.getElementById("owner-waitlist-details")?.addEventListener("toggle", (event) => {
@@ -1261,8 +1682,11 @@ export function initSettings() {
   syncCurrencySwitch();
   syncLanguageSwitch();
   setSettingsTab("shops");
+  renderHeaderAccount();
+  renderSettingsAccount();
   renderHeaderPro();
   renderSettingsPlanSummary();
+  renderAuthModal();
   renderPlansModal();
 
   onChange(() => {
@@ -1270,8 +1694,11 @@ export function initSettings() {
     syncCountrySwitch();
     syncLanguageSwitch();
     renderVendors();
+    renderHeaderAccount();
+    renderSettingsAccount();
     renderHeaderPro();
     renderSettingsPlanSummary();
+    renderAuthModal();
     renderPlansModal();
     if (state.owner) fillLimitsSettings();
     setSettingsTab(activeTab);

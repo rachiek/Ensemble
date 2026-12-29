@@ -56,6 +56,23 @@ export const api = {
   ownerLogin: (password) =>
     request("/api/owner/login", { method: "POST", body: JSON.stringify({ password }) }),
   ownerLogout: () => request("/api/owner/logout", { method: "POST", body: "{}" }),
+  authMe: () => request("/api/auth/me"),
+  authRegister: ({ email, password, name = "" } = {}) =>
+    request("/api/auth/register", {
+      method: "POST",
+      body: JSON.stringify({ email, password, ...(name ? { name } : {}) }),
+    }),
+  authLogin: ({ email, password } = {}) =>
+    request("/api/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ email, password }),
+    }),
+  authLogout: () => request("/api/auth/logout", { method: "POST", body: "{}" }),
+  authGoogle: (credential) =>
+    request("/api/auth/google", {
+      method: "POST",
+      body: JSON.stringify({ credential }),
+    }),
   renderLook: (force = false) => request("/api/render", { method: "POST", body: JSON.stringify({ force: !!force }) }),
   checkChatQuota: () => request("/api/limits/chat", { method: "POST", body: "{}" }),
   joinWaitlist: (email, country = "", source = "plans_modal") =>
@@ -73,11 +90,10 @@ export const api = {
         ...(lang ? { lang } : {}),
       }),
     }),
-  activatePro: ({ email = "", country = "", source = "pro_early_access" } = {}) =>
+  activatePro: ({ country = "", source = "pro_early_access" } = {}) =>
     request("/api/pro-activate", {
       method: "POST",
       body: JSON.stringify({
-        ...(email ? { email } : {}),
         ...(country ? { country } : {}),
         source,
       }),

@@ -2445,6 +2445,7 @@ button.action-pill:hover { color: var(--ink); border-color: var(--line-strong); 
 }
 
 .pro-surprise,
+.pro-auth-box,
 .pro-active-box {
   padding: 20px 22px;
   border: 1px solid var(--oxblood);
@@ -2452,6 +2453,160 @@ button.action-pill:hover { color: var(--ink); border-color: var(--line-strong); 
   background:
     radial-gradient(at 92% 0%, rgba(122, 46, 46, 0.08) 0, transparent 60%),
     rgba(255, 255, 255, 0.82);
+}
+.pro-auth-box {
+  border-color: var(--line-strong);
+  background: rgba(255, 255, 255, 0.82);
+}
+.pro-auth-submit-row {
+  margin-top: 12px;
+}
+
+/* ---------- shopper accounts ---------- */
+
+.account-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: transparent;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--ink);
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: border-color 0.2s, background 0.2s, color 0.2s;
+}
+.account-chip:hover {
+  border-color: var(--ink);
+  background: rgba(255, 255, 255, 0.55);
+}
+.account-chip.is-signed-in {
+  padding: 4px 11px 4px 5px;
+  text-transform: none;
+  letter-spacing: 0.02em;
+  font-size: 11px;
+  background: rgba(255, 255, 255, 0.55);
+}
+.account-chip__avatar {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--ink);
+  color: var(--paper-light);
+  font-family: var(--serif);
+  font-size: 12px;
+  font-weight: 600;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+.account-chip__label {
+  max-width: 96px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.settings-account-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.auth-card {
+  max-width: 440px;
+}
+.auth-tabs {
+  margin-bottom: 16px;
+}
+.auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 14px;
+}
+.auth-form__foot {
+  justify-content: flex-end;
+  padding-top: 4px;
+}
+.auth-google-wrap {
+  margin-top: 12px;
+}
+.auth-google-btn {
+  display: flex;
+  justify-content: center;
+}
+.auth-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 14px 0 4px;
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.auth-divider::before,
+.auth-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+.auth-user-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.auth-user-card__head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.65);
+}
+.auth-user-card__avatar {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: var(--ink);
+  color: var(--paper-light);
+  font-family: var(--serif);
+  font-size: 20px;
+  font-weight: 600;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+.auth-user-card__meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.auth-user-card__meta strong {
+  font-family: var(--serif);
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--ink);
+  line-height: 1.2;
+}
+.auth-user-card__email {
+  font-size: 12px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.auth-user-card__foot {
+  display: flex;
+  justify-content: flex-end;
 }
 .pro-surprise__title {
   font-family: var(--serif);
@@ -2590,6 +2745,15 @@ button.action-pill:hover { color: var(--ink); border-color: var(--line-strong); 
     font-size: 9px;
     letter-spacing: 0.07em;
   }
+  .account-chip {
+    padding: 5px 9px;
+    font-size: 9px;
+    letter-spacing: 0.06em;
+  }
+  .account-chip.is-signed-in {
+    padding: 3px 8px 3px 4px;
+    font-size: 10px;
+  }
   .budget-chip { padding: 5px 10px; }
   .budget-chip__label { display: none; }
   .budget-chip__value { font-size: 14.5px; }
@@ -2694,6 +2858,9 @@ button.action-pill:hover { color: var(--ink); border-color: var(--line-strong); 
   .masthead__tools .budget-chip { display: none; }
   .pro-chip { padding: 4px 7px; font-size: 8.5px; letter-spacing: 0.04em; gap: 3px; }
   .pro-chip__mark { display: none; }
+  .account-chip { padding: 4px 7px; font-size: 8.5px; letter-spacing: 0.04em; }
+  .account-chip.is-signed-in { padding: 3px; }
+  .account-chip.is-signed-in .account-chip__label { display: none; }
   .btn--profile { padding: 5px 9px; font-size: 9px; letter-spacing: 0.06em; }
   .chat-intro h2 { font-size: 25px; }
   .msg__text { font-size: 16px; }
@@ -2854,6 +3021,7 @@ button.action-pill:hover { color: var(--ink); border-color: var(--line-strong); 
 [dir="rtl"] .btn,
 [dir="rtl"] .btn--profile,
 [dir="rtl"] .pro-chip,
+[dir="rtl"] .account-chip,
 [dir="rtl"] .budget-chip__label,
 [dir="rtl"] .brand__text p,
 [dir="rtl"] .count-pill,
@@ -2891,6 +3059,9 @@ button.action-pill:hover { color: var(--ink); border-color: var(--line-strong); 
 [dir="rtl"] .masthead__tools {
   margin-left: 0;
   margin-right: auto;
+}
+[dir="rtl"] .account-chip.is-signed-in {
+  padding: 4px 5px 4px 11px;
 }
 
 [dir="rtl"] .viewnav__count {
