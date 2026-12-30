@@ -1310,6 +1310,8 @@ const METRIC_FIELDS = new Set([
   "renders_total",
   "visitor_sessions_total",
   "chats_total",
+  "shares_total",
+  "shared_views_total",
 ]);
 
 const METRIC_DAILY_FIELD = {
@@ -1317,6 +1319,8 @@ const METRIC_DAILY_FIELD = {
   renders_total: "renders_by_day",
   chats_total: "chats_by_day",
   looks_saved_total: "looks_by_day",
+  shares_total: "shares_by_day",
+  shared_views_total: "shared_views_by_day",
 };
 
 export async function loadMetricsMeta(env) {
@@ -1327,10 +1331,14 @@ export async function loadMetricsMeta(env) {
       renders_total: 0,
       visitor_sessions_total: 0,
       chats_total: 0,
+      shares_total: 0,
+      shared_views_total: 0,
       sessions_by_day: {},
       renders_by_day: {},
       chats_by_day: {},
       looks_by_day: {},
+      shares_by_day: {},
+      shared_views_by_day: {},
       visitors_by_country: {},
       visitors_by_lang: {},
     };
@@ -1340,10 +1348,14 @@ export async function loadMetricsMeta(env) {
     renders_total: count(data.renders_total),
     visitor_sessions_total: count(data.visitor_sessions_total),
     chats_total: count(data.chats_total),
+    shares_total: count(data.shares_total),
+    shared_views_total: count(data.shared_views_total),
     sessions_by_day: pruneDailyMap(data.sessions_by_day),
     renders_by_day: pruneDailyMap(data.renders_by_day),
     chats_by_day: pruneDailyMap(data.chats_by_day),
     looks_by_day: pruneDailyMap(data.looks_by_day),
+    shares_by_day: pruneDailyMap(data.shares_by_day),
+    shared_views_by_day: pruneDailyMap(data.shared_views_by_day),
     visitors_by_country: cleanCountMap(data.visitors_by_country),
     visitors_by_lang: cleanCountMap(data.visitors_by_lang),
   };
@@ -1950,4 +1962,58 @@ export async function addWaitlistEntry(env, { email, country = "IL", source = "p
   });
   await putDoc(env, WAITLIST_KEY, data);
   return { ok: true, already_joined: false, count: data.entries.length };
+}
+
+/* ---------------- public shared outfits (unscoped D1 kv) ----------------
+ * Only sanitized public product snapshots are ever written here.
+ * NEVER store user measurements, sizes, email, session IDs, or private board data.
+ */
+export const SHARE_ID_RE = /^[A-Za-z0-9_-]{6,20}$/;
+const SHARE_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+
+export function generateShareId(length = 9) {
+  const size = Math.max(8, Math.min(12, Math.trunc(Number(length) || 9)));
+  const bytes = new Uint8Array(size * 2);
+  crypto.getRandomValues(bytes);
+  let out = "";
+  for (let i = 0; i < bytes.length && out.length < size; i += 1) {
+    // Reject values >= 248 (62 * 4) to avoid modulo bias
+    if (bytes[i] >= 248) continue;
+    out += SHARE_ALPHABET[bytes[i] % SHARE_ALPHABET.length];
+  }
+  while (out.length < size) {
+    const extra = new Uint8Array(4);
+    crypto.getRandomValues(extra);
+    for (let i = 0; i < extra.length && out.length < size; i += 1) {
+      if (extra[i] < 248) out += SHARE_ALPHABET[extra[i] % SHARE_ALPHABET.length];
+    }
+  }
+  return out;
+}
+
+export function shareKey(id) {
+  return `share:${String(id || "").trim()}`;
+}
+
+export function shareMediaKey(id) {
+  return `share_media:${String(id || "").trim()}`;
+}
+
+export async function loadSharedLook(env, id) {
+  const cleanId = String(id || "").trim();
+  if (!SHARE_ID_RE.test(cleanId)) return null;
+  const data = await doc(env, shareKey(cleanId), null);
+  if (!data || typeof data !== "object" || Array.isArray(data) || !Array.isArray(data.items)) {
+    return null;
+  }
+  return data;
+}
+
+export async function saveSharedLook(env, snapshot) {
+  const cleanId = String(snapshot?.id || "").trim();
+  if (!SHARE_ID_RE.test(cleanId)) {
+    throw new Error("Invalid share id.");
+  }
+  await putDoc(env, shareKey(cleanId), snapshot);
+  return snapshot;
 }

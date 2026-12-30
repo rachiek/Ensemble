@@ -8,6 +8,7 @@ import {
   tCountry,
   tUnit,
 } from "./i18n.js";
+import { sharedLookIdFromLocation } from "./share.js";
 import { beginProfileEdit, emit, endProfileEdit, onChange, patch, state } from "./state.js";
 
 const STORAGE_KEY = "ens_onboarding_done";
@@ -514,7 +515,8 @@ export function shouldShowOnboarding() {
   return (
     !state.owner &&
     state.profile?.onboarding_completed === false &&
-    !isDoneInStorage()
+    !isDoneInStorage() &&
+    !sharedLookIdFromLocation()
   );
 }
 

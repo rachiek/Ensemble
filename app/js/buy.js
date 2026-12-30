@@ -36,27 +36,39 @@ export function buyMarkup(item, size = "", { compact = false } = {}) {
  * Fire-and-forget click counting. Never blocks or changes navigation: the
  * beacon/fetch runs alongside the browser's own link handling.
  */
+function sendClickBeacon(payloadObj) {
+  const payload = JSON.stringify(payloadObj);
+  try {
+    if (typeof navigator.sendBeacon === "function") {
+      const blob = new Blob([payload], { type: "application/json" });
+      if (navigator.sendBeacon("/api/clicks", blob)) return;
+    }
+  } catch {
+    // fall through to fetch keepalive
+  }
+  fetch("/api/clicks", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: payload,
+    keepalive: true,
+    credentials: "same-origin",
+  }).catch(() => {});
+}
+
 function reportBuyClick(link) {
   try {
-    const itemId = link.dataset.buyItem;
     const kind = link.dataset.buyKind;
-    if (!itemId || !kind) return;
-    const payload = JSON.stringify({ item_id: itemId, kind });
-    try {
-      if (typeof navigator.sendBeacon === "function") {
-        const blob = new Blob([payload], { type: "application/json" });
-        if (navigator.sendBeacon("/api/clicks", blob)) return;
-      }
-    } catch {
-      // fall through to fetch keepalive
+    if (!kind) return;
+    const shareId = link.dataset.shareBuyId;
+    if (shareId) {
+      const itemIndex = Number(link.dataset.shareBuyIndex);
+      if (!Number.isInteger(itemIndex) || itemIndex < 0) return;
+      sendClickBeacon({ share_id: shareId, item_index: itemIndex, kind });
+      return;
     }
-    fetch("/api/clicks", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: payload,
-      keepalive: true,
-      credentials: "same-origin",
-    }).catch(() => {});
+    const itemId = link.dataset.buyItem;
+    if (!itemId) return;
+    sendClickBeacon({ item_id: itemId, kind });
   } catch {
     // counting must never interfere with the shop link
   }
@@ -67,12 +79,12 @@ if (typeof document !== "undefined") {
   // Left-clicks arrive as "click"; middle-clicks arrive as "auxclick".
   document.addEventListener("click", (event) => {
     if (event.button !== 0) return;
-    const link = event.target?.closest?.("a[data-buy-item]");
+    const link = event.target?.closest?.("a[data-buy-item], a[data-share-buy-id]");
     if (link) reportBuyClick(link);
   }, { capture: true, passive: true });
   document.addEventListener("auxclick", (event) => {
     if (event.button !== 1) return;
-    const link = event.target?.closest?.("a[data-buy-item]");
+    const link = event.target?.closest?.("a[data-buy-item], a[data-share-buy-id]");
     if (link) reportBuyClick(link);
   }, { capture: true, passive: true });
 }

@@ -238,6 +238,14 @@
 
       <div class="look-actions">
         <button class="btn btn--primary" id="btn-save-look" type="button" data-i18n="board.save_look">Save look</button>
+        <button class="btn btn--line btn--share" id="btn-share-look" type="button" disabled title="Share outfit" data-i18n-title="board.share_look_title">
+          <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7"/>
+            <polyline points="16 6 12 2 8 6"/>
+            <line x1="12" y1="2" x2="12" y2="15"/>
+          </svg>
+          <span data-i18n="board.share_look">Share</span>
+        </button>
         <button class="btn btn--line" id="btn-clear-look" type="button" data-i18n="board.clear">Clear</button>
       </div>
     </div>
@@ -623,6 +631,11 @@
                 <span class="owner-kpi__label" data-i18n="owner_stats.kpi_pro_activations">Pro activations</span>
                 <strong class="owner-kpi__value" id="stat-pro-activations">—</strong>
                 <small class="owner-kpi__sub" id="stat-pro-activations-sub"></small>
+              </div>
+              <div class="owner-kpi">
+                <span class="owner-kpi__label" data-i18n="owner_stats.kpi_shares">Shared outfits</span>
+                <strong class="owner-kpi__value" id="stat-shares">—</strong>
+                <small class="owner-kpi__sub" id="stat-shares-sub"></small>
               </div>
             </div>
 
@@ -1085,6 +1098,57 @@
         <button type="button" class="btn btn--primary" id="ob-next" data-i18n="ob.next">Continue →</button>
         <button type="button" class="btn btn--oxblood is-hidden" id="ob-finish" data-i18n="ob.finish">Meet my stylist</button>
       </div>
+    </div>
+  </div>
+</div>
+
+<!-- SHARE OUTFIT DIALOG -->
+<div class="modal" id="modal-share" aria-hidden="true">
+  <div class="modal__backdrop" data-close-modal></div>
+  <div class="modal__card share-dialog" role="dialog" aria-modal="true" aria-labelledby="share-dialog-title">
+    <div class="modal__head">
+      <div>
+        <p class="eyebrow" data-i18n="share.eyebrow">Share outfit</p>
+        <h2 id="share-dialog-title" data-i18n="share.default_title">Styled outfit</h2>
+        <p class="share-dialog__sub" id="share-dialog-sub"></p>
+      </div>
+      <button class="icon-btn" data-close-modal aria-label="Close" data-i18n-aria="profile.close_aria">×</button>
+    </div>
+
+    <div class="modal__body">
+      <div class="share-dialog__link-row">
+        <input id="share-link-input" class="share-dialog__input" type="text" dir="ltr" readonly aria-label="Share link" data-i18n-aria="share.link_label" />
+        <button type="button" class="btn btn--primary btn--sm" id="btn-share-copy" data-i18n="share.copy_btn">Copy link</button>
+      </div>
+
+      <div class="share-dialog__actions">
+        <a id="btn-share-whatsapp" class="btn btn--whatsapp" href="https://wa.me/" target="_blank" rel="noopener noreferrer" data-i18n="share.whatsapp_btn">Share on WhatsApp</a>
+        <button type="button" class="btn btn--line btn--sm is-hidden" id="btn-share-native" data-i18n="share.native_btn">More options…</button>
+      </div>
+
+      <p class="share-dialog__privacy" data-i18n="share.privacy_note">Shared outfits include only the store pieces and prices — never your measurements or personal profile.</p>
+    </div>
+  </div>
+</div>
+
+<!-- SHARED OUTFIT VIEWER MODAL (/look/:id) -->
+<div class="modal" id="modal-shared-look" aria-hidden="true">
+  <div class="modal__backdrop" data-close-modal></div>
+  <div class="modal__card modal__card--wide shared-look-card" role="dialog" aria-modal="true" aria-labelledby="shared-look-title">
+    <div class="modal__head">
+      <div>
+        <p class="eyebrow" data-i18n="share.viewer_eyebrow">Shared outfit</p>
+        <h2 id="shared-look-title" dir="auto" data-i18n="share.default_title">Styled outfit</h2>
+        <p class="shared-look__summary" id="shared-look-summary"></p>
+      </div>
+      <button class="icon-btn" data-close-modal aria-label="Close" data-i18n-aria="profile.close_aria">×</button>
+    </div>
+
+    <div class="modal__body shared-look__body" id="shared-look-content"></div>
+
+    <div class="shared-look__foot">
+      <button type="button" class="btn btn--line btn--sm is-hidden" id="btn-shared-load-board" data-i18n="share.try_on_board">Try on my board</button>
+      <button type="button" class="btn btn--oxblood shared-look__primary-cta" id="btn-shared-style-own" data-i18n="share.style_own_cta">Style your own outfit</button>
     </div>
   </div>
 </div>

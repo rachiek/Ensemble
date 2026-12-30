@@ -2,6 +2,7 @@ import { api } from "./api.js";
 import { cartHref } from "./buy.js";
 import { escapeHtml, imageTag, toast } from "./dom.js";
 import { getLanguage, t } from "./i18n.js";
+import { shareCurrentBoard, shareSavedLook } from "./share.js";
 import { money, onChange, patch, state } from "./state.js";
 
 function emptySizesMarkup(hasItems = false) {
@@ -319,6 +320,13 @@ function lookTileMarkup(look, activeId) {
         <span class="look-tile__frame">${image}${badge}</span>
         <span class="look-tile__name" dir="auto">${title}</span>
         <span class="look-tile__meta">${escapeHtml(pieces)}${escapeHtml(missing)}</span>
+      </button>
+      <button type="button" class="look-tile__share" data-share-look="${escapeHtml(look.id)}" aria-label="${escapeHtml(t("board.share_look_title"))}: ${title}" title="${escapeHtml(t("board.share_look_title"))}">
+        <svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7"/>
+          <polyline points="16 6 12 2 8 6"/>
+          <line x1="12" y1="2" x2="12" y2="15"/>
+        </svg>
       </button>
       <button type="button" class="look-tile__delete" data-delete-look="${escapeHtml(look.id)}" aria-label="${escapeHtml(t("board.delete_look_title"))}: ${title}" title="${escapeHtml(t("board.delete_look_title"))}">×</button>
     </div>`;
@@ -723,6 +731,11 @@ export function renderBoard() {
   const items = outfit.items || [];
   renderEmpty(items.length === 0);
 
+  const shareBtn = document.getElementById("btn-share-look");
+  if (shareBtn) {
+    shareBtn.disabled = items.length === 0;
+  }
+
   const outfitKey = (outfit.item_ids || []).join("|");
   if (outfitKey !== lastOutfitKey) {
     lastOutfitKey = outfitKey;
@@ -1024,6 +1037,7 @@ export function initBoard() {
   }
   document.getElementById("btn-clear-look")?.addEventListener("click", clearBoard);
   document.getElementById("btn-save-look")?.addEventListener("click", saveLook);
+  document.getElementById("btn-share-look")?.addEventListener("click", shareCurrentBoard);
   const sizeBlockEl = document.getElementById("size-block");
   if (sizeBlockEl) {
     sizeBlockEl.addEventListener("click", (event) => {
@@ -1046,6 +1060,12 @@ export function initBoard() {
       if (load) {
         event.preventDefault();
         loadLook(load.dataset.loadLook);
+        return;
+      }
+      const share = event.target.closest("[data-share-look]");
+      if (share) {
+        event.preventDefault();
+        shareSavedLook(share.dataset.shareLook);
         return;
       }
       const remove = event.target.closest("[data-delete-look]");

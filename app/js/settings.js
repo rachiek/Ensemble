@@ -867,6 +867,9 @@ function renderOwnerStatsDashboard() {
   setText("stat-pro-activations", Number(stats.pro_activations_total || 0));
   setText("stat-pro-activations-sub", t("owner_stats.sub_waitlist", { count: Number(stats.pro_waitlist_count || 0) }));
 
+  setText("stat-shares", Number(stats.shares_total || 0));
+  setText("stat-shares-sub", t("owner_stats.sub_share_views", { count: Number(stats.shared_views_total || 0) }));
+
   renderOwnerStatsChart(stats);
 
   const topStoresEl = document.getElementById("owner-stats-top-stores");

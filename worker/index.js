@@ -23,12 +23,14 @@ import {
   COUNTRY_STORES,
   DEFAULT_PROFILE,
   IMAGE_MODELS,
+  SHARE_ID_RE,
   addWaitlistEntry,
   bumpDailyQuota,
   checkDailyQuota,
   clickStoreName,
   clicksSummary,
   clientIp,
+  generateShareId,
   hashIp,
   incrementMetric,
   initGuestProfile,
@@ -43,6 +45,7 @@ import {
   loadProIntent,
   loadProfile,
   loadSaved,
+  loadSharedLook,
   loadTodayUsage,
   loadVendors,
   loadWaitlist,
@@ -57,6 +60,7 @@ import {
   recordProActivation,
   recordProIntent,
   registryStore,
+  renderCacheKey,
   renderFor,
   saveChat,
   saveLooks,
@@ -64,8 +68,11 @@ import {
   saveProfile,
   saveSaved,
   saveSettings,
+  saveSharedLook,
   saveVendors,
+  saveWardrobe,
   setShopperTier,
+  shareMediaKey,
   vendorsForCountry,
 } from "./store.js";
 import * as cart from "./cart.js";
@@ -157,10 +164,14 @@ async function loadMetricsBundle(env) {
     renders_total: meta.renders_total,
     chats_total: meta.chats_total,
     visitor_sessions_total: meta.visitor_sessions_total,
+    shares_total: meta.shares_total,
+    shared_views_total: meta.shared_views_total,
     sessions_by_day: meta.sessions_by_day,
     renders_by_day: meta.renders_by_day,
     chats_by_day: meta.chats_by_day,
     looks_by_day: meta.looks_by_day,
+    shares_by_day: meta.shares_by_day,
+    shared_views_by_day: meta.shared_views_by_day,
     visitors_by_country: meta.visitors_by_country,
     visitors_by_lang: meta.visitors_by_lang,
     stores_count: COUNTRIES.IL.stores.length,
@@ -183,6 +194,386 @@ function originOf(request) {
   } catch {
     return "";
   }
+}
+
+const SHARE_CURRENCY_SYMBOLS = {
+  ILS: "₪",
+  USD: "$",
+  EUR: "€",
+  GBP: "£",
+  CAD: "C$",
+  AUD: "A$",
+};
+
+const SHARE_CATEGORIES = new Set([
+  "top",
+  "bottom",
+  "dress",
+  "outerwear",
+  "shoes",
+  "bag",
+  "accessory",
+  "other",
+]);
+
+function escapeHtmlAttr(value) {
+  return String(value ?? "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
+}
+
+function formatShareMoney(amount, currency = "ILS") {
+  const code = String(currency || "ILS").trim().toUpperCase();
+  const sym = SHARE_CURRENCY_SYMBOLS[code] || "₪";
+  const rounded = Math.round((Number(amount) || 0) * 100) / 100;
+  const text = Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(2);
+  return `${sym}${text}`;
+}
+
+function sanitizeShareImageUrl(raw, fallback = "") {
+  for (const candidate of [raw, fallback]) {
+    const str = String(candidate || "").trim();
+    if (!str) continue;
+    if (str.startsWith("/api/image?u=") || /^https?:\/\//i.test(str)) {
+      return str.slice(0, 1200);
+    }
+  }
+  return "";
+}
+
+function sanitizeShareProductUrl(raw) {
+  const str = String(raw || "").trim();
+  if (!/^https?:\/\//i.test(str)) return "";
+  return str.slice(0, 1500);
+}
+
+function sanitizeSharedItem(item, price, currency, env) {
+  if (!item || typeof item !== "object") return null;
+  const title = String(item.title || "").replace(/\s+/g, " ").trim().slice(0, 160);
+  const rawProductUrl = sanitizeShareProductUrl(item.product_url || item.url);
+  if (!title || !rawProductUrl) return null;
+  const domain = String(item.domain || "")
+    .trim()
+    .toLowerCase()
+    .replace(/^https?:\/\//, "")
+    .split("/")[0]
+    .replace(/^www\./, "")
+    .slice(0, 100);
+  const vendor = String(item.vendor || domain || "").replace(/\s+/g, " ").trim().slice(0, 80);
+  const productUrl = env ? cart.wrapAffiliateUrl(rawProductUrl, domain, env) : rawProductUrl;
+  const rawCategory = String(item.category || "other").trim().toLowerCase();
+  const category = SHARE_CATEGORIES.has(rawCategory) ? rawCategory : "other";
+  const rawColor =
+    typeof item.color === "string" && item.color.trim()
+      ? item.color.trim()
+      : Array.isArray(item.colors) && item.colors[0]
+        ? String(item.colors[0]?.name || item.colors[0] || "").trim()
+        : "";
+  const color = rawColor.replace(/\s+/g, " ").slice(0, 40);
+  const roundedPrice = Math.max(0, Math.round((Number(price) || 0) * 100) / 100);
+  const out = {
+    title,
+    vendor,
+    ...(domain ? { domain } : {}),
+    price: roundedPrice,
+    currency: String(currency || "ILS").trim().toUpperCase().slice(0, 8) || "ILS",
+    image_url: sanitizeShareImageUrl(item.image_url || item.image, item.remote_image),
+    product_url: productUrl,
+    category,
+  };
+  if (color) out.color = color;
+  return out;
+}
+
+export function sanitizeSharedSnapshot(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const id = String(raw.id || "").trim();
+  if (!SHARE_ID_RE.test(id)) return null;
+  const country = normalizeCountry(raw.country, "IL");
+  const currency =
+    String(raw.currency || (country === "US" ? "USD" : "ILS"))
+      .trim()
+      .toUpperCase()
+      .slice(0, 8) || "ILS";
+  const items = [];
+  for (const entry of Array.isArray(raw.items) ? raw.items.slice(0, 8) : []) {
+    const clean = sanitizeSharedItem(entry, entry?.price, entry?.currency || currency, null);
+    if (clean) items.push(clean);
+  }
+  if (!items.length) return null;
+  const total = Math.round(items.reduce((sum, item) => sum + Number(item.price || 0), 0) * 100) / 100;
+  const rawRenderUrl = String(raw.render_url || "").trim();
+  const renderUrl = rawRenderUrl === `/api/share/${id}/image` ? rawRenderUrl : "";
+  return {
+    id,
+    title: String(raw.title || "").replace(/\s+/g, " ").trim().slice(0, 80),
+    currency,
+    country,
+    total,
+    items,
+    ...(renderUrl ? { render_url: renderUrl } : {}),
+    created_at: Math.max(0, Math.trunc(Number(raw.created_at) || 0)),
+  };
+}
+
+function absoluteShareImageUrl(imagePath, origin) {
+  const clean = String(imagePath || "").trim();
+  if (!clean) return "";
+  if (/^https?:\/\//i.test(clean)) return clean;
+  if (clean.startsWith("/") && origin) return `${origin}${clean}`;
+  return "";
+}
+
+export function renderSharedLookHtml(baseHtml, share, origin = "") {
+  const html = String(baseHtml || "<!DOCTYPE html><html><head><title>Ensemble</title></head><body></body></html>");
+  const cleanOrigin = String(origin || "").trim().replace(/\/+$/, "");
+  const cleanShare = share ? sanitizeSharedSnapshot(share) : null;
+
+  let pageTitle = "Ensemble — AI Stylist";
+  let description = "Shop the look or style your own outfit on Ensemble.";
+  let ogUrl = cleanOrigin ? `${cleanOrigin}/` : "/";
+  let ogImage = "";
+
+  if (cleanShare) {
+    const count = cleanShare.items.length;
+    const countLabel = count === 1 ? "1 item" : `${count} items`;
+    const priceLabel = formatShareMoney(cleanShare.total, cleanShare.currency);
+    const lookName = cleanShare.title || "Styled Outfit";
+    pageTitle = `${lookName} · ${priceLabel} (${countLabel}) — Ensemble`;
+
+    const stores = [];
+    for (const item of cleanShare.items) {
+      const name = String(item.vendor || "").trim();
+      if (name && !stores.includes(name)) stores.push(name);
+      if (stores.length >= 4) break;
+    }
+    description = stores.length
+      ? `${stores.join(", ")} — Shop the look or style your own outfit on Ensemble`
+      : "Shop the look or style your own outfit on Ensemble";
+
+    ogUrl = cleanOrigin ? `${cleanOrigin}/look/${cleanShare.id}` : `/look/${cleanShare.id}`;
+    ogImage =
+      absoluteShareImageUrl(cleanShare.render_url, cleanOrigin) ||
+      absoluteShareImageUrl(cleanShare.items.find((it) => it.image_url)?.image_url || "", cleanOrigin);
+  }
+
+  const metaLines = [
+    `<meta name="description" content="${escapeHtmlAttr(description)}" />`,
+    `<meta property="og:type" content="website" />`,
+    `<meta property="og:site_name" content="Ensemble" />`,
+    `<meta property="og:title" content="${escapeHtmlAttr(pageTitle)}" />`,
+    `<meta property="og:description" content="${escapeHtmlAttr(description)}" />`,
+    `<meta property="og:url" content="${escapeHtmlAttr(ogUrl)}" />`,
+    ...(ogImage ? [`<meta property="og:image" content="${escapeHtmlAttr(ogImage)}" />`] : []),
+    `<meta name="twitter:card" content="${ogImage ? "summary_large_image" : "summary"}" />`,
+    `<meta name="twitter:title" content="${escapeHtmlAttr(pageTitle)}" />`,
+    `<meta name="twitter:description" content="${escapeHtmlAttr(description)}" />`,
+    ...(ogImage ? [`<meta name="twitter:image" content="${escapeHtmlAttr(ogImage)}" />`] : []),
+  ].join("\n");
+
+  let out = html.replace(/<title>[\s\S]*?<\/title>/i, `<title>${escapeHtmlAttr(pageTitle)}</title>`);
+  if (/<\/head>/i.test(out)) {
+    out = out.replace(/<\/head>/i, `${metaLines}\n</head>`);
+  } else {
+    out = `${metaLines}\n${out}`;
+  }
+  return out;
+}
+
+async function createSharedLook(env, body, origin) {
+  const [profile, wardrobe] = await Promise.all([loadProfile(env), loadWardrobe(env)]);
+  const lookId = String(body?.look_id || body?.lookId || "").trim();
+  let sourceItemIds = [];
+  let sourceTitle = "";
+
+  if (lookId) {
+    const looksData = await loadLooks(env);
+    const look = looksData.looks.find((entry) => entry.id === lookId);
+    if (!look) return fail("That saved look was not found.", 404);
+    sourceItemIds = Array.isArray(look.item_ids) ? look.item_ids : [];
+    sourceTitle = String(look.title || "");
+  } else {
+    const outfit = await loadOutfit(env);
+    sourceItemIds = Array.isArray(outfit.item_ids) ? outfit.item_ids : [];
+    sourceTitle = String(outfit.title || "");
+  }
+
+  const rawPieces = [];
+  const seenIds = new Set();
+  for (const rawId of sourceItemIds) {
+    const id = String(rawId || "").trim();
+    if (!id || seenIds.has(id)) continue;
+    const item = wardrobe.items[id];
+    if (!item || typeof item !== "object") continue;
+    if (!sanitizeShareProductUrl(item.url) || !String(item.title || "").trim()) continue;
+    seenIds.add(id);
+    rawPieces.push(item);
+    if (rawPieces.length >= 8) break;
+  }
+
+  if (!rawPieces.length) {
+    return fail("Add at least one store piece before sharing an outfit.", 400);
+  }
+
+  const country = normalizeCountry(profile.country, "IL");
+  const targetCurrency =
+    String(profile.currency || (country === "US" ? "USD" : "ILS"))
+      .trim()
+      .toUpperCase() || "ILS";
+
+  const sanitizedItems = [];
+  for (const piece of rawPieces) {
+    const sourceCurrency = String(piece.currency || "USD").trim().toUpperCase();
+    const convertedPrice = await convert(env, Number(piece.price || 0), sourceCurrency, targetCurrency);
+    const clean = sanitizeSharedItem(piece, convertedPrice, targetCurrency, env);
+    if (clean) sanitizedItems.push(clean);
+  }
+
+  if (!sanitizedItems.length) {
+    return fail("Add at least one store piece before sharing an outfit.", 400);
+  }
+
+  let shareId = "";
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    const candidate = generateShareId(9);
+    const existing = await loadSharedLook(env, candidate);
+    if (!existing) {
+      shareId = candidate;
+      break;
+    }
+  }
+  if (!shareId) shareId = generateShareId(10);
+
+  // ONLY reuse an already-cached mannequin image; NEVER trigger generation.
+  let renderUrl = "";
+  try {
+    const cachedRender = await renderFor(env, rawPieces);
+    if (cachedRender && cachedRender.file && env.CACHE && typeof env.CACHE.getWithMetadata === "function") {
+      const existingBytes = await env.CACHE.getWithMetadata(
+        renderCacheKey(env, cachedRender.file),
+        "arrayBuffer",
+      );
+      if (existingBytes && existingBytes.value) {
+        await env.CACHE.put(shareMediaKey(shareId), existingBytes.value, {
+          metadata: {
+            contentType: (existingBytes.metadata && existingBytes.metadata.contentType) || "image/png",
+          },
+        });
+        renderUrl = `/api/share/${shareId}/image`;
+      }
+    }
+  } catch {
+    renderUrl = "";
+  }
+
+  const requestedTitle =
+    typeof body?.title === "string" && body.title.trim() ? body.title.trim() : sourceTitle;
+  const total =
+    Math.round(sanitizedItems.reduce((sum, item) => sum + Number(item.price || 0), 0) * 100) / 100;
+  const snapshot = sanitizeSharedSnapshot({
+    id: shareId,
+    title: String(requestedTitle || "").trim().slice(0, 80),
+    currency: targetCurrency,
+    country,
+    total,
+    items: sanitizedItems,
+    render_url: renderUrl,
+    created_at: Math.floor(Date.now() / 1000),
+  });
+
+  await saveSharedLook(env, snapshot);
+  try {
+    await incrementMetric(env, "shares_total");
+  } catch {
+    // best effort
+  }
+
+  const sharePath = `/look/${shareId}`;
+  return json({
+    id: shareId,
+    path: sharePath,
+    url: origin ? `${origin}${sharePath}` : sharePath,
+    share: snapshot,
+  });
+}
+
+async function loadSharedLookIntoBoard(env, shareId) {
+  const raw = await loadSharedLook(env, shareId);
+  const share = sanitizeSharedSnapshot(raw);
+  if (!share) return fail("Shared outfit not found.", 404);
+
+  const [profile, wardrobe, outfit] = await Promise.all([
+    loadProfile(env),
+    loadWardrobe(env),
+    loadOutfit(env),
+  ]);
+  const now = Math.floor(Date.now() / 1000);
+  const ids = [];
+
+  for (let i = 0; i < share.items.length && ids.length < 8; i += 1) {
+    const piece = share.items[i];
+    const itemId = `shared:${share.id}:${i}`;
+    let domain = piece.domain || "";
+    if (!domain) {
+      try {
+        domain = new URL(piece.product_url).hostname.replace(/^www\./, "").toLowerCase();
+      } catch {
+        domain = "";
+      }
+    }
+    wardrobe.items[itemId] = {
+      id: itemId,
+      title: piece.title,
+      vendor: piece.vendor || domain,
+      domain,
+      url: piece.product_url,
+      image: piece.image_url || "",
+      remote_image: /^https?:\/\//i.test(piece.image_url || "") ? piece.image_url : "",
+      price: Number(piece.price || 0),
+      currency: piece.currency || share.currency || "ILS",
+      category: piece.category || "other",
+      colors: piece.color ? [{ name: piece.color }] : [],
+      sizes: [],
+      added_at: now,
+      price_checked_at: Date.now(),
+    };
+    ids.push(itemId);
+  }
+
+  await saveWardrobe(env, wardrobe);
+  outfit.item_ids = ids;
+  if (share.title) outfit.title = share.title;
+  await saveOutfit(env, outfit);
+
+  return json({
+    outfit: await outfitPayload(env, profile),
+    wardrobe: await wardrobePayload(env, profile),
+  });
+}
+
+async function serveSharedLookImage(env, shareId) {
+  if (!SHARE_ID_RE.test(shareId)) {
+    return new Response("Not found", { status: 404 });
+  }
+  if (!env.CACHE || typeof env.CACHE.getWithMetadata !== "function") {
+    return new Response("Not found", { status: 404 });
+  }
+  const { value, metadata } = await env.CACHE.getWithMetadata(
+    shareMediaKey(shareId),
+    "arrayBuffer",
+  );
+  if (!value) return new Response("Not found", { status: 404 });
+  return new Response(value, {
+    status: 200,
+    headers: {
+      "Content-Type": (metadata && metadata.contentType) || "image/png",
+      "Cache-Control": `public, max-age=${IMAGE_CACHE_SECONDS}`,
+      "X-Content-Type-Options": "nosniff",
+    },
+  });
 }
 
 async function sha1Hex(text) {
@@ -614,9 +1005,21 @@ async function handlePost(env, rawEnv, request, url, path, origin, ctx) {
       return json({ ok: true, owner: Boolean(env._isOwner) });
     }
     if (path === "/api/clicks") {
-      const itemId = String(body.item_id || "").trim();
       const kind = String(body.kind || "").trim().toLowerCase();
-      if (!itemId || !CLICK_KINDS.includes(kind)) return fail("Unknown store click.", 400);
+      if (!CLICK_KINDS.includes(kind)) return fail("Unknown store click.", 400);
+      const shareId = String(body.share_id || "").trim();
+      if (shareId) {
+        const share = sanitizeSharedSnapshot(await loadSharedLook(env, shareId));
+        const idx = Number(body.item_index);
+        if (!share || !Number.isInteger(idx) || idx < 0 || idx >= share.items.length) {
+          return noContent();
+        }
+        const sharedItem = share.items[idx];
+        await recordClick(env, `share:${share.id}:${idx}`, kind, clickStoreName(sharedItem, body.store));
+        return noContent();
+      }
+      const itemId = String(body.item_id || "").trim();
+      if (!itemId) return fail("Unknown store click.", 400);
       const wardrobe = await loadWardrobe(env);
       const item = Object.prototype.hasOwnProperty.call(wardrobe.items, itemId)
         ? wardrobe.items[itemId]
@@ -625,6 +1028,15 @@ async function handlePost(env, rawEnv, request, url, path, origin, ctx) {
       if (!item || typeof item !== "object") return noContent();
       await recordClick(env, itemId, kind, clickStoreName(item, body.store));
       return noContent();
+    }
+
+    if (path === "/api/share" || path === "/api/looks/share") {
+      return createSharedLook(env, body, origin);
+    }
+
+    const shareLoadMatch = path.match(/^\/api\/share\/([A-Za-z0-9_-]{6,20})\/load$/);
+    if (shareLoadMatch) {
+      return loadSharedLookIntoBoard(env, shareLoadMatch[1]);
     }
 
     if (path === "/api/profile") {
@@ -1338,6 +1750,27 @@ async function handleGet(env, request, url, origin) {
     return imageProxy(env, remote);
   }
 
+  const shareImageMatch = path.match(/^\/api\/share\/([A-Za-z0-9_-]{6,20})\/image$/);
+  if (shareImageMatch) {
+    return serveSharedLookImage(env, shareImageMatch[1]);
+  }
+
+  const shareGetMatch = path.match(/^\/api\/share\/([A-Za-z0-9_-]{6,20})$/);
+  if (shareGetMatch) {
+    const raw = await loadSharedLook(env, shareGetMatch[1]);
+    const share = sanitizeSharedSnapshot(raw);
+    if (!share) return fail("Shared outfit not found.", 404);
+    const ua = request.headers.get("User-Agent") || "";
+    if (request.method === "GET" && !isBotUserAgent(ua)) {
+      try {
+        await incrementMetric(env, "shared_views_total");
+      } catch {
+        // best effort
+      }
+    }
+    return json(share);
+  }
+
   if (path.startsWith("/media/")) {
     return serveRender(env, path.slice("/media/".length));
   }
@@ -1351,6 +1784,33 @@ async function handleGet(env, request, url, origin) {
   }
 
   if (path.startsWith("/api/")) return fail("Not found.", 404);
+
+  const lookPageMatch = path.match(/^\/look\/([A-Za-z0-9_-]{6,20})\/?$/);
+  if (lookPageMatch) {
+    const rawShare = await loadSharedLook(env, lookPageMatch[1]);
+    const share = sanitizeSharedSnapshot(rawShare);
+    let baseHtml = "";
+    if (env.ASSETS) {
+      let assetRes = await env.ASSETS.fetch(new Request(new URL("/index.html", request.url), { method: "GET" }));
+      if (!assetRes.ok) {
+        assetRes = await env.ASSETS.fetch(new Request(new URL("/", request.url), { method: "GET" }));
+      }
+      if (assetRes.ok) baseHtml = await assetRes.text();
+    }
+    if (!baseHtml) {
+      baseHtml = "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"UTF-8\" /><title>Ensemble — AI Stylist</title></head><body></body></html>";
+    }
+    const rendered = renderSharedLookHtml(baseHtml, share, origin);
+    return new Response(rendered, {
+      status: share ? 200 : 404,
+      headers: {
+        "Content-Type": "text/html; charset=utf-8",
+        "Cache-Control": "no-store, max-age=0, must-revalidate",
+        Pragma: "no-cache",
+        Expires: "0",
+      },
+    });
+  }
 
   if (env.ASSETS) {
     const response = await env.ASSETS.fetch(request);
@@ -1420,8 +1880,12 @@ export default {
 
     const ua = request.headers.get("User-Agent") || "";
     const isBot = isBotUserAgent(ua);
+    const isPublicShareRead =
+      (request.method === "GET" || request.method === "HEAD") &&
+      path.startsWith("/api/share/");
     const isSessionApiPath =
       path.startsWith("/api/") &&
+      !isPublicShareRead &&
       path !== "/api/metrics" &&
       path !== "/api/owner/stats" &&
       path !== "/api/image" &&

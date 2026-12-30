@@ -40,6 +40,17 @@ export const api = {
   saveLook: (payload) => request("/api/looks/save", { method: "POST", body: JSON.stringify(payload) }),
   loadLook: (id) => request("/api/looks/load", { method: "POST", body: JSON.stringify({ id }) }),
   deleteLook: (id) => request("/api/looks/delete", { method: "POST", body: JSON.stringify({ id }) }),
+  shareOutfit: ({ look_id = "", title = "" } = {}) =>
+    request("/api/share", {
+      method: "POST",
+      body: JSON.stringify({
+        ...(look_id ? { look_id } : {}),
+        ...(title ? { title } : {}),
+      }),
+    }),
+  getSharedLook: (id) => request(`/api/share/${encodeURIComponent(id)}`),
+  loadSharedLook: (id) =>
+    request(`/api/share/${encodeURIComponent(id)}/load`, { method: "POST", body: "{}" }),
   saveSettings: (settings) => request("/api/settings", { method: "POST", body: JSON.stringify(settings) }),
   testKey: () => request("/api/settings/test", { method: "POST", body: "{}" }),
   addVendor: (domain, name) => request("/api/vendors/add", { method: "POST", body: JSON.stringify({ domain, name }) }),

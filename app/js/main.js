@@ -14,6 +14,7 @@ import { initOnboarding } from "./onboarding.js";
 import { initProfile } from "./profile.js";
 import { initSaved } from "./saved.js";
 import { initSettings } from "./settings.js";
+import { initShare, openSharedLookFromUrl, sharedLookIdFromLocation } from "./share.js";
 import { hydrate, onChange, state } from "./state.js";
 import { initWardrobe } from "./wardrobe.js";
 
@@ -62,6 +63,13 @@ function openStylist() {
   });
 }
 
+function openLookBoard() {
+  if (window.matchMedia("(max-width: 880px)").matches) {
+    setMobileTab("look");
+  }
+  document.getElementById("look-canvas")?.scrollIntoView({ block: "nearest" });
+}
+
 function initNavigation() {
   document.querySelectorAll(".viewnav__btn").forEach((button) => {
     button.addEventListener("click", () => setView(button.dataset.view));
@@ -99,12 +107,15 @@ async function boot() {
     }
     applyDocumentLanguage(data.profile?.language);
 
+    const sharedLookId = sharedLookIdFromLocation();
+
     initBoard();
     initChat();
     initWardrobe();
     initSaved();
     initProfile();
     initSettings();
+    initShare({ openStylist, openLookBoard });
 
     onChange(() => {
       updateModelBanner();
@@ -114,6 +125,9 @@ async function boot() {
     document.body.dataset.mobile = "stylist";
     setView("stylist");
     initOnboarding({ openStylist });
+    if (sharedLookId) {
+      openSharedLookFromUrl(sharedLookId);
+    }
   } catch (error) {
     const loader = document.getElementById("loader");
     if (loader) loader.querySelector("p").textContent = t("loader.failed");
