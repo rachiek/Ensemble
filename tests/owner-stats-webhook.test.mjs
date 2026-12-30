@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import worker, { notifyDeclareWebhook } from "../worker/index.js";
+import worker, { isBotUserAgent, notifyDeclareWebhook } from "../worker/index.js";
 import {
   DEFAULT_LIMITS,
   incrementMetric,
@@ -695,4 +695,139 @@ test("4. Frontend Owner Stats Dashboard DOM invariants, owner-only placement, AP
     assert.ok(i18n.TRANSLATIONS.he[key].trim().length > 0, `Empty HE translation for ${key}`);
     assert.match(i18n.TRANSLATIONS.he[key], /[\u0590-\u05ff]/, `Expected Hebrew copy for ${key}`);
   }
+});
+
+test("5. Visitor session counting ignores non-bootstrap paths, 404 probes, and bots/crawlers/CLI clients while counting real browser /api/bootstrap once", async () => {
+  const { env, db } = createEnv({
+    ASSETS: {
+      async fetch(req) {
+        const pathname = new URL(req.url).pathname;
+        if (pathname === "/" || pathname === "/index.html") {
+          return new Response("<!doctype html><title>Ensemble</title>", {
+            status: 200,
+            headers: { "Content-Type": "text/html; charset=utf-8" },
+          });
+        }
+        return new Response("Not found", { status: 404 });
+      },
+    },
+  });
+  const today = utcDay();
+  const realBrowserUA =
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+
+  // isBotUserAgent unit checks
+  assert.equal(isBotUserAgent(""), false, "Empty UA must return false for unit-test compatibility");
+  assert.equal(isBotUserAgent(null), false);
+  assert.equal(isBotUserAgent(realBrowserUA), false);
+  for (const botUa of [
+    "Googlebot/2.1 (+http://www.google.com/bot.html)",
+    "curl/8.5.0",
+    "python-requests/2.31",
+    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/120.0.0.0 Safari/537.36",
+    "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko); compatible; GPTBot/1.0",
+  ]) {
+    assert.equal(isBotUserAgent(botUa), true, `Expected bot UA to match: ${botUa}`);
+  }
+
+  // Non-bootstrap routes, probes, and /api/state MUST NOT increment visitor_sessions_total
+  const nonCookieProbes = [
+    new Request("https://ensemble.example.com/", { method: "GET", headers: { "User-Agent": realBrowserUA } }),
+    new Request("https://ensemble.example.com/", { method: "HEAD", headers: { "User-Agent": realBrowserUA } }),
+    new Request("https://ensemble.example.com/robots.txt", { method: "GET", headers: { "User-Agent": realBrowserUA } }),
+    new Request("https://ensemble.example.com/definitely-missing-404", {
+      method: "GET",
+      headers: { "User-Agent": realBrowserUA },
+    }),
+    new Request("https://ensemble.example.com/api/p2b/status", {
+      method: "GET",
+      headers: { "User-Agent": realBrowserUA },
+    }),
+  ];
+  for (const req of nonCookieProbes) {
+    const res = await worker.fetch(req, env);
+    assert.equal(
+      extractCookieValue(getSetCookies(res), "ens_sid"),
+      "",
+      `${req.method} ${new URL(req.url).pathname} must NOT set ens_sid`,
+    );
+  }
+
+  // Direct GET /api/state sets ens_sid and initializes US guest profile, without inflating visitor_sessions_total
+  const directStateRes = await worker.fetch(
+    requestWithCf(
+      "https://ensemble.example.com/api/state",
+      { headers: { "User-Agent": realBrowserUA } },
+      { country: "US" },
+    ),
+    env,
+  );
+  assert.equal(directStateRes.status, 200);
+  const directStateSid = extractCookieValue(getSetCookies(directStateRes), "ens_sid");
+  assert.match(directStateSid, /^[a-f0-9]{32}$/, "GET /api/state should still issue ens_sid");
+  assert.ok(db.rows.has(`u:${directStateSid}:profile`), "US guest hitting /api/state directly still gets initGuestProfile");
+
+  // Bot/crawler/CLI requests directly to GET /api/bootstrap MUST NOT increment visitor_sessions_total
+  for (const botUa of [
+    "Googlebot/2.1 (+http://www.google.com/bot.html)",
+    "curl/8.5.0",
+    "python-requests/2.31",
+    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/120.0.0.0 Safari/537.36",
+    "GPTBot/1.0 (+https://openai.com/gptbot)",
+  ]) {
+    const botRes = await worker.fetch(
+      requestWithCf(
+        "https://ensemble.example.com/api/bootstrap",
+        { headers: { "User-Agent": botUa } },
+        { country: "US" },
+      ),
+      env,
+    );
+    assert.equal(botRes.status, 200);
+  }
+
+  const metricsBeforeBrowser = await (
+    await worker.fetch(new Request("https://ensemble.example.com/api/metrics"), env)
+  ).json();
+  assert.equal(metricsBeforeBrowser.visitor_sessions_total, 0);
+  assert.equal(metricsBeforeBrowser.sessions_by_day[today], undefined);
+
+  // Real browser GET /api/bootstrap (cookieless) increments visitor_sessions_total once and sets ens_sid
+  const browserBoot1 = await worker.fetch(
+    requestWithCf(
+      "https://ensemble.example.com/api/bootstrap",
+      { headers: { "User-Agent": realBrowserUA, "Accept-Language": "he-IL,he;q=0.9" } },
+      { country: "IL" },
+    ),
+    env,
+  );
+  assert.equal(browserBoot1.status, 200);
+  const browserSid = extractCookieValue(getSetCookies(browserBoot1), "ens_sid");
+  assert.match(browserSid, /^[a-f0-9]{32}$/);
+
+  // Repeat GET /api/bootstrap with the issued ens_sid cookie MUST NOT double-count
+  const browserBoot2 = await worker.fetch(
+    requestWithCf(
+      "https://ensemble.example.com/api/bootstrap",
+      {
+        headers: {
+          "User-Agent": realBrowserUA,
+          "Accept-Language": "he-IL,he;q=0.9",
+          Cookie: `ens_sid=${browserSid}`,
+        },
+      },
+      { country: "IL" },
+    ),
+    env,
+  );
+  assert.equal(browserBoot2.status, 200);
+  assert.equal(extractCookieValue(getSetCookies(browserBoot2), "ens_sid"), "");
+
+  const metricsAfterBrowser = await (
+    await worker.fetch(new Request("https://ensemble.example.com/api/metrics"), env)
+  ).json();
+  assert.equal(metricsAfterBrowser.visitor_sessions_total, 1);
+  assert.equal(metricsAfterBrowser.sessions_by_day[today], 1);
+  assert.deepEqual(metricsAfterBrowser.visitors_by_country, { IL: 1 });
+  assert.deepEqual(metricsAfterBrowser.visitors_by_lang, { he: 1 });
 });

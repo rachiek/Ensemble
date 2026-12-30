@@ -96,6 +96,15 @@ const OWNER_ONLY_POST_PATHS = new Set([
   "/api/p2b/reset",
 ]);
 
+const BOT_USER_AGENT_RE =
+  /bot|crawl|spider|slurp|curl|wget|python|httpie|headless|phantom|playwright|puppeteer|selenium|lighthouse|pagespeed|uptime|monitor|pingdom|datadog|newrelic|statuscake|cloudflare|facebookexternalhit|facebot|twitterbot|whatsapp|telegrambot|slackbot|discordbot|linkedinbot|pinterest|go-http-client|undici|node-fetch|axios|scrapy|gptbot|claudebot|oai-searchbot|perplexitybot|bytespider|ahrefs|semrush|mj12bot|dotbot|bingpreview|applebot|yandex|baiduspider|duckduckbot|petalbot|censys|zgrab|masscan|nmap|nikto|sqlmap/i;
+
+export function isBotUserAgent(ua) {
+  const value = String(ua || "").trim();
+  if (!value) return false;
+  return BOT_USER_AGENT_RE.test(value);
+}
+
 const noContent = () => new Response(null, { status: 204, headers: { "Cache-Control": "no-store" } });
 
 export function notifyDeclareWebhook(env, ctx, payload) {
@@ -1409,20 +1418,27 @@ export default {
       ipHash,
     });
 
-    const isStaticAsset = /\.(js|css|svg|png|jpe?g|webp|ico|woff2?|map)$/i.test(path);
-    const shouldSetSid = !hasValidSid && !isStaticAsset;
-    const shouldCountSession =
-      shouldSetSid &&
-      !isOwner &&
-      !user &&
+    const ua = request.headers.get("User-Agent") || "";
+    const isBot = isBotUserAgent(ua);
+    const isSessionApiPath =
+      path.startsWith("/api/") &&
       path !== "/api/metrics" &&
       path !== "/api/owner/stats" &&
       path !== "/api/image" &&
       path !== "/api/owner/login" &&
       path !== "/api/owner/logout" &&
+      path !== "/api/p2b/status" &&
       !path.startsWith("/api/auth/") &&
-      !path.startsWith("/media/") &&
-      !path.startsWith("/api/renders/");
+      !path.startsWith("/api/renders/") &&
+      !path.startsWith("/api/p2b/tools/");
+    const shouldSetSid = !hasValidSid && isSessionApiPath;
+    const shouldCountSession =
+      request.method === "GET" &&
+      path === "/api/bootstrap" &&
+      !hasValidSid &&
+      !isOwner &&
+      !user &&
+      !isBot;
 
     if (shouldCountSession) {
       const acceptLang = String(request.headers.get("Accept-Language") || "").trim().toLowerCase();
@@ -1435,12 +1451,21 @@ export default {
       } catch {
         // best effort
       }
-      if (geoCountry === "US") {
-        try {
-          await initGuestProfile(scopedEnv, geoCountry);
-        } catch {
-          // best effort
-        }
+    }
+
+    if (
+      shouldSetSid &&
+      !isOwner &&
+      !user &&
+      !isBot &&
+      geoCountry === "US" &&
+      request.method === "GET" &&
+      (path === "/api/bootstrap" || path === "/api/state")
+    ) {
+      try {
+        await initGuestProfile(scopedEnv, geoCountry);
+      } catch {
+        // best effort
       }
     }
 
@@ -1453,7 +1478,7 @@ export default {
       response = fail("Method not allowed.", 405);
     }
 
-    if (shouldSetSid) {
+    if (shouldSetSid && response.status !== 404) {
       response = withCookies(response, [
         buildCookie(VISITOR_COOKIE, sid, VISITOR_COOKIE_MAX_AGE, url),
       ]);
