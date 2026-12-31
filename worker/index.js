@@ -35,6 +35,7 @@ import {
   clickStoreName,
   clicksSummary,
   clientIp,
+  doc,
   generateShareId,
   hashIp,
   incrementMetric,
@@ -864,10 +865,54 @@ async function bootstrap(env, origin) {
   };
 }
 
+const MAX_IMAGE_REDIRECTS = 3;
+const IMAGE_CSP = "default-src 'none'; sandbox";
+
+async function loadCustomVendorDomains(env) {
+  const domains = [];
+  if (!env?.DB) return domains;
+  const collect = (list) => {
+    if (!Array.isArray(list)) return;
+    for (const entry of list) {
+      const domain = String(entry?.domain || "").trim().toLowerCase();
+      if (domain) domains.push(domain);
+    }
+  };
+  try {
+    collect(await doc(env, "vendors", null));
+  } catch {
+    // fail closed
+  }
+  if (env._scope) {
+    try {
+      collect(await doc({ ...env, _scope: "" }, "vendors", null));
+    } catch {
+      // fail closed
+    }
+  }
+  return domains;
+}
+
+async function validateImageTarget(env, remote, extraState) {
+  try {
+    return vendors.assertPublicImageUrl(remote, {
+      extraDomains: extraState.loaded ? extraState.domains : [],
+    });
+  } catch (error) {
+    if (error?.code !== "DISALLOWED_IMAGE_HOST" || extraState.loaded) {
+      throw error;
+    }
+    extraState.loaded = true;
+    extraState.domains = await loadCustomVendorDomains(env);
+    return vendors.assertPublicImageUrl(remote, { extraDomains: extraState.domains });
+  }
+}
+
 async function imageProxy(env, remote) {
+  const extraState = { loaded: false, domains: [] };
   let url;
   try {
-    url = vendors.assertPublicImageUrl(remote);
+    url = await validateImageTarget(env, remote, extraState);
   } catch (error) {
     return fail(error.message, 400);
   }
@@ -875,13 +920,15 @@ async function imageProxy(env, remote) {
 
   try {
     const cached = await env.CACHE.getWithMetadata(key, "arrayBuffer");
-    if (cached.value) {
+    const cachedMime = vendors.normalizeAllowedImageMime(cached?.metadata?.contentType);
+    if (cached?.value && cachedMime) {
       return new Response(cached.value, {
         status: 200,
         headers: {
-          "Content-Type": (cached.metadata && cached.metadata.contentType) || "image/jpeg",
+          "Content-Type": cachedMime,
           "Cache-Control": `public, max-age=${IMAGE_CACHE_SECONDS}`,
           "X-Content-Type-Options": "nosniff",
+          "Content-Security-Policy": IMAGE_CSP,
         },
       });
     }
@@ -889,30 +936,56 @@ async function imageProxy(env, remote) {
     // fall through to a live fetch
   }
 
+  let currentUrl = url;
   let response;
-  try {
-    response = await fetchWithTimeout(
-      url.href,
-      {
-        headers: {
-          "User-Agent":
-            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 " +
-            "(KHTML, like Gecko) Chrome/124.0 Safari/537.36",
-          Accept: "image/avif,image/webp,image/*,*/*;q=0.8",
-          Referer: url.origin + "/",
+  for (let hop = 0; hop <= MAX_IMAGE_REDIRECTS; hop += 1) {
+    try {
+      response = await fetchWithTimeout(
+        currentUrl.href,
+        {
+          headers: {
+            "User-Agent":
+              "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 " +
+              "(KHTML, like Gecko) Chrome/124.0 Safari/537.36",
+            Accept: "image/avif,image/webp,image/*,*/*;q=0.8",
+            Referer: currentUrl.origin + "/",
+          },
+          redirect: "manual",
         },
-        redirect: "follow",
-      },
-      20000,
-    );
-  } catch {
-    return fail("Image could not be fetched.", 404);
-  }
-  if (!response.ok) return fail("Image could not be fetched.", 404);
+        20000,
+      );
+    } catch {
+      return fail("Image could not be fetched.", 404);
+    }
 
-  const type = response.headers.get("Content-Type") || "";
-  if (type && !type.toLowerCase().startsWith("image/")) {
-    return fail("That URL is not an image.", 404);
+    if (response.status >= 300 && response.status < 400) {
+      if (hop >= MAX_IMAGE_REDIRECTS) {
+        return fail("Too many image redirects.", 400);
+      }
+      const location = response.headers.get("Location") || "";
+      if (!location) {
+        return fail("Image could not be fetched.", 404);
+      }
+      let nextHref;
+      try {
+        nextHref = new URL(location, currentUrl.href).href;
+      } catch {
+        return fail("Invalid image redirect.", 400);
+      }
+      try {
+        currentUrl = await validateImageTarget(env, nextHref, extraState);
+      } catch (error) {
+        return fail(error.message, 400);
+      }
+      continue;
+    }
+    break;
+  }
+  if (!response || !response.ok) return fail("Image could not be fetched.", 404);
+
+  const safeMime = vendors.normalizeAllowedImageMime(response.headers.get("Content-Type"));
+  if (!safeMime) {
+    return fail("Unsupported image content type.", 415);
   }
   const bytes = await response.arrayBuffer();
   if (bytes.byteLength > vendors.MAX_IMAGE_BYTES) {
@@ -921,7 +994,7 @@ async function imageProxy(env, remote) {
 
   try {
     await env.CACHE.put(key, bytes, {
-      metadata: { contentType: type || "image/jpeg" },
+      metadata: { contentType: safeMime },
       expirationTtl: IMAGE_CACHE_SECONDS,
     });
   } catch {
@@ -931,9 +1004,10 @@ async function imageProxy(env, remote) {
   return new Response(bytes, {
     status: 200,
     headers: {
-      "Content-Type": type || "image/jpeg",
+      "Content-Type": safeMime,
       "Cache-Control": `public, max-age=${IMAGE_CACHE_SECONDS}`,
       "X-Content-Type-Options": "nosniff",
+      "Content-Security-Policy": IMAGE_CSP,
     },
   });
 }

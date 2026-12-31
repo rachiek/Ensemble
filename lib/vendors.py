@@ -1129,11 +1129,170 @@ MATTE_MATERIALS = {"Cotton", "Knit", "Wool", "Denim", "Linen", "Tweed", "Corduro
                    "Jersey", "Cashmere", "Crochet"}
 
 
-def _assert_public_url(url: str) -> None:
-    parsed = urllib.parse.urlparse(url)
+VERIFIED_IMAGE_CDN_HOSTS = {
+    "cdn.shopify.com",
+    "cdn.shopifycdn.net",
+    "s7d2.scene7.com",
+    "aeo.scene7.com",
+}
+
+VERIFIED_IMAGE_CDN_SUFFIXES = {
+    "ltwebstatic.com",
+    "sheincdn.com",
+    "shein.com",
+    "zara.net",
+    "zara.com",
+    "hm.com",
+    "terminalx.com",
+    "ae.com",
+}
+
+_DISALLOWED_CUSTOM_SUFFIXES = {
+    "co.il", "org.il", "net.il", "ac.il", "gov.il",
+    "co.uk", "org.uk", "ac.uk", "gov.uk",
+    "com.au", "net.au", "org.au", "com.br", "co.jp", "co.nz", "com.sg",
+}
+
+ALLOWED_IMAGE_MIME_TYPES = {
+    "image/jpeg",
+    "image/jpg",
+    "image/png",
+    "image/webp",
+    "image/avif",
+    "image/gif",
+}
+
+_CGNAT_NET = ipaddress.ip_network("100.64.0.0/10")
+_MAX_IMAGE_REDIRECTS = 3
+
+
+def _normalize_allowed_domain(value: str) -> str:
+    text = str(value or "").strip().lower()
+    text = re.sub(r"^https?://", "", text).split("/", 1)[0]
+    text = re.sub(r":\d+$", "", text).rstrip(".")
+    return re.sub(r"^www2?\.", "", text)
+
+
+_BUILTIN_STORE_DOMAINS = {
+    _normalize_allowed_domain(s.get("domain", ""))
+    for country in store.COUNTRIES.values()
+    for s in country.get("stores", [])
+    if _normalize_allowed_domain(s.get("domain", ""))
+}
+
+
+def _is_ip_literal_host(host: str) -> bool:
+    if not host:
+        return True
+    if host.startswith("[") or ":" in host:
+        return True
+    labels = host.split(".")
+    if all(re.fullmatch(r"(?:0x[0-9a-f]+|\d+)", part, re.IGNORECASE) for part in labels):
+        return True
+    if re.fullmatch(r"\d+", labels[-1]):
+        return True
+    try:
+        ipaddress.ip_address(host)
+        return True
+    except ValueError:
+        return False
+
+
+def _is_safe_public_hostname(host: str) -> bool:
+    if not host or len(host) > 253 or "." not in host:
+        return False
+    if _is_ip_literal_host(host):
+        return False
+    if host == "localhost" or host.endswith((
+        ".localhost", ".local", ".internal", ".localdomain",
+        ".arpa", ".home", ".lan", ".corp", ".intranet",
+    )):
+        return False
+    if not re.fullmatch(
+        r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+",
+        host,
+    ):
+        return False
+    tld = host.rsplit(".", 1)[-1]
+    return bool(re.fullmatch(r"(?:[a-z]{2,}|xn--[a-z0-9-]+)", tld))
+
+
+def _matches_domain_suffix(host: str, suffix: str) -> bool:
+    return host == suffix or host.endswith("." + suffix)
+
+
+def _is_allowed_image_host(host: str, extra_domains: Optional[Iterable[str]] = None) -> bool:
+    clean = str(host or "").strip().lower().rstrip(".")
+    if not _is_safe_public_hostname(clean):
+        return False
+    if clean in VERIFIED_IMAGE_CDN_HOSTS:
+        return True
+    for suffix in VERIFIED_IMAGE_CDN_SUFFIXES:
+        if _matches_domain_suffix(clean, suffix):
+            return True
+    for domain in _BUILTIN_STORE_DOMAINS:
+        if _matches_domain_suffix(clean, domain):
+            return True
+    candidates = list(extra_domains) if extra_domains is not None else [
+        v.get("domain", "") for v in store.load_vendors()
+    ]
+    for raw_extra in candidates:
+        extra = _normalize_allowed_domain(raw_extra)
+        if not extra or extra in _DISALLOWED_CUSTOM_SUFFIXES or not _is_safe_public_hostname(extra):
+            continue
+        if _matches_domain_suffix(clean, extra):
+            return True
+    return False
+
+
+def _is_blocked_ip(ip) -> bool:
+    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
+        if _is_blocked_ip(ip.ipv4_mapped):
+            return True
+    if isinstance(ip, ipaddress.IPv4Address) and ip in _CGNAT_NET:
+        return True
+    return bool(
+        ip.is_private
+        or ip.is_loopback
+        or ip.is_link_local
+        or ip.is_reserved
+        or ip.is_multicast
+        or ip.is_unspecified
+    )
+
+
+def _normalize_allowed_image_mime(raw: str) -> str:
+    mime = str(raw or "").split(";", 1)[0].strip().lower()
+    if not mime or mime not in ALLOWED_IMAGE_MIME_TYPES:
+        return ""
+    return "image/jpeg" if mime == "image/jpg" else mime
+
+
+def _assert_public_url(url: str, extra_domains: Optional[Iterable[str]] = None) -> None:
+    raw = str(url or "").strip()
+    if not raw or len(raw) > 4096 or any(ord(ch) < 32 or ord(ch) == 127 for ch in raw):
+        raise ValueError("Invalid image URL.")
+    if re.match(r"^[a-z][a-z0-9+.-]*://[^/?#]*@", raw, re.IGNORECASE):
+        raise ValueError("Credentials are not allowed in image URLs.")
+    parsed = urllib.parse.urlparse(raw)
     if parsed.scheme not in ("http", "https"):
         raise ValueError("Only http(s) images can be fetched.")
-    host = parsed.hostname or ""
+    if parsed.username or parsed.password:
+        raise ValueError("Credentials are not allowed in image URLs.")
+    try:
+        port = parsed.port
+    except ValueError as exc:
+        raise ValueError("Invalid image URL.") from exc
+    if port not in (None, 80, 443):
+        raise ValueError("Refusing to fetch images from a non-standard port.")
+    raw_host = (parsed.hostname or "").lower()
+    if raw_host.endswith(".."):
+        raise ValueError("Invalid image host.")
+    host = raw_host[:-1] if raw_host.endswith(".") else raw_host
+    if not _is_safe_public_hostname(host):
+        raise ValueError("Refusing to fetch images from a private or raw IP address.")
+    if not _is_allowed_image_host(host, extra_domains=extra_domains):
+        raise ValueError("Image host is not in the allowed store list.")
     try:
         infos = socket.getaddrinfo(host, None)
     except socket.gaierror as exc:
@@ -1144,8 +1303,11 @@ def _assert_public_url(url: str) -> None:
             ip = ipaddress.ip_address(address)
         except ValueError:
             continue
-        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved:
+        if _is_blocked_ip(ip):
             raise ValueError("Refusing to fetch images from a private address.")
+
+
+assert_public_image_url = _assert_public_url
 
 
 def _clean_text(value: str) -> str:
@@ -1285,16 +1447,35 @@ def ensure_cached_image(url: str) -> Optional[str]:
     """Download and normalise an image; return the local filename."""
     if not url:
         return None
+    try:
+        _assert_public_url(url)
+    except Exception:
+        return None
     store.ensure_dirs()
     path = _media_path(url)
     if os.path.exists(path) and os.path.getsize(path) > 512:
         return os.path.basename(path)
     try:
-        _assert_public_url(url)
-        response = _session.get(url, timeout=25, stream=True)
+        current_url = url
+        response = None
+        for hop in range(_MAX_IMAGE_REDIRECTS + 1):
+            response = _session.get(current_url, timeout=25, stream=True, allow_redirects=False)
+            if 300 <= response.status_code < 400:
+                if hop >= _MAX_IMAGE_REDIRECTS:
+                    return None
+                location = response.headers.get("Location", "")
+                if not location:
+                    return None
+                next_url = urllib.parse.urljoin(current_url, location)
+                _assert_public_url(next_url)
+                current_url = next_url
+                continue
+            break
+        if response is None:
+            return None
         response.raise_for_status()
-        declared = response.headers.get("Content-Type", "")
-        if declared and not declared.lower().startswith("image/"):
+        declared = _normalize_allowed_image_mime(response.headers.get("Content-Type", ""))
+        if not declared:
             return None
         chunks, total = [], 0
         for chunk in response.iter_content(64 * 1024):
@@ -1330,9 +1511,12 @@ def extract_palette_for(url: str) -> List[dict]:
 
 
 def image_url(remote: str) -> str:
-    if not remote:
+    value = str(remote or "").strip()
+    if not value:
         return ""
-    return "/api/image?u=" + urllib.parse.quote(remote, safe="")
+    if value.startswith("//"):
+        value = "https:" + value
+    return "/api/image?u=" + urllib.parse.quote(value, safe="")
 
 
 def _infer_vendor(domain: str, ref: str = "") -> dict:

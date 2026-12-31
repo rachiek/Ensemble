@@ -206,10 +206,19 @@ export async function systemPrompt(env, profile) {
   const marketName = countryName(country);
   const activeStores = vendorsForCountry(await loadVendors(env), country);
   const storeList = activeStores.map((s) => `${s.name} (${s.domain})`).join(", ");
-  const preferredDomains = Array.isArray(profile.preferred_stores)
-    ? profile.preferred_stores
-    : [];
-  const preferredStores = activeStores.filter((s) => preferredDomains.includes(s.domain));
+  const normalizeStoreDomain = (value) =>
+    String(value || "")
+      .trim()
+      .toLowerCase()
+      .replace(/^www\./, "");
+  const preferredSet = new Set(
+    (Array.isArray(profile.preferred_stores) ? profile.preferred_stores : [])
+      .map(normalizeStoreDomain)
+      .filter(Boolean),
+  );
+  const preferredStores = activeStores.filter((s) =>
+    preferredSet.has(normalizeStoreDomain(s.domain)),
+  );
   const preferredList = preferredStores.map((s) => `${s.name} (${s.domain})`).join(", ");
   const shape = bodyShape(profile, language);
   const sizeSummary = summarizeSizes(profile, language);

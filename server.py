@@ -112,7 +112,7 @@ class Handler(BaseHTTPRequestHandler):
         return any(self.headers.get(key) for key in keys)
 
 
-    def _serve_file(self, path: str, cache: str = "no-store"):
+    def _serve_file(self, path: str, cache: str = "no-store", extra_headers: dict | None = None):
         try:
             with open(path, "rb") as fh:
                 body = fh.read()
@@ -120,7 +120,10 @@ class Handler(BaseHTTPRequestHandler):
             self._error("File not found.", 404)
             return
         content_type = mimetypes.guess_type(path)[0] or "application/octet-stream"
-        self._send(200, {"Content-Type": content_type}, body, cache=cache)
+        headers = {"Content-Type": content_type}
+        if extra_headers:
+            headers.update(extra_headers)
+        self._send(200, headers, body, cache=cache)
 
     def _safe_path(self, base: str, relative: str) -> str:
         base_real = os.path.realpath(base)
@@ -190,11 +193,16 @@ class Handler(BaseHTTPRequestHandler):
                 if not remote:
                     self._error("Missing image URL.", 400)
                     return
+                vendors.assert_public_image_url(remote)
                 filename = vendors.ensure_cached_image(remote)
                 if not filename:
                     self._error("Image could not be fetched.", 404)
                     return
-                self._serve_file(os.path.join(store.MEDIA_DIR, filename), cache="public, max-age=604800")
+                self._serve_file(
+                    os.path.join(store.MEDIA_DIR, filename),
+                    cache="public, max-age=604800",
+                    extra_headers={"Content-Security-Policy": "default-src 'none'; sandbox"},
+                )
                 return
 
             if path.startswith("/media/"):

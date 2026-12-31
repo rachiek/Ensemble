@@ -2,6 +2,7 @@ import { NAMED } from "./colors.js";
 import { fetchWithTimeout, UA } from "./http.js";
 import { convert } from "./money.js";
 import {
+  COUNTRIES,
   loadProfile,
   loadSaved,
   loadVendors,
@@ -475,34 +476,203 @@ export function vendorMatches(entry, wanted) {
   return false;
 }
 
+export const VERIFIED_IMAGE_CDN_HOSTS = new Set([
+  "cdn.shopify.com",
+  "cdn.shopifycdn.net",
+  "s7d2.scene7.com",
+  "aeo.scene7.com",
+]);
+
+export const VERIFIED_IMAGE_CDN_SUFFIXES = new Set([
+  "ltwebstatic.com",
+  "sheincdn.com",
+  "shein.com",
+  "zara.net",
+  "zara.com",
+  "hm.com",
+  "terminalx.com",
+  "ae.com",
+]);
+
+const DISALLOWED_CUSTOM_SUFFIXES = new Set([
+  "co.il",
+  "org.il",
+  "net.il",
+  "ac.il",
+  "gov.il",
+  "co.uk",
+  "org.uk",
+  "ac.uk",
+  "gov.uk",
+  "com.au",
+  "net.au",
+  "org.au",
+  "com.br",
+  "co.jp",
+  "co.nz",
+  "com.sg",
+]);
+
+function normalizeAllowedDomain(value) {
+  return String(value || "")
+    .trim()
+    .toLowerCase()
+    .replace(/^https?:\/\//, "")
+    .split("/")[0]
+    .replace(/:\d+$/, "")
+    .replace(/\.$/, "")
+    .replace(/^www2?\./, "");
+}
+
+export const BUILTIN_STORE_DOMAINS = new Set(
+  Object.values(COUNTRIES)
+    .flatMap((country) => (Array.isArray(country?.stores) ? country.stores : []))
+    .map((store) => normalizeAllowedDomain(store?.domain))
+    .filter(Boolean),
+);
+
+export const ALLOWED_IMAGE_MIME_TYPES = new Set([
+  "image/jpeg",
+  "image/jpg",
+  "image/png",
+  "image/webp",
+  "image/avif",
+  "image/gif",
+]);
+
+export function normalizeAllowedImageMime(raw) {
+  const mime = String(raw || "")
+    .split(";")[0]
+    .trim()
+    .toLowerCase();
+  if (!mime || !ALLOWED_IMAGE_MIME_TYPES.has(mime)) return "";
+  return mime === "image/jpg" ? "image/jpeg" : mime;
+}
+
+export function normalizeRemoteImageUrl(value) {
+  const remote = String(value || "").trim();
+  if (!remote) return "";
+  if (remote.startsWith("//")) return `https:${remote}`;
+  return remote;
+}
+
+export function encodeShopifyHandle(handle) {
+  const raw = String(handle || "").trim();
+  if (!raw) return "";
+  try {
+    return encodeURIComponent(decodeURIComponent(raw));
+  } catch {
+    return encodeURIComponent(raw);
+  }
+}
+
 export function imageUrl(remote) {
-  const value = String(remote || "").trim();
+  const value = normalizeRemoteImageUrl(remote);
   if (!value) return "";
   return `/api/image?u=${encodeURIComponent(value)}`;
 }
 
-export function assertPublicImageUrl(value) {
-  let url;
-  try {
-    url = new URL(String(value || ""));
-  } catch {
-    throw new Error("Invalid image URL.");
-  }
-  if (!["http:", "https:"].includes(url.protocol)) {
-    throw new Error("Only http(s) images can be fetched.");
-  }
-  const host = url.hostname.toLowerCase();
-  const blocked =
+function makeImageUrlError(message, code = "INVALID_IMAGE_URL") {
+  const err = new Error(message);
+  err.code = code;
+  return err;
+}
+
+function isIpLiteralHost(host) {
+  if (!host) return true;
+  if (host.startsWith("[") || host.includes(":")) return true;
+  const labels = host.split(".");
+  if (labels.every((part) => /^(?:0x[0-9a-f]+|\d+)$/i.test(part))) return true;
+  if (/^\d+$/.test(labels[labels.length - 1])) return true;
+  return false;
+}
+
+function isSafePublicHostname(host) {
+  if (!host || host.length > 253) return false;
+  if (isIpLiteralHost(host)) return false;
+  if (!host.includes(".")) return false;
+  if (
     host === "localhost" ||
     host.endsWith(".localhost") ||
-    host === "127.0.0.1" ||
-    host === "::1" ||
-    host === "[::1]" ||
     host.endsWith(".local") ||
-    /^10\./.test(host) ||
-    /^192\.168\./.test(host) ||
-    /^172\.(1[6-9]|2\d|3[01])\./.test(host);
-  if (blocked) throw new Error("Refusing to fetch images from a private address.");
+    host.endsWith(".internal") ||
+    host.endsWith(".localdomain") ||
+    host.endsWith(".arpa") ||
+    host.endsWith(".home") ||
+    host.endsWith(".lan") ||
+    host.endsWith(".corp") ||
+    host.endsWith(".intranet")
+  ) {
+    return false;
+  }
+  if (!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/.test(host)) {
+    return false;
+  }
+  const tld = host.slice(host.lastIndexOf(".") + 1);
+  if (!/^(?:[a-z]{2,}|xn--[a-z0-9-]+)$/.test(tld)) return false;
+  return true;
+}
+
+function matchesDomainSuffix(host, suffix) {
+  return host === suffix || host.endsWith(`.${suffix}`);
+}
+
+export function isAllowedImageHost(host, extraDomains = []) {
+  const clean = String(host || "").trim().toLowerCase().replace(/\.$/, "");
+  if (!isSafePublicHostname(clean)) return false;
+  if (VERIFIED_IMAGE_CDN_HOSTS.has(clean)) return true;
+  for (const suffix of VERIFIED_IMAGE_CDN_SUFFIXES) {
+    if (matchesDomainSuffix(clean, suffix)) return true;
+  }
+  for (const domain of BUILTIN_STORE_DOMAINS) {
+    if (matchesDomainSuffix(clean, domain)) return true;
+  }
+  if (Array.isArray(extraDomains)) {
+    for (const rawExtra of extraDomains) {
+      const extra = normalizeAllowedDomain(rawExtra);
+      if (!extra || DISALLOWED_CUSTOM_SUFFIXES.has(extra) || !isSafePublicHostname(extra)) {
+        continue;
+      }
+      if (matchesDomainSuffix(clean, extra)) return true;
+    }
+  }
+  return false;
+}
+
+export function assertPublicImageUrl(value, options = {}) {
+  const raw = String(value || "").trim();
+  if (!raw || raw.length > 4096 || /[\u0000-\u001f\u007f]/.test(raw)) {
+    throw makeImageUrlError("Invalid image URL.");
+  }
+  if (/^[a-z][a-z0-9+.-]*:\/\/[^/?#]*@/i.test(raw)) {
+    throw makeImageUrlError("Credentials are not allowed in image URLs.");
+  }
+  let url;
+  try {
+    url = new URL(raw);
+  } catch {
+    throw makeImageUrlError("Invalid image URL.");
+  }
+  if (!["http:", "https:"].includes(url.protocol)) {
+    throw makeImageUrlError("Only http(s) images can be fetched.");
+  }
+  if (url.username || url.password) {
+    throw makeImageUrlError("Credentials are not allowed in image URLs.");
+  }
+  if (url.port && url.port !== "80" && url.port !== "443") {
+    throw makeImageUrlError("Refusing to fetch images from a non-standard port.");
+  }
+  const rawHost = url.hostname.toLowerCase();
+  if (rawHost.endsWith("..")) {
+    throw makeImageUrlError("Invalid image host.");
+  }
+  const host = rawHost.endsWith(".") ? rawHost.slice(0, -1) : rawHost;
+  if (!isSafePublicHostname(host)) {
+    throw makeImageUrlError("Refusing to fetch images from a private or raw IP address.");
+  }
+  if (!isAllowedImageHost(host, options?.extraDomains)) {
+    throw makeImageUrlError("Image host is not in the allowed store list.", "DISALLOWED_IMAGE_HOST");
+  }
   return url;
 }
 
@@ -825,7 +995,7 @@ async function hydrateShopifyCatalogItem(item) {
   if (!domain || !handle) return next;
   try {
     const { data } = await fetchShopifyJson(
-      `https://${domain}/products/${encodeURIComponent(handle)}.json`,
+      `https://${domain}/products/${encodeShopifyHandle(handle)}.json`,
     );
     const product = data?.product;
     if (!product || typeof product !== "object") return next;
@@ -1036,11 +1206,11 @@ function hmPrice(product) {
 }
 
 function hmImage(product) {
-  const direct = String(product.productImage || product.modelImage || "").trim();
+  const direct = normalizeRemoteImageUrl(product.productImage || product.modelImage || "");
   if (direct) return direct;
   const images = Array.isArray(product.images) ? product.images : [];
   const first = images.find((image) => image && image.url);
-  return first ? String(first.url) : "";
+  return first ? normalizeRemoteImageUrl(first.url) : "";
 }
 
 function hmColours(product) {
@@ -2934,7 +3104,9 @@ function shopifySearchItem(product, entry, domain) {
     .map((variant) => Number(variant?.price))
     .filter((value) => Number.isFinite(value) && value > 0);
   const price = prices.length ? Math.min(...prices) : Number(product.price || 0) || 0;
-  const remote = product?.images?.[0]?.src || product?.image?.src || product?.image?.url || "";
+  const remote = normalizeRemoteImageUrl(
+    product?.images?.[0]?.src || product?.image?.src || product?.image?.url || "",
+  );
   const sizes = extractShopifySizes(product);
   return {
     id: `${domain}:${handle}`,
@@ -2944,7 +3116,7 @@ function shopifySearchItem(product, entry, domain) {
     title,
     price,
     currency: entry.currency || "USD",
-    url: `https://${domain}/products/${handle}`,
+    url: `https://${domain}/products/${encodeShopifyHandle(handle)}`,
     image: imageUrl(remote),
     remote_image: remote,
     category: inferCategory(title, product.product_type || "", tags.join(" ")),
@@ -2990,7 +3162,7 @@ async function shopifyHtmlSearch(entry, query, limit, options = {}) {
     handles.map(async (handle) => {
       try {
         const { data } = await fetchShopifyJson(
-          `https://${domain}/products/${encodeURIComponent(handle)}.json`,
+          `https://${domain}/products/${encodeShopifyHandle(handle)}.json`,
         );
         const product = data?.product;
         if (!product || isKidsProduct(product)) return null;
@@ -3022,7 +3194,7 @@ async function shopifySearch(entry, query, limit, options = {}) {
     const price = Number(product.price || 0) || 0;
     const title = cleanText(product.title);
     const tags = tagList(product.tags);
-    const remote = product?.featured_image?.url || product.image || "";
+    const remote = normalizeRemoteImageUrl(product?.featured_image?.url || product.image || "");
     items.push({
       id: `${domain}:${handle}`,
       handle,
@@ -3031,7 +3203,7 @@ async function shopifySearch(entry, query, limit, options = {}) {
       title,
       price,
       currency: entry.currency || "USD",
-      url: `https://${domain}/products/${handle}`,
+      url: `https://${domain}/products/${encodeShopifyHandle(handle)}`,
       image: imageUrl(remote),
       remote_image: remote,
       category: inferCategory(title, product.type || "", tags.join(" ")),
@@ -3198,7 +3370,9 @@ async function fetchShopify(domain, handle, entry) {
   }
 
   const images = product.images || [];
-  const remote = images.length ? images[0].src || "" : product?.image?.src || "";
+  const remote = normalizeRemoteImageUrl(
+    images.length ? images[0].src || "" : product?.image?.src || "",
+  );
   const tags = tagList(product.tags);
   const title = cleanText(product.title || "Untitled piece");
   const body = cleanText(product.body_html);
@@ -3226,7 +3400,7 @@ async function fetchShopify(domain, handle, entry) {
     title,
     price: Math.round(price * 100) / 100,
     currency: vendor.currency || "USD",
-    url: `https://${domain}/products/${handle}`,
+    url: `https://${domain}/products/${encodeShopifyHandle(handle)}`,
     image: imageUrl(remote),
     remote_image: remote,
     category,
@@ -3641,7 +3815,7 @@ export async function fetchVariants(domain, handle) {
   if (reg && reg.platform && reg.platform !== "shopify") return [];
   try {
     const { data } = await fetchShopifyJson(
-      `https://${domain}/products/${encodeURIComponent(handle)}.js`,
+      `https://${domain}/products/${encodeShopifyHandle(handle)}.js`,
     );
     return data ? compactVariants(data || {}) : [];
   } catch {

@@ -67,14 +67,22 @@ function linkify(text) {
     (_, label, url) => keep(`<a href="${url}" target="_blank" rel="noopener noreferrer">${label}</a>`)
   );
 
-  out = out.replace(/(https?:\/\/[^\s<]+)/g, (match) => {
+  out = out.replace(/(https?:\/\/(?:(?!&quot;|&#39;|&lt;|&gt;)[^\s<])+)/g, (match) => {
     let url = match;
     let trailing = "";
-    while (/[.,;:!?)\]}'"]$/.test(url)) {
-      trailing = url.slice(-1) + trailing;
-      url = url.slice(0, -1);
+    while (url) {
+      // Never split a valid HTML entity (e.g. '&amp;') by stripping its trailing ';'.
+      if (/&(?:#x[0-9a-f]+|#\d+|[a-z]+);$/i.test(url)) {
+        break;
+      }
+      if (/[.,;:!?)\]}'"]$/.test(url)) {
+        trailing = url.slice(-1) + trailing;
+        url = url.slice(0, -1);
+        continue;
+      }
+      break;
     }
-    if (!url) return match;
+    if (!url || /^https?:\/\/?$/i.test(url)) return match;
     const label = url.replace(/^https?:\/\//, "");
     return keep(`<a href="${url}" target="_blank" rel="noopener noreferrer">${label}</a>`) + trailing;
   });
