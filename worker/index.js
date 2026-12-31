@@ -10,6 +10,11 @@ import {
   revokeUserSession,
 } from "./auth.js";
 import { hmacHex, timingSafeEqual } from "./crypto.js";
+import {
+  reportRuntimeError,
+  resetErrorAlertCooldowns,
+  shouldIgnoreClientError,
+} from "./error-reporter.js";
 import { fail, json, readJson, fetchWithTimeout } from "./http.js";
 import { convert } from "./money.js";
 import { generate, RenderError, serveRender } from "./render.js";
@@ -152,6 +157,78 @@ export function isSyntheticRequest(request, url = null, cookies = null) {
 }
 
 const noContent = () => new Response(null, { status: 204, headers: { "Cache-Control": "no-store" } });
+const CLIENT_ERROR_MAX_BYTES = 8192;
+
+export { reportRuntimeError, resetErrorAlertCooldowns };
+
+function isSameOriginClientReport(request, url) {
+  const expectedHost = String(url?.host || "").toLowerCase();
+  if (!expectedHost) return false;
+  const originHeader = String(request.headers.get("Origin") || "").trim();
+  if (originHeader) {
+    try {
+      return new URL(originHeader).host.toLowerCase() === expectedHost;
+    } catch {
+      return false;
+    }
+  }
+  const refererHeader = String(request.headers.get("Referer") || "").trim();
+  if (refererHeader) {
+    try {
+      return new URL(refererHeader).host.toLowerCase() === expectedHost;
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
+async function handleClientError(env, request, url, ctx) {
+  try {
+    if (isSyntheticRequest(request, url)) return noContent();
+    if (!isSameOriginClientReport(request, url)) return noContent();
+
+    const contentLength = Number(request.headers.get("Content-Length") || 0);
+    if (Number.isFinite(contentLength) && contentLength > CLIENT_ERROR_MAX_BYTES) {
+      return noContent();
+    }
+
+    const rawText = await request.text();
+    if (!rawText || new TextEncoder().encode(rawText).byteLength > CLIENT_ERROR_MAX_BYTES) {
+      return noContent();
+    }
+
+    let body;
+    try {
+      body = JSON.parse(rawText);
+    } catch {
+      return noContent();
+    }
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      return noContent();
+    }
+    if (shouldIgnoreClientError(body)) {
+      return noContent();
+    }
+
+    reportRuntimeError(env, ctx, {
+      event: "frontend_exception",
+      source: "browser",
+      route: body.route || body.pathname || "/",
+      method: "CLIENT",
+      error_name: body.error_name || body.name || "Error",
+      message: body.message,
+      stack: body.stack || "",
+      filename: body.filename || "",
+      lineno: body.lineno,
+      colno: body.colno,
+      country: String(request.cf?.country || "").trim().toUpperCase(),
+    });
+  } catch {
+    // Always swallow malformed/unexpected client error payloads cleanly.
+  }
+  return noContent();
+}
 
 export function notifyDeclareWebhook(env, ctx, payload) {
   const url = String(env?.DECLARE_WEBHOOK_URL || "").trim();
@@ -861,7 +938,7 @@ async function imageProxy(env, remote) {
   });
 }
 
-async function handleP2bTool(env, request, name) {
+async function handleP2bTool(env, request, name, ctx = null) {
   if (!/^[a-z_]{1,64}$/.test(name)) return fail("Unknown tool.", 404);
   let body;
   try {
@@ -881,6 +958,14 @@ async function handleP2bTool(env, request, name) {
     const result = await p2b.handleTool(toolEnv, name, verified.params, verified.meta);
     return json(result);
   } catch (error) {
+    reportRuntimeError(env, ctx, {
+      event: "worker_exception",
+      source: "worker",
+      route: `/api/p2b/tools/${name}`,
+      method: request.method,
+      error,
+      country: String(request.cf?.country || "").trim().toUpperCase(),
+    });
     return fail(error.message || "Tool failed.", 500);
   }
 }
@@ -966,7 +1051,7 @@ async function addVendor(env, body) {
 
 async function handlePost(env, rawEnv, request, url, path, origin, ctx) {
   if (path.startsWith("/api/p2b/tools/")) {
-    return handleP2bTool(rawEnv, request, path.slice("/api/p2b/tools/".length));
+    return handleP2bTool(rawEnv, request, path.slice("/api/p2b/tools/".length), ctx);
   }
 
   if (OWNER_ONLY_POST_PATHS.has(path) && !env._isOwner) {
@@ -1141,7 +1226,21 @@ async function handlePost(env, rawEnv, request, url, path, origin, ctx) {
     if (path === "/api/wardrobe/add") {
       const url = String(body.url || "").trim();
       if (!url) return fail("Paste a product link to add a piece.", 400);
-      const item = await vendors.addItem(env, url, String(body.vendor || ""));
+      let item;
+      try {
+        item = await vendors.addItem(env, url, String(body.vendor || ""));
+      } catch (error) {
+        if (
+          error instanceof TypeError ||
+          error instanceof ReferenceError ||
+          error instanceof RangeError ||
+          error instanceof SyntaxError ||
+          /D1_|SQLITE_|Unsupported D1/i.test(String(error?.message || ""))
+        ) {
+          throw error;
+        }
+        return fail(error.message || "Could not add that piece.", 400);
+      }
       const profile = await loadProfile(env);
       return json({
         item,
@@ -1694,7 +1793,24 @@ async function handlePost(env, rawEnv, request, url, path, origin, ctx) {
 
     return fail("Not found.", 404);
   } catch (error) {
-    return fail(error.message || "Unexpected server error.", Number(error.status) || 400);
+    const status = Number(error?.status);
+    if (Number.isInteger(status) && status >= 400 && status < 500) {
+      return fail(error.message || "Request failed.", status);
+    }
+    if (Number.isInteger(status) && status >= 500 && status < 600) {
+      if (status !== 503) {
+        reportRuntimeError(rawEnv, ctx, {
+          event: "worker_exception",
+          source: "worker",
+          route: path,
+          method: request.method,
+          error,
+          country: String(request.cf?.country || "").trim().toUpperCase(),
+        });
+      }
+      return fail(error.message || "Unexpected server error.", status);
+    }
+    throw error;
   }
 }
 
@@ -1900,156 +2016,189 @@ async function handleGet(env, request, url, origin) {
 
 export default {
   async fetch(request, env, ctx) {
-    const url = new URL(request.url);
-    if (url.hostname.toLowerCase() === "www.styledbyensemble.com") {
-      return new Response(null, {
-        status: 301,
-        headers: {
-          Location: `https://styledbyensemble.com${url.pathname}${url.search}`,
-          "Cache-Control": "public, max-age=3600",
-        },
+    try {
+      const url = new URL(request.url);
+      if (url.hostname.toLowerCase() === "www.styledbyensemble.com") {
+        return new Response(null, {
+          status: 301,
+          headers: {
+            Location: `https://styledbyensemble.com${url.pathname}${url.search}`,
+            "Cache-Control": "public, max-age=3600",
+          },
+        });
+      }
+
+      const origin = originOf(request);
+      const path = url.pathname;
+
+      if (path === "/robots.txt" && (request.method === "GET" || request.method === "HEAD")) {
+        return new Response(request.method === "HEAD" ? null : ROBOTS_TXT, {
+          status: 200,
+          headers: {
+            "Content-Type": "text/plain; charset=utf-8",
+            "Cache-Control": "public, max-age=3600",
+          },
+        });
+      }
+
+      if (path === "/sitemap.xml" && (request.method === "GET" || request.method === "HEAD")) {
+        return new Response(request.method === "HEAD" ? null : SITEMAP_XML, {
+          status: 200,
+          headers: {
+            "Content-Type": "application/xml; charset=utf-8",
+            "Cache-Control": "public, max-age=3600",
+          },
+        });
+      }
+
+      if (path === "/api/client-error") {
+        if (request.method !== "POST") return fail("Method not allowed.", 405);
+        return handleClientError(env, request, url, ctx);
+      }
+
+      if (path.startsWith("/api/p2b/tools/")) {
+        if (request.method !== "POST") return fail("Method not allowed.", 405);
+        return handleP2bTool(env, request, path.slice("/api/p2b/tools/".length), ctx);
+      }
+
+      if (path === "/api/health" && (request.method === "GET" || request.method === "HEAD")) {
+        return json({ ok: true, runtime: "cloudflare-workers" });
+      }
+
+      if (path === "/favicon.ico" && (request.method === "GET" || request.method === "HEAD")) {
+        return new Response(null, { status: 204 });
+      }
+
+      const cookies = parseCookies(request);
+      const isOwner = await isOwnerRequest(request, env, cookies);
+      const user = !isOwner ? await resolveUserSession(env, cookies[USER_COOKIE]) : null;
+      const existingSid = cookies[VISITOR_COOKIE] || "";
+      const hasValidSid = /^[a-f0-9]{32}$/.test(existingSid);
+      const sid = hasValidSid ? existingSid : randomSid();
+      const geoCountry = String(request.cf?.country || "").trim().toUpperCase();
+      const ipHash = await hashIp(clientIp(request));
+      const scope = isOwner ? "" : user ? `acct:${user.id}:` : `u:${sid}:`;
+      const effectiveSid = isOwner ? "" : user ? `acct_${user.id}` : sid;
+      const ua = request.headers.get("User-Agent") || "";
+      const isBot = isBotUserAgent(ua);
+      const skipMetrics = isSyntheticRequest(request, url, cookies);
+      const monitorParam = String(url.searchParams.get("__monitor") || "").trim().toLowerCase();
+      const hasMonitorParam = monitorParam === "1" || monitorParam === "true";
+
+      const scopedEnv = scopeEnv(env, {
+        scope,
+        isOwner,
+        sid: effectiveSid,
+        guestSid: hasValidSid ? existingSid : "",
+        user,
+        geoCountry,
+        ipHash,
+        skipMetrics,
       });
-    }
 
-    const origin = originOf(request);
-    const path = url.pathname;
+      const isPublicShareRead =
+        (request.method === "GET" || request.method === "HEAD") &&
+        path.startsWith("/api/share/");
+      const isSessionApiPath =
+        path.startsWith("/api/") &&
+        !isPublicShareRead &&
+        path !== "/api/client-error" &&
+        path !== "/api/metrics" &&
+        path !== "/api/owner/stats" &&
+        path !== "/api/image" &&
+        path !== "/api/owner/login" &&
+        path !== "/api/owner/logout" &&
+        path !== "/api/p2b/status" &&
+        !path.startsWith("/api/auth/") &&
+        !path.startsWith("/api/renders/") &&
+        !path.startsWith("/api/p2b/tools/");
+      const shouldSetSid = !hasValidSid && isSessionApiPath;
+      const shouldCountSession =
+        request.method === "GET" &&
+        path === "/api/bootstrap" &&
+        !hasValidSid &&
+        !isOwner &&
+        !user &&
+        !scopedEnv._skipMetrics;
 
-    if (path === "/robots.txt" && (request.method === "GET" || request.method === "HEAD")) {
-      return new Response(request.method === "HEAD" ? null : ROBOTS_TXT, {
-        status: 200,
+      if (shouldCountSession) {
+        const acceptLang = String(request.headers.get("Accept-Language") || "").trim().toLowerCase();
+        const sessionLang = acceptLang.startsWith("he") || acceptLang.startsWith("iw") ? "he" : "en";
+        try {
+          await incrementMetric(scopedEnv, "visitor_sessions_total", {
+            country: geoCountry,
+            lang: sessionLang,
+          });
+        } catch {
+          // best effort
+        }
+      }
+
+      if (
+        shouldSetSid &&
+        !isOwner &&
+        !user &&
+        !isBot &&
+        geoCountry === "US" &&
+        request.method === "GET" &&
+        (path === "/api/bootstrap" || path === "/api/state")
+      ) {
+        try {
+          await initGuestProfile(scopedEnv, geoCountry);
+        } catch {
+          // best effort
+        }
+      }
+
+      let response;
+      if (request.method === "GET" || request.method === "HEAD") {
+        response = await handleGet(scopedEnv, request, url, origin);
+      } else if (request.method === "POST") {
+        response = await handlePost(scopedEnv, env, request, url, path, origin, ctx);
+      } else {
+        response = fail("Method not allowed.", 405);
+      }
+
+      const extraCookies = [];
+      if (shouldSetSid && response.status !== 404) {
+        extraCookies.push(buildCookie(VISITOR_COOKIE, sid, VISITOR_COOKIE_MAX_AGE, url));
+      }
+      if (
+        hasMonitorParam &&
+        (request.method === "GET" || request.method === "HEAD") &&
+        response.status !== 404
+      ) {
+        extraCookies.push(buildCookie(MONITOR_COOKIE, "1", MONITOR_COOKIE_MAX_AGE, url));
+      }
+      if (extraCookies.length) {
+        response = withCookies(response, extraCookies);
+      }
+      return response;
+    } catch (error) {
+      let route = "/";
+      try {
+        route = new URL(request.url).pathname || "/";
+      } catch {
+        route = "/";
+      }
+      reportRuntimeError(env, ctx, {
+        event: "worker_exception",
+        source: "worker",
+        route,
+        method: request?.method || "GET",
+        error,
+        country: String(request?.cf?.country || "").trim().toUpperCase(),
+      });
+      if (route.startsWith("/api/")) {
+        return fail("Internal server error.", 500);
+      }
+      return new Response("Internal server error.", {
+        status: 500,
         headers: {
           "Content-Type": "text/plain; charset=utf-8",
-          "Cache-Control": "public, max-age=3600",
+          "Cache-Control": "no-store",
         },
       });
     }
-
-    if (path === "/sitemap.xml" && (request.method === "GET" || request.method === "HEAD")) {
-      return new Response(request.method === "HEAD" ? null : SITEMAP_XML, {
-        status: 200,
-        headers: {
-          "Content-Type": "application/xml; charset=utf-8",
-          "Cache-Control": "public, max-age=3600",
-        },
-      });
-    }
-
-    if (path.startsWith("/api/p2b/tools/")) {
-      if (request.method !== "POST") return fail("Method not allowed.", 405);
-      return handleP2bTool(env, request, path.slice("/api/p2b/tools/".length));
-    }
-
-    if (path === "/api/health" && (request.method === "GET" || request.method === "HEAD")) {
-      return json({ ok: true, runtime: "cloudflare-workers" });
-    }
-
-    if (path === "/favicon.ico" && (request.method === "GET" || request.method === "HEAD")) {
-      return new Response(null, { status: 204 });
-    }
-
-    const cookies = parseCookies(request);
-    const isOwner = await isOwnerRequest(request, env, cookies);
-    const user = !isOwner ? await resolveUserSession(env, cookies[USER_COOKIE]) : null;
-    const existingSid = cookies[VISITOR_COOKIE] || "";
-    const hasValidSid = /^[a-f0-9]{32}$/.test(existingSid);
-    const sid = hasValidSid ? existingSid : randomSid();
-    const geoCountry = String(request.cf?.country || "").trim().toUpperCase();
-    const ipHash = await hashIp(clientIp(request));
-    const scope = isOwner ? "" : user ? `acct:${user.id}:` : `u:${sid}:`;
-    const effectiveSid = isOwner ? "" : user ? `acct_${user.id}` : sid;
-    const ua = request.headers.get("User-Agent") || "";
-    const isBot = isBotUserAgent(ua);
-    const skipMetrics = isSyntheticRequest(request, url, cookies);
-    const monitorParam = String(url.searchParams.get("__monitor") || "").trim().toLowerCase();
-    const hasMonitorParam = monitorParam === "1" || monitorParam === "true";
-
-    const scopedEnv = scopeEnv(env, {
-      scope,
-      isOwner,
-      sid: effectiveSid,
-      guestSid: hasValidSid ? existingSid : "",
-      user,
-      geoCountry,
-      ipHash,
-      skipMetrics,
-    });
-
-    const isPublicShareRead =
-      (request.method === "GET" || request.method === "HEAD") &&
-      path.startsWith("/api/share/");
-    const isSessionApiPath =
-      path.startsWith("/api/") &&
-      !isPublicShareRead &&
-      path !== "/api/metrics" &&
-      path !== "/api/owner/stats" &&
-      path !== "/api/image" &&
-      path !== "/api/owner/login" &&
-      path !== "/api/owner/logout" &&
-      path !== "/api/p2b/status" &&
-      !path.startsWith("/api/auth/") &&
-      !path.startsWith("/api/renders/") &&
-      !path.startsWith("/api/p2b/tools/");
-    const shouldSetSid = !hasValidSid && isSessionApiPath;
-    const shouldCountSession =
-      request.method === "GET" &&
-      path === "/api/bootstrap" &&
-      !hasValidSid &&
-      !isOwner &&
-      !user &&
-      !scopedEnv._skipMetrics;
-
-    if (shouldCountSession) {
-      const acceptLang = String(request.headers.get("Accept-Language") || "").trim().toLowerCase();
-      const sessionLang = acceptLang.startsWith("he") || acceptLang.startsWith("iw") ? "he" : "en";
-      try {
-        await incrementMetric(scopedEnv, "visitor_sessions_total", {
-          country: geoCountry,
-          lang: sessionLang,
-        });
-      } catch {
-        // best effort
-      }
-    }
-
-    if (
-      shouldSetSid &&
-      !isOwner &&
-      !user &&
-      !isBot &&
-      geoCountry === "US" &&
-      request.method === "GET" &&
-      (path === "/api/bootstrap" || path === "/api/state")
-    ) {
-      try {
-        await initGuestProfile(scopedEnv, geoCountry);
-      } catch {
-        // best effort
-      }
-    }
-
-    let response;
-    if (request.method === "GET" || request.method === "HEAD") {
-      response = await handleGet(scopedEnv, request, url, origin);
-    } else if (request.method === "POST") {
-      response = await handlePost(scopedEnv, env, request, url, path, origin, ctx);
-    } else {
-      response = fail("Method not allowed.", 405);
-    }
-
-    const extraCookies = [];
-    if (shouldSetSid && response.status !== 404) {
-      extraCookies.push(buildCookie(VISITOR_COOKIE, sid, VISITOR_COOKIE_MAX_AGE, url));
-    }
-    if (
-      hasMonitorParam &&
-      (request.method === "GET" || request.method === "HEAD") &&
-      response.status !== 404
-    ) {
-      extraCookies.push(buildCookie(MONITOR_COOKIE, "1", MONITOR_COOKIE_MAX_AGE, url));
-    }
-    if (extraCookies.length) {
-      response = withCookies(response, extraCookies);
-    }
-    return response;
   },
 };
