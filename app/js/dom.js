@@ -7,6 +7,52 @@ export function escapeHtml(value) {
     .replaceAll("'", "&#39;");
 }
 
+const HTML_NAMED_ENTITIES = {
+  amp: "&",
+  lt: "<",
+  gt: ">",
+  quot: '"',
+  apos: "'",
+  nbsp: " ",
+  ndash: "–",
+  mdash: "—",
+  lsquo: "‘",
+  rsquo: "’",
+  ldquo: "“",
+  rdquo: "”",
+  hellip: "…",
+  middot: "·",
+};
+
+export function decodeHtmlEntities(value) {
+  return String(value ?? "").replace(
+    /&(#x[0-9a-f]+|#\d+|[a-z]+);/gi,
+    (match, entity) => {
+      const lower = entity.toLowerCase();
+      if (Object.prototype.hasOwnProperty.call(HTML_NAMED_ENTITIES, lower)) {
+        return HTML_NAMED_ENTITIES[lower];
+      }
+      if (lower.startsWith("#x") || lower.startsWith("#")) {
+        const isHex = lower.startsWith("#x");
+        const code = Number.parseInt(lower.slice(isHex ? 2 : 1), isHex ? 16 : 10);
+        if (
+          Number.isFinite(code) &&
+          code > 0 &&
+          code <= 0x10ffff &&
+          (code < 0xd800 || code > 0xdfff)
+        ) {
+          try {
+            return String.fromCodePoint(code);
+          } catch {
+            return match;
+          }
+        }
+      }
+      return match;
+    },
+  );
+}
+
 const LINK_SENTINEL = "\u0000";
 
 function linkify(text) {

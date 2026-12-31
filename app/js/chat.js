@@ -1,5 +1,5 @@
 import { api } from "./api.js";
-import { escapeHtml, formatMessage, toast, truncate } from "./dom.js";
+import { decodeHtmlEntities, escapeHtml, formatMessage, toast, truncate } from "./dom.js";
 import { getLanguage, t } from "./i18n.js";
 import { onChange, patch, profileEditState, state } from "./state.js";
 import {
@@ -91,11 +91,11 @@ const SUGGESTION_RE = /<button[^>]*>([\s\S]*?)<\/button>/gi;
  * prompt2bot sometimes appends quick replies as `<button>…</button>` text.
  * Pull them out of the body so they become chips instead of literal markup.
  */
-function splitSuggestions(text) {
+export function splitSuggestions(text) {
   const suggestions = [];
   const body = String(text || "")
     .replace(SUGGESTION_RE, (_, label) => {
-      const clean = String(label).replace(/<[^>]*>/g, "").trim();
+      const clean = decodeHtmlEntities(String(label).replace(/<[^>]*>/g, "")).trim();
       if (clean) suggestions.push(clean);
       return "";
     })
@@ -105,7 +105,7 @@ function splitSuggestions(text) {
   return { body, suggestions };
 }
 
-function suggestionPills(suggestions) {
+export function suggestionPills(suggestions) {
   if (!suggestions.length) return "";
   const pills = suggestions.map(
     (label) => `<button type="button" class="action-pill" data-suggest="${escapeHtml(label)}">${escapeHtml(label)}</button>`,

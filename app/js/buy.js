@@ -22,7 +22,7 @@ export function buyMarkup(item, size = "", { compact = false } = {}) {
   if (!url) return "";
   const cart = cartHref(item, size);
   const cartTitle = size
-    ? t("buy.add_size_cart_title", { size: escapeHtml(size) })
+    ? t("buy.add_size_cart_title", { size })
     : t("buy.add_cart_title");
   // data-buy-* lets the delegated listener below count outbound clicks.
   const track = item.id ? ` data-buy-item="${escapeHtml(item.id)}"` : "";
