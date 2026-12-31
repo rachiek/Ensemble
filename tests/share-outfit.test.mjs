@@ -545,7 +545,7 @@ test("3. GET /api/share/:id returns 404 for unknown IDs, increments shared_views
   const shareRes = await worker.fetch(
     new Request("https://ensemble.example.com/api/share", {
       method: "POST",
-      headers: { "Content-Type": "application/json", Cookie: `ens_sid=${sid}` },
+      headers: { "Content-Type": "application/json", "User-Agent": realUA, Cookie: `ens_sid=${sid}` },
       body: "{}",
     }),
     env,
@@ -825,7 +825,7 @@ test("5. Shared outfit outbound clicks track via POST /api/clicks, and viewing n
   const clickRes = await worker.fetch(
     new Request("https://ensemble.example.com/api/clicks", {
       method: "POST",
-      headers: { "Content-Type": "application/json", Cookie: `ens_sid=${vSid}` },
+      headers: { "Content-Type": "application/json", "User-Agent": realUA, Cookie: `ens_sid=${vSid}` },
       body: JSON.stringify({ share_id: shareId, item_index: 0, kind: "shop" }),
     }),
     env,

@@ -93,6 +93,28 @@ const VISITOR_COOKIE = "ens_sid";
 const VISITOR_COOKIE_MAX_AGE = 31536000;
 const OWNER_COOKIE = "ens_owner";
 const OWNER_COOKIE_MAX_AGE = 2592000;
+const MONITOR_COOKIE = "ens_monitor";
+const MONITOR_COOKIE_MAX_AGE = 600;
+
+const ROBOTS_TXT = [
+  "User-agent: *",
+  "Allow: /",
+  "Disallow: /api/",
+  "Sitemap: https://styledbyensemble.com/sitemap.xml",
+  "",
+].join("\n");
+
+const SITEMAP_XML = [
+  '<?xml version="1.0" encoding="UTF-8"?>',
+  '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+  "  <url>",
+  "    <loc>https://styledbyensemble.com/</loc>",
+  "    <changefreq>weekly</changefreq>",
+  "    <priority>1.0</priority>",
+  "  </url>",
+  "</urlset>",
+  "",
+].join("\n");
 
 const OWNER_ONLY_POST_PATHS = new Set([
   "/api/settings",
@@ -110,6 +132,23 @@ export function isBotUserAgent(ua) {
   const value = String(ua || "").trim();
   if (!value) return false;
   return BOT_USER_AGENT_RE.test(value);
+}
+
+export function isSyntheticRequest(request, url = null, cookies = null) {
+  const ua = String(request?.headers?.get("User-Agent") || "").trim();
+  if (!ua || isBotUserAgent(ua)) return true;
+  const syntheticHeader = String(request?.headers?.get("X-Ensemble-Synthetic") || "")
+    .trim()
+    .toLowerCase();
+  if (syntheticHeader === "1" || syntheticHeader === "true") return true;
+  const parsedUrl = url || new URL(request.url);
+  const monitorParam = String(parsedUrl.searchParams.get("__monitor") || "")
+    .trim()
+    .toLowerCase();
+  if (monitorParam === "1" || monitorParam === "true") return true;
+  const parsedCookies = cookies || parseCookies(request);
+  if (String(parsedCookies[MONITOR_COOKIE] || "").trim() === "1") return true;
+  return false;
 }
 
 const noContent = () => new Response(null, { status: 204, headers: { "Cache-Control": "no-store" } });
@@ -361,6 +400,7 @@ export function renderSharedLookHtml(baseHtml, share, origin = "") {
   }
 
   const metaLines = [
+    `<link rel="canonical" href="${escapeHtmlAttr(ogUrl)}" />`,
     `<meta name="description" content="${escapeHtmlAttr(description)}" />`,
     `<meta property="og:type" content="website" />`,
     `<meta property="og:site_name" content="Ensemble" />`,
@@ -374,7 +414,13 @@ export function renderSharedLookHtml(baseHtml, share, origin = "") {
     ...(ogImage ? [`<meta name="twitter:image" content="${escapeHtmlAttr(ogImage)}" />`] : []),
   ].join("\n");
 
-  let out = html.replace(/<title>[\s\S]*?<\/title>/i, `<title>${escapeHtmlAttr(pageTitle)}</title>`);
+  let out = html
+    .replace(/<title>[\s\S]*?<\/title>/i, `<title>${escapeHtmlAttr(pageTitle)}</title>`)
+    .replace(/<link\b[^>]*\brel=["']canonical["'][^>]*>\s*/gi, "")
+    .replace(
+      /<meta\b[^>]*\b(?:name=["'](?:description|twitter:[^"']+)["']|property=["']og:[^"']+["'])[^>]*>\s*/gi,
+      "",
+    );
   if (/<\/head>/i.test(out)) {
     out = out.replace(/<\/head>/i, `${metaLines}\n</head>`);
   } else {
@@ -681,7 +727,16 @@ async function isOwnerRequest(request, env, cookies) {
 
 function scopeEnv(
   env,
-  { scope = "", isOwner = false, sid = "", guestSid = "", user = null, geoCountry = "", ipHash = "" } = {},
+  {
+    scope = "",
+    isOwner = false,
+    sid = "",
+    guestSid = "",
+    user = null,
+    geoCountry = "",
+    ipHash = "",
+    skipMetrics = false,
+  } = {},
 ) {
   const scoped = Object.create(env);
   scoped._scope = scope;
@@ -691,6 +746,7 @@ function scopeEnv(
   scoped._user = user || null;
   scoped._geoCountry = String(geoCountry || "").trim().toUpperCase();
   scoped._ipHash = String(ipHash || "").trim();
+  scoped._skipMetrics = Boolean(skipMetrics);
   return scoped;
 }
 
@@ -1014,8 +1070,10 @@ async function handlePost(env, rawEnv, request, url, path, origin, ctx) {
         if (!share || !Number.isInteger(idx) || idx < 0 || idx >= share.items.length) {
           return noContent();
         }
-        const sharedItem = share.items[idx];
-        await recordClick(env, `share:${share.id}:${idx}`, kind, clickStoreName(sharedItem, body.store));
+        if (!env._skipMetrics) {
+          const sharedItem = share.items[idx];
+          await recordClick(env, `share:${share.id}:${idx}`, kind, clickStoreName(sharedItem, body.store));
+        }
         return noContent();
       }
       const itemId = String(body.item_id || "").trim();
@@ -1026,7 +1084,9 @@ async function handlePost(env, rawEnv, request, url, path, origin, ctx) {
         : null;
       // Stale links (item removed from the wardrobe) are ignored.
       if (!item || typeof item !== "object") return noContent();
-      await recordClick(env, itemId, kind, clickStoreName(item, body.store));
+      if (!env._skipMetrics) {
+        await recordClick(env, itemId, kind, clickStoreName(item, body.store));
+      }
       return noContent();
     }
 
@@ -1760,8 +1820,7 @@ async function handleGet(env, request, url, origin) {
     const raw = await loadSharedLook(env, shareGetMatch[1]);
     const share = sanitizeSharedSnapshot(raw);
     if (!share) return fail("Shared outfit not found.", 404);
-    const ua = request.headers.get("User-Agent") || "";
-    if (request.method === "GET" && !isBotUserAgent(ua)) {
+    if (request.method === "GET" && !env._skipMetrics) {
       try {
         await incrementMetric(env, "shared_views_total");
       } catch {
@@ -1842,8 +1901,38 @@ async function handleGet(env, request, url, origin) {
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
+    if (url.hostname.toLowerCase() === "www.styledbyensemble.com") {
+      return new Response(null, {
+        status: 301,
+        headers: {
+          Location: `https://styledbyensemble.com${url.pathname}${url.search}`,
+          "Cache-Control": "public, max-age=3600",
+        },
+      });
+    }
+
     const origin = originOf(request);
     const path = url.pathname;
+
+    if (path === "/robots.txt" && (request.method === "GET" || request.method === "HEAD")) {
+      return new Response(request.method === "HEAD" ? null : ROBOTS_TXT, {
+        status: 200,
+        headers: {
+          "Content-Type": "text/plain; charset=utf-8",
+          "Cache-Control": "public, max-age=3600",
+        },
+      });
+    }
+
+    if (path === "/sitemap.xml" && (request.method === "GET" || request.method === "HEAD")) {
+      return new Response(request.method === "HEAD" ? null : SITEMAP_XML, {
+        status: 200,
+        headers: {
+          "Content-Type": "application/xml; charset=utf-8",
+          "Cache-Control": "public, max-age=3600",
+        },
+      });
+    }
 
     if (path.startsWith("/api/p2b/tools/")) {
       if (request.method !== "POST") return fail("Method not allowed.", 405);
@@ -1868,6 +1957,12 @@ export default {
     const ipHash = await hashIp(clientIp(request));
     const scope = isOwner ? "" : user ? `acct:${user.id}:` : `u:${sid}:`;
     const effectiveSid = isOwner ? "" : user ? `acct_${user.id}` : sid;
+    const ua = request.headers.get("User-Agent") || "";
+    const isBot = isBotUserAgent(ua);
+    const skipMetrics = isSyntheticRequest(request, url, cookies);
+    const monitorParam = String(url.searchParams.get("__monitor") || "").trim().toLowerCase();
+    const hasMonitorParam = monitorParam === "1" || monitorParam === "true";
+
     const scopedEnv = scopeEnv(env, {
       scope,
       isOwner,
@@ -1876,10 +1971,9 @@ export default {
       user,
       geoCountry,
       ipHash,
+      skipMetrics,
     });
 
-    const ua = request.headers.get("User-Agent") || "";
-    const isBot = isBotUserAgent(ua);
     const isPublicShareRead =
       (request.method === "GET" || request.method === "HEAD") &&
       path.startsWith("/api/share/");
@@ -1902,7 +1996,7 @@ export default {
       !hasValidSid &&
       !isOwner &&
       !user &&
-      !isBot;
+      !scopedEnv._skipMetrics;
 
     if (shouldCountSession) {
       const acceptLang = String(request.headers.get("Accept-Language") || "").trim().toLowerCase();
@@ -1942,10 +2036,19 @@ export default {
       response = fail("Method not allowed.", 405);
     }
 
+    const extraCookies = [];
     if (shouldSetSid && response.status !== 404) {
-      response = withCookies(response, [
-        buildCookie(VISITOR_COOKIE, sid, VISITOR_COOKIE_MAX_AGE, url),
-      ]);
+      extraCookies.push(buildCookie(VISITOR_COOKIE, sid, VISITOR_COOKIE_MAX_AGE, url));
+    }
+    if (
+      hasMonitorParam &&
+      (request.method === "GET" || request.method === "HEAD") &&
+      response.status !== 404
+    ) {
+      extraCookies.push(buildCookie(MONITOR_COOKIE, "1", MONITOR_COOKIE_MAX_AGE, url));
+    }
+    if (extraCookies.length) {
+      response = withCookies(response, extraCookies);
     }
     return response;
   },

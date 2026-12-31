@@ -24,7 +24,7 @@ jobs:
           node-version: "22"
 
       - name: Run offline unit tests
-        run: node --test tests/worker-isolation.test.mjs tests/product-fixes.test.mjs tests/onboarding.test.mjs tests/preferred-stores.test.mjs tests/board-flicker.test.mjs tests/vendors-zara-ae.test.mjs tests/shopper-limits.test.mjs tests/hebrew-i18n.test.mjs tests/shopper-accounts.test.mjs tests/owner-stats-webhook.test.mjs tests/p2b-chat-recovery.test.mjs tests/sizing-upgrade.test.mjs tests/share-outfit.test.mjs tests/chat-suggestions.test.mjs
+        run: node --test tests/worker-isolation.test.mjs tests/product-fixes.test.mjs tests/onboarding.test.mjs tests/preferred-stores.test.mjs tests/board-flicker.test.mjs tests/vendors-zara-ae.test.mjs tests/shopper-limits.test.mjs tests/hebrew-i18n.test.mjs tests/shopper-accounts.test.mjs tests/owner-stats-webhook.test.mjs tests/p2b-chat-recovery.test.mjs tests/sizing-upgrade.test.mjs tests/share-outfit.test.mjs tests/chat-suggestions.test.mjs tests/analytics-seo.test.mjs
 
   deploy:
     name: Deploy to Cloudflare Workers

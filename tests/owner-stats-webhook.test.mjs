@@ -166,10 +166,12 @@ test("1. Daily counters, region/language split, today live cap usage, and 90-day
   assert.equal(pruned[utcDay(baseMs + 109 * 86400000)], 110, "Most recent day must be preserved");
 
   // 3 distinct visitor sessions: 1 IL (Hebrew), 1 IL (English), 1 US (English)
+  const browserUA =
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
   const bootIlHe = await worker.fetch(
     requestWithCf(
       "https://ensemble.example.com/api/bootstrap",
-      { headers: { "Accept-Language": "he-IL,he;q=0.9,en;q=0.5" } },
+      { headers: { "Accept-Language": "he-IL,he;q=0.9,en;q=0.5", "User-Agent": browserUA } },
       { country: "IL" },
     ),
     env,
@@ -179,7 +181,7 @@ test("1. Daily counters, region/language split, today live cap usage, and 90-day
   const bootIlEn = await worker.fetch(
     requestWithCf(
       "https://ensemble.example.com/api/bootstrap",
-      { headers: { "Accept-Language": "en-US,en;q=0.9" } },
+      { headers: { "Accept-Language": "en-US,en;q=0.9", "User-Agent": browserUA } },
       { country: "IL" },
     ),
     env,
@@ -189,7 +191,7 @@ test("1. Daily counters, region/language split, today live cap usage, and 90-day
   const bootUsEn = await worker.fetch(
     requestWithCf(
       "https://ensemble.example.com/api/bootstrap",
-      { headers: { "Accept-Language": "en-US,en;q=0.9" } },
+      { headers: { "Accept-Language": "en-US,en;q=0.9", "User-Agent": browserUA } },
       { country: "US" },
     ),
     env,
@@ -203,6 +205,7 @@ test("1. Daily counters, region/language split, today live cap usage, and 90-day
         method: "POST",
         headers: {
           "Content-Type": "application/json",
+          "User-Agent": browserUA,
           Cookie: `ens_sid=${sid1}`,
           "CF-Connecting-IP": "198.51.100.11",
         },
@@ -226,7 +229,7 @@ test("1. Daily counters, region/language split, today live cap usage, and 90-day
   const saveLookRes = await worker.fetch(
     new Request("https://ensemble.example.com/api/looks/save", {
       method: "POST",
-      headers: { "Content-Type": "application/json", Cookie: `ens_sid=${sid1}` },
+      headers: { "Content-Type": "application/json", "User-Agent": browserUA, Cookie: `ens_sid=${sid1}` },
       body: JSON.stringify({ title: "Synth Look" }),
     }),
     env,
@@ -329,7 +332,14 @@ test("2. GET /api/owner/stats enforces 403 for guests & shopper accounts, return
   assert.equal(shopperRes.status, 403);
 
   // Seed clicks across multiple stores + 2 waitlist entries
-  const boot = await worker.fetch(new Request("https://ensemble.example.com/api/bootstrap"), env);
+  const browserUA =
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+  const boot = await worker.fetch(
+    new Request("https://ensemble.example.com/api/bootstrap", {
+      headers: { "User-Agent": browserUA },
+    }),
+    env,
+  );
   const sid = extractCookieValue(getSetCookies(boot), "ens_sid");
   const itemZara = makeSampleItem("synth:z1", "Zara Israel");
   const itemTx = makeSampleItem("synth:tx1", "Terminal X");
@@ -357,7 +367,7 @@ test("2. GET /api/owner/stats enforces 403 for guests & shopper accounts, return
     const clickRes = await worker.fetch(
       new Request("https://ensemble.example.com/api/clicks", {
         method: "POST",
-        headers: { "Content-Type": "application/json", Cookie: `ens_sid=${sid}` },
+        headers: { "Content-Type": "application/json", "User-Agent": browserUA, Cookie: `ens_sid=${sid}` },
         body: JSON.stringify({ item_id: itemId, kind: "shop" }),
       }),
       env,

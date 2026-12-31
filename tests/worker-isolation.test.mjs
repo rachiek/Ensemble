@@ -601,7 +601,14 @@ test("(d) Visitor rate limits (render & chat), owner unlimited, and owner-only 4
   };
 
   try {
-    const boot = await worker.fetch(new Request("https://ensemble.example.com/api/bootstrap"), env);
+    const browserUA =
+      "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+    const boot = await worker.fetch(
+      new Request("https://ensemble.example.com/api/bootstrap", {
+        headers: { "User-Agent": browserUA },
+      }),
+      env,
+    );
     const sid = extractCookieValue(getSetCookies(boot), "ens_sid");
 
     // Seed visitor wardrobe + outfit directly in visitor scope
@@ -641,7 +648,7 @@ test("(d) Visitor rate limits (render & chat), owner unlimited, and owner-only 4
       const r = await worker.fetch(
         new Request("https://ensemble.example.com/api/render", {
           method: "POST",
-          headers: { "Content-Type": "application/json", Cookie: `ens_sid=${sid}` },
+          headers: { "Content-Type": "application/json", "User-Agent": browserUA, Cookie: `ens_sid=${sid}` },
           body: JSON.stringify({ force: true }),
         }),
         env,
@@ -675,7 +682,7 @@ test("(d) Visitor rate limits (render & chat), owner unlimited, and owner-only 4
       const r = await worker.fetch(
         new Request("https://ensemble.example.com/api/render", {
           method: "POST",
-          headers: { "Content-Type": "application/json", Authorization: basicAuth },
+          headers: { "Content-Type": "application/json", "User-Agent": browserUA, Authorization: basicAuth },
           body: JSON.stringify({ force: true }),
         }),
         env,
@@ -709,7 +716,7 @@ test("(d) Visitor rate limits (render & chat), owner unlimited, and owner-only 4
     const saveLook = await worker.fetch(
       new Request("https://ensemble.example.com/api/looks/save", {
         method: "POST",
-        headers: { "Content-Type": "application/json", Cookie: `ens_sid=${sid}` },
+        headers: { "Content-Type": "application/json", "User-Agent": browserUA, Cookie: `ens_sid=${sid}` },
         body: JSON.stringify({ title: "Tel Aviv Night" }),
       }),
       env,

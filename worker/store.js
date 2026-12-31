@@ -1263,6 +1263,7 @@ export function clicksSummary(clicks) {
 }
 
 export async function recordClick(env, itemId, kind, storeName) {
+  if (env?._skipMetrics) return null;
   const clicks = await loadClicks(env);
   const now = Math.floor(Date.now() / 1000);
   const day = new Date(now * 1000).toISOString().slice(0, 10);
@@ -1362,6 +1363,7 @@ export async function loadMetricsMeta(env) {
 }
 
 export async function incrementMetric(env, field, opts = {}) {
+  if (env?._skipMetrics) return null;
   if (!METRIC_FIELDS.has(field)) return null;
   const meta = await loadMetricsMeta(env);
   const now = Number(opts?.now) || Date.now();
@@ -1708,7 +1710,7 @@ export async function bumpDailyQuota(env, check) {
   if (check.ipKey) writes.push(writeRateCounter(env, check.ipKey, (check.ipUsed || 0) + 1));
   if (check.globalKey) writes.push(writeRateCounter(env, check.globalKey, (check.globalUsed || 0) + 1));
   await Promise.all(writes);
-  if (check.bucket === "chat") {
+  if (check.bucket === "chat" && !env?._skipMetrics) {
     try {
       await incrementMetric(env, "chats_total");
     } catch {
