@@ -31,6 +31,8 @@
 html, body {
   height: 100%;
   margin: 0;
+  max-width: 100%;
+  overflow-x: clip;
 }
 
 body {
@@ -83,6 +85,8 @@ button { cursor: pointer; }
   position: relative;
   z-index: 5;
   flex-shrink: 0;
+  width: 100%;
+  max-width: 100%;
   height: var(--masthead-h);
   display: flex;
   align-items: center;
@@ -227,7 +231,7 @@ button { cursor: pointer; }
   color: var(--ink);
 }
 
-.btn--profile {
+.btn.btn--profile {
   border-radius: 999px;
   padding: 8px 14px;
   font-size: 10px;
@@ -1957,6 +1961,11 @@ button.action-pill:hover { color: var(--ink); border-color: var(--line-strong); 
   letter-spacing: 0.04em;
 }
 .ob-step:hover { color: var(--ink-soft); }
+.ob-step:focus { outline: none; }
+.ob-step:focus-visible {
+  outline: none;
+  box-shadow: inset 0 -1.5px 0 var(--oxblood);
+}
 .ob-step.is-done { color: var(--muted); }
 .ob-step.is-done span { color: var(--olive); }
 .ob-step.is-active { color: var(--ink); font-weight: 600; }
@@ -3162,6 +3171,7 @@ button.action-pill:hover { color: var(--ink); border-color: var(--line-strong); 
   .look-card__title { font-size: 14.5px; }
   .look-card__remove { opacity: 1; }
   .look-summary-bar { flex-direction: column; gap: 12px; }
+  .budget-block { flex: 0 0 auto; width: 100%; }
   .palette-row { align-items: flex-start; }
   .palette { justify-content: flex-start; }
   .wardrobe-scroll { padding: 20px 16px 28px; }
@@ -3296,30 +3306,60 @@ button.action-pill:hover { color: var(--ink); border-color: var(--line-strong); 
 [dir="rtl"] .pro-surprise__title,
 [dir="rtl"] .mannequin__title,
 [dir="rtl"] .look-empty__title {
-  font-weight: 300;
+  font-weight: 400;
   letter-spacing: 0;
   line-height: 1.24;
+}
+
+[dir="rtl"] .chat-intro h2 {
+  font-size: clamp(30px, 2.85vw, 39px);
+  line-height: 1.22;
+}
+
+[dir="rtl"] .look-head h2 {
+  font-size: clamp(24px, 2.2vw, 31px);
+  line-height: 1.2;
+}
+
+[dir="rtl"] .ob-head h2 {
+  font-size: clamp(26px, 2.8vw, 33px);
+  line-height: 1.22;
 }
 
 [dir="rtl"] .chat-intro h2 em,
 [dir="rtl"] .ob-head h2 em,
 [dir="rtl"] .modal__head h2 em {
-  font-weight: 400;
+  font-weight: 500;
   color: var(--oxblood);
 }
 
+[dir="rtl"] .chat-intro__body {
+  font-size: 15px;
+  line-height: 1.68;
+}
+
+[dir="rtl"] .chip {
+  font-size: 13px;
+  padding: 8px 15px;
+}
+
+[dir="rtl"] .occasion-guides {
+  font-size: 12.5px;
+}
+
 [dir="rtl"] .msg__text {
-  font-size: 15.5px;
+  font-family: var(--sans);
+  font-size: 15px;
   font-weight: 400;
-  line-height: 1.65;
+  line-height: 1.68;
   letter-spacing: 0;
 }
 
 [dir="rtl"] .msg--user .msg__text {
   font-family: var(--sans);
-  font-size: 14px;
+  font-size: 14.5px;
   font-weight: 400;
-  line-height: 1.55;
+  line-height: 1.58;
 }
 
 [dir="rtl"] .harmony-note,
@@ -3332,7 +3372,182 @@ button.action-pill:hover { color: var(--ink); border-color: var(--line-strong); 
   letter-spacing: 0;
 }
 
-/* Bidi isolation so prices (₪249, $59), EU/US shoe sizes, and counters never flip in RTL */
+/* Crisp readable Hebrew UI sizing (Hebrew glyphs have no uppercase and need slightly larger optical size than tracked Latin caps) */
+[dir="rtl"] .eyebrow {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+[dir="rtl"] .brand__text p {
+  font-size: 11px;
+  margin-top: 4px;
+}
+
+[dir="rtl"] .viewnav__btn {
+  font-size: 13.5px;
+  font-weight: 500;
+  padding: 9px 14px;
+}
+
+[dir="rtl"] .mobilenav__btn {
+  font-size: 12px;
+  font-weight: 500;
+}
+
+[dir="rtl"] .pro-chip,
+[dir="rtl"] .account-chip,
+[dir="rtl"] .btn.btn--profile {
+  font-size: 12px;
+  font-weight: 500;
+}
+
+[dir="rtl"] .budget-chip__label {
+  font-size: 11.5px;
+  font-weight: 500;
+}
+
+[dir="rtl"] .btn {
+  font-size: 13px;
+  font-weight: 500;
+}
+
+[dir="rtl"] .btn--sm {
+  font-size: 12px;
+}
+
+[dir="rtl"] .look-actions .btn {
+  font-size: 13px;
+  letter-spacing: 0;
+}
+
+[dir="rtl"] .meta-label {
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+[dir="rtl"] .board-toggle button {
+  font-size: 11.5px;
+  font-weight: 500;
+  padding: 6px 12px;
+}
+
+[dir="rtl"] .harmony__label {
+  font-size: 10.5px;
+  font-weight: 500;
+  max-width: 92px;
+}
+
+[dir="rtl"] .look-empty__title {
+  font-size: 24px;
+}
+
+[dir="rtl"] .look-empty__body {
+  font-size: 13.5px;
+  line-height: 1.65;
+}
+
+[dir="rtl"] .budget-caption {
+  font-size: 12px;
+}
+
+[dir="rtl"] .budget-block__figures span {
+  font-size: 12.5px;
+}
+
+[dir="rtl"] .composer textarea {
+  font-size: 15px;
+}
+
+[dir="rtl"] .composer__hint {
+  font-size: 11px;
+  letter-spacing: 0;
+}
+
+[dir="rtl"] #chat-engine {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
+[dir="rtl"] .text-link {
+  font-size: 12.5px;
+  letter-spacing: 0;
+}
+
+[dir="rtl"] .count-pill {
+  font-size: 11.5px;
+}
+
+[dir="rtl"] .msg__label {
+  font-size: 11px;
+  font-weight: 600;
+}
+
+[dir="rtl"] .look-card__action,
+[dir="rtl"] .buy-link,
+[dir="rtl"] .result-card__save,
+[dir="rtl"] .saved-row__look {
+  font-size: 11.5px;
+}
+
+[dir="rtl"] .size-pill,
+[dir="rtl"] .result-card__size {
+  font-size: 10.5px;
+  letter-spacing: 0;
+}
+
+[dir="rtl"] .ob-step {
+  font-size: 12px;
+}
+
+[dir="rtl"] .ob-label,
+[dir="rtl"] .field > span,
+[dir="rtl"] .field-label-row > span {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+[dir="rtl"] .ob-sub {
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+[dir="rtl"] .ob-country__info strong {
+  font-size: 19px;
+  font-weight: 500;
+}
+
+[dir="rtl"] .ob-country__info small {
+  font-size: 12px;
+}
+
+[dir="rtl"] .ob-seg__btn,
+[dir="rtl"] .ob-chip {
+  font-size: 13.5px;
+}
+
+/* Use Assistant sans + tabular numerals for ₪ prices & currency marks in RTL so ₪ matches digits cleanly (Cormorant lacks ₪) */
+[dir="rtl"] .budget-chip__value,
+[dir="rtl"] #budget-total,
+[dir="rtl"] #saved-total,
+[dir="rtl"] .ob-preset,
+[dir="rtl"] .ob-budget-box__sym,
+[dir="rtl"] .ob-budget-box input,
+[dir="rtl"] .ob-country__mark,
+[dir="rtl"] .plan-price strong {
+  font-family: var(--sans);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+[dir="rtl"] .budget-chip__value {
+  font-size: 14px;
+}
+
+[dir="rtl"] #budget-total {
+  font-size: 18px;
+}
+
+/* Bidi isolation so prices (₪249, $59), age ranges (18–24, 45+), EU/US shoe sizes, and counters never flip in RTL */
 .budget-chip__value,
 #budget-total,
 #saved-total,
@@ -3343,7 +3558,8 @@ button.action-pill:hover { color: var(--ink); border-color: var(--line-strong); 
 .ob-preset,
 .size-pill,
 .size-row__size,
-#ob-vibe-count {
+#ob-vibe-count,
+[data-ob-age] {
   direction: ltr;
   unicode-bidi: isolate;
 }
@@ -3674,11 +3890,33 @@ button.action-pill:hover { color: var(--ink); border-color: var(--line-strong); 
   .lang-toggle { padding: 5px 8px; font-size: 9.5px; }
   [dir="rtl"] .col--left { border-left: 0; }
   [dir="rtl"] .ob-topbar { padding: 11px 18px 10px 14px; }
+  [dir="rtl"] .modal { width: 100%; max-width: 100vw; overflow: hidden; }
+  [dir="rtl"] .modal__card { max-width: 100%; }
+  [dir="rtl"] .chat-intro h2 { font-size: 28px; }
+  [dir="rtl"] .look-head h2 { font-size: 23px; }
+  [dir="rtl"] .board-toggle button { padding: 5px 9px; font-size: 11px; }
 }
 
 @media (max-width: 560px) {
   .lang-toggle { padding: 4px 7px; font-size: 9px; gap: 3px; }
+  [dir="rtl"] .masthead { padding: 0 10px; gap: 6px; overflow: hidden; }
+  [dir="rtl"] .brand { gap: 6px; flex-shrink: 1; min-width: 0; }
+  [dir="rtl"] .brand__mark { display: none; }
+  [dir="rtl"] .brand__text h1 { font-size: 15px; letter-spacing: 0.09em; }
+  [dir="rtl"] .masthead__tools { gap: 5px; flex-shrink: 0; }
+  [dir="rtl"] .lang-toggle { padding: 4px 7px; font-size: 10px; }
+  [dir="rtl"] .pro-chip { padding: 4px 8px; font-size: 10.5px; }
+  [dir="rtl"] .btn.btn--profile { padding: 4px 9px; font-size: 10.5px; }
+  [dir="rtl"] .account-chip { padding: 4px 8px; font-size: 10.5px; }
+  [dir="rtl"] .masthead__tools .icon-btn { width: 30px; height: 30px; }
+  [dir="rtl"] .chat-intro h2 { font-size: 26px; }
+  [dir="rtl"] .ob-step { font-size: 0; gap: 0; }
+  [dir="rtl"] .ob-step.is-active { font-size: 11.5px; gap: 5px; }
   [dir="rtl"] .look-card__action--save { margin-right: 0; }
+}
+
+@media (max-width: 440px) {
+  [dir="rtl"] .masthead__tools .pro-chip { display: none; }
 }
 
 /* ---------- Share outfit button, saved-look share badge, and modals ---------- */
