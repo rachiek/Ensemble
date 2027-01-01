@@ -168,7 +168,22 @@ test("2. /sitemap.xml includes homepage and all 3 Hebrew occasion pages; /robots
   assert.doesNotMatch(robots, /Disallow:\s*\/he/i);
 });
 
-test("3. Every curated item has a valid Israeli store URL, allowed image URL, positive ILS price, and cross-store looks", () => {
+test("3. Every curated item is strictly from an Israeli store with allowed image URL, positive ILS price, and cross-store looks", () => {
+  const INTERNATIONAL_STORES = new Set([
+    "Zara Israel",
+    "H&M Israel",
+    "Steve Madden IL",
+    "American Eagle Israel",
+    "SHEIN",
+  ]);
+  const INTERNATIONAL_DOMAINS = new Set([
+    "zara.com",
+    "www2.hm.com",
+    "hm.com",
+    "stevemadden.co.il",
+    "americaneagle.terminalx.com",
+    "il.shein.com",
+  ]);
   const ilStoreNames = new Set(COUNTRIES.IL.stores.map((s) => s.name));
   const ilStoreDomains = new Set(
     COUNTRIES.IL.stores.map((s) => s.domain.replace(/^www\./, "")),
@@ -178,6 +193,12 @@ test("3. Every curated item has a valid Israeli store URL, allowed image URL, po
   assert.equal(OCCASION_PAGES.length, 3);
   for (const page of OCCASION_PAGES) {
     assert.ok(page.looks.length >= 2 && page.looks.length <= 3);
+    const pageText = JSON.stringify(page);
+    assert.doesNotMatch(
+      pageText,
+      /\b(Zara|H&M|Steve Madden|American Eagle|SHEIN)\b/i,
+      `Page ${page.slug} must not reference international chains`,
+    );
     for (const look of page.looks) {
       const distinctStores = new Set(look.items.map((i) => i.store));
       assert.ok(
@@ -186,12 +207,22 @@ test("3. Every curated item has a valid Israeli store URL, allowed image URL, po
       );
       for (const item of look.items) {
         assert.ok(ilStoreNames.has(item.store), `Unknown IL store: ${item.store}`);
+        assert.equal(
+          INTERNATIONAL_STORES.has(item.store),
+          false,
+          `International store not allowed on Hebrew occasion pages: ${item.store}`,
+        );
         assert.equal(item.currency, "ILS");
         assert.ok(Number(item.price) > 0, `Invalid price for ${item.title}`);
 
         const productUrl = new URL(item.url);
         assert.equal(productUrl.protocol, "https:");
         const host = productUrl.hostname.replace(/^www\./, "");
+        assert.equal(
+          INTERNATIONAL_DOMAINS.has(host) || INTERNATIONAL_DOMAINS.has(productUrl.hostname),
+          false,
+          `International domain not allowed: ${productUrl.hostname}`,
+        );
         assert.ok(
           ilStoreDomains.has(host) || ilStoreDomains.has(productUrl.hostname),
           `Product host ${productUrl.hostname} not in IL stores`,
