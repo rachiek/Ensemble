@@ -1,4 +1,5 @@
 import { api } from "./api.js";
+import { promptFromLocation } from "./chat.js";
 import { closeModal, escapeHtml, openModal, round1, toast } from "./dom.js";
 import {
   applyDocumentLanguage,
@@ -516,7 +517,8 @@ export function shouldShowOnboarding() {
     !state.owner &&
     state.profile?.onboarding_completed === false &&
     !isDoneInStorage() &&
-    !sharedLookIdFromLocation()
+    !sharedLookIdFromLocation() &&
+    !promptFromLocation()
   );
 }
 

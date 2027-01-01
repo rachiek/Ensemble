@@ -1,11 +1,12 @@
 import { api } from "./api.js";
 import { initBoard } from "./board.js";
-import { initChat } from "./chat.js";
+import { initChat, prefillPrompt, promptFromLocation } from "./chat.js";
 import { initOverlays, toast } from "./dom.js";
 import {
   applyDocumentLanguage,
   getLanguage,
   initEarlyLanguage,
+  languageFromLocation,
   persistLanguageLocal,
   switchLanguage,
   t,
@@ -99,13 +100,22 @@ async function boot() {
     switchLanguage(next);
   });
 
+  const urlLang = languageFromLocation();
+  const initialPrompt = promptFromLocation();
+
   try {
     const data = await api.bootstrap();
     hydrate(data);
-    if (data.profile?.language) {
-      persistLanguageLocal(data.profile.language);
+    if (urlLang) {
+      persistLanguageLocal(urlLang);
+      if (state.profile) state.profile = { ...state.profile, language: urlLang };
+      applyDocumentLanguage(urlLang);
+    } else {
+      if (data.profile?.language) {
+        persistLanguageLocal(data.profile.language);
+      }
+      applyDocumentLanguage(data.profile?.language);
     }
-    applyDocumentLanguage(data.profile?.language);
 
     const sharedLookId = sharedLookIdFromLocation();
 
@@ -125,6 +135,27 @@ async function boot() {
     document.body.dataset.mobile = "stylist";
     setView("stylist");
     initOnboarding({ openStylist });
+    if (urlLang && data.profile?.language !== urlLang) {
+      switchLanguage(urlLang, { persist: true, notify: false });
+    }
+    if (initialPrompt) {
+      openStylist();
+      prefillPrompt(initialPrompt);
+      try {
+        const cleanUrl = new URL(window.location.href);
+        cleanUrl.searchParams.delete("prompt");
+        cleanUrl.searchParams.delete("occasion");
+        cleanUrl.searchParams.delete("lang");
+        const nextSearch = cleanUrl.searchParams.toString();
+        window.history.replaceState(
+          null,
+          "",
+          `${cleanUrl.pathname}${nextSearch ? `?${nextSearch}` : ""}${cleanUrl.hash}`,
+        );
+      } catch {
+        /* ignore history errors */
+      }
+    }
     if (sharedLookId) {
       openSharedLookFromUrl(sharedLookId);
     }

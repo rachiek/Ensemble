@@ -82,6 +82,7 @@ import {
   vendorsForCountry,
 } from "./store.js";
 import * as cart from "./cart.js";
+import { OCCASION_PATHS, getOccasionPage, renderOccasionPage } from "./occasions.js";
 import * as p2b from "./prompt2bot.js";
 import * as stylist from "./stylist.js";
 import * as vendors from "./vendors.js";
@@ -110,14 +111,25 @@ const ROBOTS_TXT = [
   "",
 ].join("\n");
 
+const SITEMAP_LASTMOD = "2027-01-01";
+
 const SITEMAP_XML = [
   '<?xml version="1.0" encoding="UTF-8"?>',
   '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
   "  <url>",
   "    <loc>https://styledbyensemble.com/</loc>",
+  `    <lastmod>${SITEMAP_LASTMOD}</lastmod>`,
   "    <changefreq>weekly</changefreq>",
   "    <priority>1.0</priority>",
   "  </url>",
+  ...OCCASION_PATHS.flatMap((occasionPath) => [
+    "  <url>",
+    `    <loc>https://styledbyensemble.com${occasionPath}</loc>`,
+    `    <lastmod>${SITEMAP_LASTMOD}</lastmod>`,
+    "    <changefreq>weekly</changefreq>",
+    "    <priority>0.8</priority>",
+    "  </url>",
+  ]),
   "</urlset>",
   "",
 ].join("\n");
@@ -2123,6 +2135,24 @@ export default {
             "Cache-Control": "public, max-age=3600",
           },
         });
+      }
+
+      const occasionMatch = path.match(/^\/he\/([a-z0-9-]+)\/?$/);
+      if (occasionMatch && (request.method === "GET" || request.method === "HEAD")) {
+        const occasionPage = getOccasionPage(occasionMatch[1]);
+        if (occasionPage) {
+          return new Response(
+            request.method === "HEAD" ? null : renderOccasionPage(occasionPage, origin),
+            {
+              status: 200,
+              headers: {
+                "Content-Type": "text/html; charset=utf-8",
+                "Content-Language": "he-IL",
+                "Cache-Control": "public, max-age=3600",
+              },
+            },
+          );
+        }
       }
 
       if (path === "/api/client-error") {

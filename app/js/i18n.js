@@ -32,6 +32,11 @@ export const TRANSLATIONS = {
     "chat.eyebrow": "At your service",
     "chat.headline_html": "“Tell me where you're going.<br /><em>I'll dress you for it.</em>”",
     "chat.intro_body": "Real pieces from live Israeli & global shops, sized to your measurements and styled to your budget.",
+    "guides.aria": "Hebrew style guides",
+    "guides.label": "Style guides (IL):",
+    "guides.wedding_guest": "Wedding guest",
+    "guides.work_outfits": "Work outfits",
+    "guides.date_night": "Date night",
     "chat.model_banner_title": "Connect a model to start styling.",
     "chat.model_banner_body": "Add an API key or connect the stylist agent in Settings.",
     "chat.model_banner_btn": "Add key",
@@ -595,6 +600,11 @@ export const TRANSLATIONS = {
     "chat.eyebrow": "כאן בשבילך",
     "chat.headline_html": "״לאן יוצאים הפעם?<br /><em>נבנה לך את הלוק המדויק.</em>״",
     "chat.intro_body": "פריטים אמיתיים מהחנויות בארץ ובחו״ל — מותאמים למידות, לסגנון ולתקציב שלך.",
+    "guides.aria": "מדריכי סטיילינג",
+    "guides.label": "מדריכי סטיילינג:",
+    "guides.wedding_guest": "מה ללבוש לחתונה",
+    "guides.work_outfits": "לוקים לעבודה",
+    "guides.date_night": "מה ללבוש לדייט",
     "chat.model_banner_title": "חברו מודל כדי להתחיל לעצב לוקים.",
     "chat.model_banner_body": "הוסיפו מפתח API או השלימו את חיבור הסטייליסטית בהגדרות.",
     "chat.model_banner_btn": "הוספת מפתח",
@@ -1264,7 +1274,28 @@ export function applyDocumentLanguage(lang = null) {
   return active;
 }
 
+export function languageFromLocation(search = null) {
+  try {
+    const raw =
+      search !== null
+        ? String(search)
+        : typeof window !== "undefined"
+          ? window.location.search || ""
+          : "";
+    if (!raw) return "";
+    return normalizeLang(new URLSearchParams(raw).get("lang"));
+  } catch {
+    return "";
+  }
+}
+
 export function initEarlyLanguage() {
+  const fromUrl = languageFromLocation();
+  if (fromUrl) {
+    persistLanguageLocal(fromUrl);
+    applyDocumentLanguage(fromUrl);
+    return;
+  }
   const stored = readStoredLanguage();
   if (stored) {
     applyDocumentLanguage(stored);

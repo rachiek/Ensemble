@@ -33,7 +33,11 @@
 <link rel="stylesheet" href="/css/styles.css" />
 <script>
   try {
-    var l = localStorage.getItem("ens_lang");
+    var q = new URLSearchParams(location.search).get("lang");
+    var l = (q === "he" || q === "en") ? q : localStorage.getItem("ens_lang");
+    if (q === "he" || q === "en") {
+      try { localStorage.setItem("ens_lang", q); } catch (e) {}
+    }
     if (l === "he" || l === "en") {
       document.documentElement.lang = l;
       document.documentElement.dir = l === "he" ? "rtl" : "ltr";
@@ -101,6 +105,14 @@
             Real pieces from live Israeli &amp; global shops, sized to your measurements and styled to your budget.
           </p>
           <div class="prompt-chips" id="prompt-chips"></div>
+          <nav class="occasion-guides" aria-label="Style guides" data-i18n-aria="guides.aria">
+            <span class="occasion-guides__label" data-i18n="guides.label">Hebrew style guides:</span>
+            <a href="/he/wedding-guest" hreflang="he-IL" data-i18n="guides.wedding_guest">מה ללבוש לחתונה</a>
+            <span aria-hidden="true">·</span>
+            <a href="/he/work-outfits" hreflang="he-IL" data-i18n="guides.work_outfits">לוקים לעבודה</a>
+            <span aria-hidden="true">·</span>
+            <a href="/he/date-night" hreflang="he-IL" data-i18n="guides.date_night">מה ללבוש לדייט</a>
+          </nav>
         </div>
 
         <div id="model-banner" class="model-banner is-hidden">

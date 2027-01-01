@@ -561,6 +561,38 @@ function maybeStartP2b() {
   }
 }
 
+export function promptFromLocation(search = null) {
+  try {
+    const raw =
+      search !== null
+        ? String(search)
+        : typeof window !== "undefined"
+          ? window.location.search || ""
+          : "";
+    if (!raw) return "";
+    return String(new URLSearchParams(raw).get("prompt") || "")
+      .trim()
+      .slice(0, 1600);
+  } catch {
+    return "";
+  }
+}
+
+export function prefillPrompt(text) {
+  const value = String(text || "").trim().slice(0, 1600);
+  if (!value || typeof document === "undefined") return false;
+  const input = document.getElementById("chat-input");
+  if (!input) return false;
+  input.value = value;
+  autoGrow(input);
+  try {
+    input.focus();
+  } catch {
+    /* headless / non-focusable */
+  }
+  return true;
+}
+
 export function initChat() {
   const form = document.getElementById("composer");
   const input = document.getElementById("chat-input");
