@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import worker from "../worker/index.js";
 import { hmacHex } from "../worker/crypto.js";
 import { COUNTRIES, outfitSignature, renderCacheKey } from "../worker/store.js";
+import * as store from "../worker/store.js";
 import * as p2b from "../worker/prompt2bot.js";
 import * as stylist from "../worker/stylist.js";
 
@@ -847,6 +848,60 @@ test("(e) Stylist prompts include gentle grilling, 2026 editorial craft, and sma
   for (const usOnly of ["Edikted", "Motel Rocks", "Brandy Melville", "Allbirds", "Fashion Nova"]) {
     assert.ok(!sys.includes(usOnly), `IL systemPrompt must not list US-only store: ${usOnly}`);
   }
+
+  // Grill-first & male/female discovery rules across all prompt surfaces
+  for (const [label, text] of [
+    ["staticPrompt", staticText],
+    ["conversationContext", ctx],
+    ["systemPrompt", sys],
+  ]) {
+    assert.ok(text.includes("GRILL FIRST, GENERATE SECOND"), `${label} missing GRILL FIRST, GENERATE SECOND`);
+    assert.ok(
+      text.includes("DO NOT call search_products or set_outfit yet"),
+      `${label} must forbid calling search_products/set_outfit before grilling`,
+    );
+    assert.ok(
+      !text.includes("before or alongside pulling pieces"),
+      `${label} must not allow pulling pieces alongside first-turn grilling`,
+    );
+    assert.ok(text.includes("male, female, or unisex/either"), `${label} must instruct asking male/female/unisex`);
+  }
+
+  // New unconfirmed guest starts with gender_confirmed: false -> prompts show unspecified + GENDER NOT YET SET
+  const freshEnv = Object.assign(Object.create(env), { _scope: "u:fresh-gender:", _isOwner: false });
+  const freshProfile = await store.loadProfile(freshEnv);
+  assert.equal(freshProfile.gender, "neutral");
+  assert.equal(freshProfile.gender_confirmed, false);
+
+  const freshSys = await stylist.systemPrompt(freshEnv, freshProfile);
+  assert.ok(freshSys.includes('"gender":"unspecified"'));
+  assert.ok(freshSys.includes('"gender_confirmed":false'));
+  assert.ok(freshSys.includes("GENDER NOT YET SET"));
+
+  const freshCtx = await p2b.conversationContext(freshEnv);
+  assert.ok(freshCtx.includes('"gender": "unspecified"'));
+  assert.ok(freshCtx.includes('"gender_confirmed": false'));
+  assert.ok(freshCtx.includes("GENDER NOT YET SET"));
+
+  // Once stylist saves gender via update_profile, gender_confirmed flips to true and callout disappears
+  const updateRes = await stylist.executeTool(freshEnv, "update_profile", { gender: "male" }, freshProfile);
+  assert.equal(updateRes.ok, true);
+  assert.equal(updateRes.gender, "male");
+  assert.equal(updateRes.gender_confirmed, true);
+
+  const confirmedProfile = await store.loadProfile(freshEnv);
+  assert.equal(confirmedProfile.gender, "male");
+  assert.equal(confirmedProfile.gender_confirmed, true);
+
+  const confirmedSys = await stylist.systemPrompt(freshEnv, confirmedProfile);
+  assert.ok(confirmedSys.includes('"gender":"male"'));
+  assert.ok(confirmedSys.includes('"gender_confirmed":true'));
+  assert.ok(!confirmedSys.includes("GENDER NOT YET SET"));
+
+  const confirmedCtx = await p2b.conversationContext(freshEnv);
+  assert.ok(confirmedCtx.includes('"gender": "male"'));
+  assert.ok(confirmedCtx.includes('"gender_confirmed": true'));
+  assert.ok(!confirmedCtx.includes("GENDER NOT YET SET"));
 });
 
 test("(f) p2b render_mannequin operates in scoped toolEnv and p2b session works with D1 fallback", async () => {

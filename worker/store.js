@@ -51,6 +51,7 @@ export const DEFAULT_PROFILE = {
   name: "",
   unit: "cm",
   gender: "neutral",
+  gender_confirmed: false,
   height_cm: null,
   bust_cm: null,
   waist_cm: null,
@@ -685,6 +686,15 @@ export async function loadProfile(env) {
   }
   profile.country = normalizeCountry(profile.country, fallbackCountry);
   profile.language = normalizeLanguage(profile.language, profile.country);
+  const normalizedGender = String(profile.gender || "neutral").trim().toLowerCase();
+  profile.gender = ["female", "male", "neutral"].includes(normalizedGender)
+    ? normalizedGender
+    : "neutral";
+  if (hasStored && Object.prototype.hasOwnProperty.call(stored, "gender_confirmed")) {
+    profile.gender_confirmed = Boolean(stored.gender_confirmed);
+  } else {
+    profile.gender_confirmed = profile.gender === "female" || profile.gender === "male";
+  }
   for (const mKey of MEASUREMENT_KEYS) {
     profile[mKey] = normalizeMeasurement(profile[mKey]);
   }
@@ -749,6 +759,16 @@ export async function saveProfile(env, patch) {
       profile[key] = normalizeAgeRange(value);
     } else if (key === "style_vibes") {
       profile[key] = normalizeStyleVibes(value);
+    } else if (key === "gender") {
+      const normalizedGender = String(value || "neutral").trim().toLowerCase();
+      profile.gender = ["female", "male", "neutral"].includes(normalizedGender)
+        ? normalizedGender
+        : "neutral";
+      if (!Object.prototype.hasOwnProperty.call(safePatch, "gender_confirmed")) {
+        profile.gender_confirmed = true;
+      }
+    } else if (key === "gender_confirmed") {
+      profile.gender_confirmed = Boolean(value);
     } else if (key === "onboarding_completed") {
       profile[key] = Boolean(value);
     } else if (key === "budget") {

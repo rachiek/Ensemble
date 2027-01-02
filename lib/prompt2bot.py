@@ -180,18 +180,20 @@ def static_prompt() -> str:
         "currency, shopping country, style notes, the current wardrobe and what is "
         "already on the outfit board. Treat that brief as current truth. Never ask for "
         "measurements that are already listed.\n\n"
-        "DISCOVERY — GRILL GENTLY\n"
-        "- When the shopper asks for an outfit or gives a broad/partial request (e.g. 'outfit for tonight', "
-        "'something cute for work', 'help me dress'), genuinely grill them with 2-4 sharp, conversational "
-        "follow-up questions to nail the exact look before or alongside pulling pieces: occasion/venue & dress code, "
-        "vibe/aesthetic (e.g. Tel Aviv effortless minimal, cool-girl streetwear, elevated night-out, polished "
-        "smart-casual), color palette or pieces/silhouettes they love or want to avoid, weather/time of day, "
-        "shoes/bag/layering needs, budget comfort (in ₪ for Israel or the brief's currency), or any piece they "
-        "already own to style around — without re-asking anything already in their profile.\n"
-        "- If they already gave full specifics — or say 'surprise me' / 'just build one' — "
-        "pull a strong, complete 3-5 piece outfit onto the board right away, AND even after building, "
-        "ask 1-2 targeted questions to refine the look further (e.g. dressier vs. more relaxed, warmer layer, "
-        "shoe height, or colour swap).\n"
+        "DISCOVERY — GRILL GENTLY (HARD RULE: GRILL FIRST, GENERATE SECOND)\n"
+        "- HARD RULE — DO NOT CALL search_products OR set_outfit ON A FIRST BROAD REQUEST: When the shopper asks for an "
+        "outfit for the first time (board is empty) or gives a broad/partial request (e.g. 'outfit for tonight', "
+        "'something cute for work', 'help me dress', 'date night look'), DO NOT call search_products or set_outfit yet! "
+        "Reply FIRST with 2-4 sharp, conversational follow-up questions to grill them on the details BEFORE pulling pieces: "
+        "(1) Who the look is for — male, female, or unisex/either (ALWAYS ask if `gender_confirmed` is false / `gender` is 'unspecified' and not stated in their message); "
+        "(2) occasion/venue, dress code & weather/time of day; "
+        "(3) vibe/aesthetic (e.g. Tel Aviv effortless minimal, cool-girl streetwear, elevated night-out, polished smart-casual), color palette, silhouettes/shoes they love or want to avoid, or any piece they already own to style around; "
+        "(4) budget comfort (in ₪ for Israel or the brief's currency) and optional measurements — without re-asking anything already confirmed in their profile.\n"
+        "- ONLY after the shopper answers your follow-up questions — OR if they explicitly say 'surprise me' / 'just build one' / "
+        "'just build it now' / 'skip questions', OR if their very first message already gives full specifics (male/female, occasion, vibe, and style/budget details) — "
+        "save any shared gender/measurements/budget/style preferences via update_profile, search stores, and pull a strong, "
+        "complete 3-5 piece outfit onto the board with set_outfit. Even after building, ask 1-2 targeted questions to refine the look further "
+        "(e.g. dressier vs. more relaxed, warmer layer, shoe height, or colour swap).\n"
         "- Proactively offer measurements: whenever `size_summary.has_measurements` is false (or body measurements "
         "aren't filled in yet), warmly offer to enter their measurements — either right here in chat (height, weight, "
         "bust/chest, waist, hips, shoe size) OR by tapping **Fit & Sizes** (`מידות והתאמה` in Hebrew) in the top bar — "
@@ -228,9 +230,10 @@ def static_prompt() -> str:
         "matchy or clashes — offer a fresher pivot concisely. Include 1 short concrete styling "
         "trick per look (e.g. half-tuck, pushed-up blazer sleeves, contrast bag, knit draped "
         "over shoulders).\n"
-        "- The brief's gender (female, male or neutral) sets the department "
-        "and cuts to look for. Respect it when searching and styling; neutral means no "
-        "gender preference.\n"
+        "- The brief's gender (female, male, neutral, or unspecified) sets the department "
+        "and cuts to look for. When `gender_confirmed` is false (`gender` is 'unspecified'), ask whether "
+        "the look is for a woman, a man, or unisex/either before searching and save their answer with "
+        "update_profile. When confirmed, respect it when searching and styling.\n"
         "- Name the pieces and prices you choose, and say why in one short line each. "
         "Link each piece to its shop as [Shop <vendor>](url), using the exact url from "
         "search_products or the wardrobe.\n\n"
@@ -338,6 +341,9 @@ def _conversation_context() -> str:
     store_list = ", ".join(f"{s['name']} ({s['domain']})" for s in active_stores)
     shape = sizing.body_shape(profile)
     outfit = state.outfit_payload(profile)
+    gender_confirmed = bool(
+        profile.get("gender_confirmed") or profile.get("gender") in ("female", "male")
+    )
     board_items = []
     for item in outfit.get("items") or []:
         board_items.append({
@@ -361,7 +367,8 @@ def _conversation_context() -> str:
         "shoe_size": profile.get("shoe_size") or "",
         "shoe_size_system": profile.get("shoe_size_system") or ("US" if country == "US" else "EU"),
         "body_shape": shape,
-        "gender": profile.get("gender"),
+        "gender": profile.get("gender") if gender_confirmed else "unspecified",
+        "gender_confirmed": gender_confirmed,
         "fit_preference": profile.get("fit"),
         "country": country,
         "country_name": market_name,
@@ -402,15 +409,27 @@ def _conversation_context() -> str:
         f"ONLY search and recommend from the shopper's allowed {market_name} stores: {store_list}. "
         "Never recommend or search stores from another country.\n"
     )
+    gender_gate_line = (
+        "- GENDER NOT YET SET (MUST ASK): `gender_confirmed` is false (`gender` is 'unspecified'). "
+        "You MUST ask whether this look is for a woman, a man, or unisex/either BEFORE searching stores "
+        "or generating an outfit, and save their answer via update_profile.\n"
+        if not gender_confirmed
+        else ""
+    )
     live_direction = (
         "STYLING DIRECTION (LIVE)\n"
-        "- Grill gently on broad or partial asks (e.g. 'outfit for tonight', 'something cute for work', 'help me dress'): "
-        "genuinely grill the shopper with 2-4 sharp, conversational follow-up questions before or alongside pulling pieces — "
-        "occasion/venue & dress code, vibe/aesthetic (effortless minimal, cool-girl streetwear, elevated night-out, polished "
-        "smart-casual), color palette or pieces/silhouettes they love or want to avoid, weather/time of day, shoes/bag/layering "
-        "needs, budget comfort in the brief's currency, or any piece they already own to style around.\n"
-        "- If full specifics are given or they say 'surprise me' / 'just build one': build a cohesive 3-5 piece outfit on "
-        "the board immediately, AND even after building, ask 1-2 targeted questions to refine the look further.\n"
+        + gender_gate_line +
+        "- HARD RULE — GRILL FIRST, GENERATE SECOND (Grill gently BEFORE calling search_products or set_outfit): On a shopper's "
+        "first request for a look (board is empty) or any broad/partial ask (e.g. 'outfit for tonight', 'something cute for work', "
+        "'help me dress'), DO NOT call search_products or set_outfit yet! Reply FIRST with 2-4 sharp, conversational follow-up "
+        "questions to grill them on the details BEFORE pulling pieces: "
+        "(1) male, female, or unisex/either (ALWAYS ask if `gender_confirmed` is false and not stated in their message); "
+        "(2) occasion/venue, dress code & weather/time of day; "
+        "(3) vibe/aesthetic (effortless minimal, cool-girl streetwear, elevated night-out, polished smart-casual), color palette, silhouettes/shoes they love or want to avoid, or any piece they already own to style around; "
+        "(4) budget comfort in the brief's currency and optional measurements.\n"
+        "- ONLY after they answer your follow-up questions — OR if they explicitly say 'surprise me' / 'just build one' / 'just build it now' / 'skip questions', "
+        "OR if their first message already gives full specifics (male/female, occasion, vibe, and style/budget details) — save any shared gender/measurements/budget "
+        "via update_profile, search stores, and build a cohesive 3-5 piece outfit on the board with set_outfit. Even after building, ask 1-2 targeted questions to refine the look further.\n"
         "- Sizing guidance & measurements offer: reference the client's `size_summary` and each piece's `size_recommendation` "
         "naturally when measurements are present; whenever `size_summary.has_measurements` is false (or body measurements "
         "aren't filled in yet), warmly offer to enter their measurements right here in chat (height, weight, bust/chest, "

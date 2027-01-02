@@ -23,6 +23,7 @@ DEFAULT_PROFILE = {
     "name": "",
     "unit": "cm",
     "gender": "neutral",       # female | male | neutral
+    "gender_confirmed": False,
     "height_cm": 165,
     "bust_cm": 86,
     "waist_cm": 68,
@@ -327,6 +328,12 @@ def load_profile() -> dict:
     if isinstance(stored, dict):
         profile.update({k: v for k, v in stored.items() if k in DEFAULT_PROFILE or k == "updated_at"})
     profile["country"] = normalize_country(profile.get("country"), fallback_country)
+    raw_gender = str(profile.get("gender") or "neutral").strip().lower()
+    profile["gender"] = raw_gender if raw_gender in ("female", "male", "neutral") else "neutral"
+    if isinstance(stored, dict) and "gender_confirmed" in stored:
+        profile["gender_confirmed"] = bool(stored.get("gender_confirmed"))
+    else:
+        profile["gender_confirmed"] = profile["gender"] in ("female", "male")
     raw_shoe = profile.get("shoe_size")
     profile["shoe_size"] = "" if raw_shoe is None else str(raw_shoe).strip()
     profile["shoe_size_system"] = normalize_shoe_system(profile.get("shoe_size_system"), profile["country"])
@@ -351,6 +358,13 @@ def save_profile(patch: dict) -> dict:
             continue
         if key == "country":
             profile[key] = normalize_country(value, previous_country)
+        elif key == "gender":
+            raw_gender = str(value or "neutral").strip().lower()
+            profile["gender"] = raw_gender if raw_gender in ("female", "male", "neutral") else "neutral"
+            if "gender_confirmed" not in patch:
+                profile["gender_confirmed"] = True
+        elif key == "gender_confirmed":
+            profile["gender_confirmed"] = bool(value)
         elif key == "shoe_size":
             profile[key] = "" if value is None else str(value).strip()
         elif key == "shoe_size_system":
