@@ -541,30 +541,16 @@ test("Stylist & prompt2bot include preferred_stores in prompts/context and suppo
   assert.deepEqual(clearedViaStylist.preferred_stores, []);
 });
 
-test("Frontend 4-step onboarding, post-onboarding editors, and Wardrobe preferred-store selector invariants", () => {
+test("Frontend Settings preferred-store editor and Wardrobe preferred-store selector invariants", () => {
   const __dirname = path.dirname(fileURLToPath(import.meta.url));
   const root = path.resolve(__dirname, "..");
   const html = fs.readFileSync(path.join(root, "app/index.html"), "utf8");
-  const onboardingJs = fs.readFileSync(path.join(root, "app/js/onboarding.js"), "utf8");
   const profileJs = fs.readFileSync(path.join(root, "app/js/profile.js"), "utf8");
   const settingsJs = fs.readFileSync(path.join(root, "app/js/settings.js"), "utf8");
   const wardrobeJs = fs.readFileSync(path.join(root, "app/js/wardrobe.js"), "utf8");
   const stateJs = fs.readFileSync(path.join(root, "app/js/state.js"), "utf8");
 
-  // Onboarding 4-step flow & store chips
-  assert.match(html, /data-ob-jump="4"/);
-  assert.match(html, /data-ob-step="4"/);
-  assert.match(html, /data-i18n="ob\.step4_eyebrow">Step 4 of 4</);
-  assert.match(html, /id="ob-stores-list"/);
-  assert.match(html, /id="ob-stores-clear"/);
-  assert.match(html, /id="ob-stores-note"/);
-  assert.doesNotMatch(html, /id="ob-stores-sub"/);
-  assert.match(onboardingJs, /const TOTAL_STEPS = 4/);
-  assert.match(onboardingJs, /preferred_stores:\s*\[\.\.\.draft\.preferred_stores\]/);
-  assert.match(onboardingJs, /draft\.preferred_stores = \[\]/);
-  assert.match(onboardingJs, /state\.country_stores/);
-
-  // Preferred stores live in Onboarding Step 4, Settings -> Shops, and Wardrobe filter (not duplicated in Fit & Sizes modal)
+  // Preferred stores live in Settings -> Shops and Wardrobe filter (not duplicated in Fit & Sizes modal)
   assert.doesNotMatch(html, /id="profile-stores"/);
   assert.doesNotMatch(html, /id="profile-stores-clear"/);
   assert.doesNotMatch(profileJs, /data-profile-store/);

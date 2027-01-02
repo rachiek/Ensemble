@@ -275,37 +275,37 @@ const PROMPT_CHIPS_BY_MARKET = {
     IL: [
       {
         label: "Tel Aviv night out · ₪450",
-        prompt: "Build me a Tel Aviv night-out outfit under ₪450 — effortless, sharp, not overdone.",
+        prompt: "Build a sharp, effortless Tel Aviv night-out outfit under ₪450.",
       },
       {
-        label: "Effortless brunch · ₪350",
-        prompt: "Put together an effortless Friday brunch look in breathable fabrics under ₪350.",
+        label: "Friday brunch · ₪350",
+        prompt: "Put together a breezy Friday brunch look under ₪350.",
       },
       {
         label: "Smart-casual office · ₪500",
-        prompt: "I need a smart-casual office outfit — polished, modern and comfortable under ₪500.",
+        prompt: "Build a polished, comfortable smart-casual office outfit under ₪500.",
       },
       {
         label: "Weekend casual · ₪350",
-        prompt: "Make me an easy weekend casual look mixing textures with one standout piece under ₪350.",
+        prompt: "Build a relaxed weekend look with one standout piece under ₪350.",
       },
     ],
     US: [
       {
         label: "Night out · $150",
-        prompt: "Build me a night-out outfit under $150 — effortless, sharp, not overdone.",
+        prompt: "Build a sharp, effortless night-out outfit under $150.",
       },
       {
         label: "Weekend brunch · $120",
-        prompt: "Put together an effortless weekend brunch look in breathable fabrics under $120.",
+        prompt: "Put together a breezy weekend brunch look under $120.",
       },
       {
         label: "Smart-casual office · $180",
-        prompt: "I need a smart-casual office outfit — polished, modern and comfortable under $180.",
+        prompt: "Build a polished, comfortable smart-casual office outfit under $180.",
       },
       {
-        label: "Effortless weekend · $120",
-        prompt: "Make me an easy weekend casual look mixing textures with one standout piece under $120.",
+        label: "Weekend casual · $120",
+        prompt: "Build a relaxed weekend look with one standout piece under $120.",
       },
     ],
   },
@@ -313,37 +313,37 @@ const PROMPT_CHIPS_BY_MARKET = {
     IL: [
       {
         label: "יציאה בתל אביב · \u2066₪450\u2069",
-        prompt: "בא לי לוק ליציאה בערב בתל אביב עד ₪450 — מדויק, קול ולא מתאמץ.",
+        prompt: "בא לי לוק מדויק ולא מתאמץ ליציאה בתל אביב עד ₪450.",
       },
       {
         label: "בראנץ׳ של שישי · \u2066₪350\u2069",
-        prompt: "תבנה לי לוק קליל לבראנץ׳ של שישי בבדים נושמים עד ₪350.",
+        prompt: "תבני לי לוק קליל לבראנץ׳ של שישי עד ₪350.",
       },
       {
         label: "סמארט-קז׳ואל למשרד · \u2066₪500\u2069",
-        prompt: "בא לי לוק סמארט-קז׳ואל למשרד — נקי, מודרני ונוח עד ₪500.",
+        prompt: "בא לי לוק סמארט-קז׳ואל נקי ונוח למשרד עד ₪500.",
       },
       {
         label: "קז׳ואל לסופ״ש · \u2066₪350\u2069",
-        prompt: "תרכיב לי לוק סופ״ש נינוח עם שילוב טקסטורות ופריט אחד שגונב את ההצגה, עד ₪350.",
+        prompt: "תרכיבי לי לוק סופ״ש נינוח עם פריט אחד בולט עד ₪350.",
       },
     ],
     US: [
       {
         label: "יציאה בערב · \u2066$150\u2069",
-        prompt: "בא לי לוק ליציאה בערב עד $150 — מדויק, קול ולא מתאמץ.",
+        prompt: "בא לי לוק מדויק ולא מתאמץ ליציאה בערב עד $150.",
       },
       {
         label: "בראנץ׳ בסופ״ש · \u2066$120\u2069",
-        prompt: "תבנה לי לוק קליל לבראנץ׳ בסופ״ש בבדים נושמים עד $120.",
+        prompt: "תבני לי לוק קליל לבראנץ׳ בסופ״ש עד $120.",
       },
       {
         label: "סמארט-קז׳ואל למשרד · \u2066$180\u2069",
-        prompt: "בא לי לוק סמארט-קז׳ואל למשרד — נקי, מודרני ונוח עד $180.",
+        prompt: "בא לי לוק סמארט-קז׳ואל נקי ונוח למשרד עד $180.",
       },
       {
         label: "קז׳ואל לסופ״ש · \u2066$120\u2069",
-        prompt: "תרכיב לי לוק סופ״ש נינוח עם שילוב טקסטורות ופריט אחד שגונב את ההצגה, עד $120.",
+        prompt: "תרכיבי לי לוק סופ״ש נינוח עם פריט אחד בולט עד $120.",
       },
     ],
   },
@@ -372,7 +372,7 @@ function renderPromptChips() {
 }
 
 function isEditingProfileModal() {
-  for (const id of ["modal-profile", "modal-budget", "modal-settings", "modal-onboarding"]) {
+  for (const id of ["modal-profile", "modal-budget", "modal-settings"]) {
     if (document.getElementById(id)?.classList.contains("is-open")) return true;
   }
   return false;

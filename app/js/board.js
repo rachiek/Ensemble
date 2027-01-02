@@ -435,10 +435,18 @@ async function deleteLook(lookId) {
 }
 
 const GHOST_SVG = `
-  <svg class="mannequin__ghost" viewBox="0 0 80 120" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true">
-    <path d="M30 10h20l-3 9c8 6 11 16 11 27 0 10-5 15-5 25l2 16c.3 3-2 5-5 5H30c-3 0-5.3-2-5-5l2-16c0-10-5-15-5-25 0-11 3-21 11-27l-3-9Z"/>
-    <path d="M40 92v16M32 113h16"/>
-    <path d="M34 38h12" stroke-dasharray="2 3"/>
+  <svg class="mannequin__ghost" viewBox="0 0 96 180" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <ellipse cx="48" cy="14" rx="7" ry="9"/>
+    <path d="M44 23v6M52 23v6"/>
+    <path d="M34 31c4-2 9-2 14-2s10 0 14 2"/>
+    <path d="M34 31c-4 1-7 4-8 10l-4 28c-.6 4-.8 8-.2 12l-2.3 9c-.6 2.5.4 4.8 2 5.2 1.5.4 2.8-.8 3.3-3l1.2-5.5 1.1 3.8c.5 1.6 1.8 2 2.7 1.2.8-.7.8-2 .4-3.5l-1.5-7.2c.6-4 1.6-10 2.8-18l2.5-15"/>
+    <path d="M62 31c4 1 7 4 8 10l4 28c.6 4 .8 8 .2 12l2.3 9c.6 2.5-.4 4.8-2 5.2-1.5.4-2.8-.8-3.3-3l-1.2-5.5-1.1 3.8c-.5 1.6-1.8 2-2.7 1.2-.8-.7-.8-2-.4-3.5l1.5-7.2c-.6-4-1.6-10-2.8-18l-2.5-15"/>
+    <path d="M34 48c1.5 9 2.5 16 1.5 23-1.2 8-4.5 13-4.5 21 0 5 1 9 2 14"/>
+    <path d="M62 48c-1.5 9-2.5 16-1.5 23 1.2 8 4.5 13 4.5 21 0 5-1 9-2 14"/>
+    <path d="M33 106l2.5 34c.5 8 1 16 1.2 24l-4.2 6.5c-1.2 1.8-.3 3.5 1.8 3.5h8.2c1.8 0 2.7-1.2 2.5-3l-.5-6.5c.3-9 1-20 1.8-32l1.7-22"/>
+    <path d="M63 106l-2.5 34c-.5 8-1 16-1.2 24l4.2 6.5c1.2 1.8.3 3.5-1.8 3.5h-8.2c-1.8 0-2.7-1.2-2.5-3l.5-6.5c-.3-9-1-20-1.8-32l-1.7-22"/>
+    <path d="M36 70h24" stroke-dasharray="2 3"/>
+    <path d="M26 175h44" stroke-opacity="0.35"/>
   </svg>`;
 
 function timeAgo(seconds) {

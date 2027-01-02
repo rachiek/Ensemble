@@ -11,7 +11,6 @@ import {
   switchLanguage,
   t,
 } from "./i18n.js";
-import { initOnboarding } from "./onboarding.js";
 import { initProfile } from "./profile.js";
 import { initSaved } from "./saved.js";
 import { initSettings } from "./settings.js";
@@ -136,7 +135,6 @@ async function boot() {
     updateModelBanner();
     document.body.dataset.mobile = "stylist";
     setView("stylist");
-    initOnboarding({ openStylist });
     if (urlLang && data.profile?.language !== urlLang) {
       switchLanguage(urlLang, { persist: true, notify: false });
     }

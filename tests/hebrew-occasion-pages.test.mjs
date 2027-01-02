@@ -10,7 +10,7 @@ import { COUNTRIES } from "../worker/store.js";
 import * as vendors from "../worker/vendors.js";
 import * as i18n from "../app/js/i18n.js";
 import * as chat from "../app/js/chat.js";
-import { shouldShowOnboarding } from "../app/js/onboarding.js";
+import { shouldAutoStartTour } from "../app/js/tour.js";
 import { state } from "../app/js/state.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -236,7 +236,7 @@ test("3. Every curated item is strictly from an Israeli store with allowed image
   }
 });
 
-test("4. Homepage links to Hebrew occasion pages and ?lang=he&prompt= deep-link skips onboarding & pre-fills without auto-sending", () => {
+test("4. Homepage links to Hebrew occasion pages and ?lang=he&prompt= deep-link skips auto-tour & pre-fills without auto-sending", () => {
   // Homepage static HTML exposes all 3 occasion pages for Googlebot
   for (const p of OCCASION_PATHS) {
     assert.ok(INDEX_HTML.includes(`href="${p}"`), `app/index.html missing internal link to ${p}`);
@@ -252,24 +252,24 @@ test("4. Homepage links to Hebrew occasion pages and ?lang=he&prompt= deep-link 
   assert.equal(chat.promptFromLocation(query), "לוק לחתונת גן");
   assert.equal(chat.promptFromLocation(""), "");
 
-  // Simulate browser globals for onboarding skip & chat prefill
+  // Simulate browser globals for tour skip & chat prefill
   const origWindow = globalThis.window;
   const origDocument = globalThis.document;
   const origOwner = state.owner;
-  const origProfile = state.profile;
 
   try {
     state.owner = false;
-    state.profile = { ...state.profile, onboarding_completed: false };
 
-    globalThis.window = { location: { pathname: "/", search: "" } };
-    assert.equal(shouldShowOnboarding(), true, "Normal new visitor sees onboarding");
-
-    globalThis.window = { location: { pathname: "/", search: query } };
     assert.equal(
-      shouldShowOnboarding(),
+      shouldAutoStartTour({ locationSearch: "", locationPathname: "/", navigatorObj: {}, storage: { getItem: () => null }, owner: false, hasOpenModal: false }),
+      true,
+      "Normal new visitor auto-starts site tour",
+    );
+
+    assert.equal(
+      shouldAutoStartTour({ locationSearch: query, locationPathname: "/", navigatorObj: {}, storage: { getItem: () => null }, owner: false, hasOpenModal: false }),
       false,
-      "Visitor arriving with ?prompt= must skip onboarding modal",
+      "Visitor arriving with ?prompt= must skip auto-starting site tour",
     );
 
     let focused = false;
@@ -294,6 +294,5 @@ test("4. Homepage links to Hebrew occasion pages and ?lang=he&prompt= deep-link 
     globalThis.window = origWindow;
     globalThis.document = origDocument;
     state.owner = origOwner;
-    state.profile = origProfile;
   }
 });

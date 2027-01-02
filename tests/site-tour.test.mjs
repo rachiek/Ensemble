@@ -37,7 +37,7 @@ function createMemoryStorage(initial = {}) {
   };
 }
 
-test("1. shouldAutoStartTour enforces all suppression guards (?__monitor=1, webdriver, ?look=, ?prompt=, ens_tour_done, owner, open modal)", () => {
+test("1. shouldAutoStartTour enforces all suppression guards (?__monitor=1, ?tour=0, ?tour=1, webdriver, ?look=, ?prompt=, ens_tour_done, owner, open modal)", () => {
   const cleanStorage = createMemoryStorage();
   const base = {
     locationSearch: "",
@@ -52,6 +52,20 @@ test("1. shouldAutoStartTour enforces all suppression guards (?__monitor=1, webd
 
   // ?__monitor=1
   assert.equal(shouldAutoStartTour({ ...base, locationSearch: "?__monitor=1" }), false);
+  // ?tour=0 suppresses tour
+  assert.equal(shouldAutoStartTour({ ...base, locationSearch: "?tour=0" }), false);
+  // ?tour=1 forces tour even if ens_tour_done or owner is set (still blocked by __monitor=1 or open modal)
+  assert.equal(
+    shouldAutoStartTour({
+      ...base,
+      locationSearch: "?tour=1",
+      storage: createMemoryStorage({ [TOUR_STORAGE_KEY]: "1" }),
+      owner: true,
+    }),
+    true,
+  );
+  assert.equal(shouldAutoStartTour({ ...base, locationSearch: "?tour=1&__monitor=1" }), false);
+  assert.equal(shouldAutoStartTour({ ...base, locationSearch: "?tour=1", hasOpenModal: true }), false);
   // navigator.webdriver
   assert.equal(shouldAutoStartTour({ ...base, navigatorObj: { webdriver: true } }), false);
   // ?look= deep link & /look/:id path
@@ -69,7 +83,7 @@ test("1. shouldAutoStartTour enforces all suppression guards (?__monitor=1, webd
   );
   // owner session
   assert.equal(shouldAutoStartTour({ ...base, owner: true }), false);
-  // open modal (#modal-onboarding, etc.)
+  // open modal
   assert.equal(shouldAutoStartTour({ ...base, hasOpenModal: true }), false);
 });
 
@@ -195,15 +209,16 @@ test("4. HTML, JS, and CSS wire tour replay buttons and prominent main action co
   const html = fs.readFileSync(path.join(root, "app/index.html"), "utf8");
   const css = fs.readFileSync(path.join(root, "app/css/styles.css"), "utf8");
   const mainJs = fs.readFileSync(path.join(root, "app/js/main.js"), "utf8");
-  const onboardingJs = fs.readFileSync(path.join(root, "app/js/onboarding.js"), "utf8");
+  const tourJs = fs.readFileSync(path.join(root, "app/js/tour.js"), "utf8");
 
   // Header & Settings replay triggers exist in HTML
   assert.match(html, /id="btn-tour"[^>]*class="tour-chip"/);
   assert.match(html, /id="btn-settings-tour"/);
 
-  // Main & onboarding wiring
+  // Main & direct auto-start wiring (no onboarding dependency)
   assert.match(mainJs, /initTour\(/);
-  assert.match(onboardingJs, /ensemble:onboarding-done/);
+  assert.doesNotMatch(tourJs, /ensemble:onboarding-done/);
+  assert.match(tourJs, /setTimeout\([\s\S]*?maybeAutoStartTour/);
 
   // Upgraded controls have icons + data-i18n on inner spans (never wiped by applyDocumentLanguage)
   assert.match(html, /data-board-view="cards"[\s\S]*?<svg[\s\S]*?data-i18n="board\.view_cards"/);

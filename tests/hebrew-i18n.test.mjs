@@ -441,13 +441,7 @@ test("5. Frontend i18n completeness, RTL/LTR HTML wiring, Hebrew fonts, and CSS 
   assert.match(html, /localStorage\.getItem\("ens_lang"\)/);
   assert.match(html, /id="btn-lang-toggle"/);
   assert.match(html, /id="language-switch"/);
-  assert.match(html, /data-ob-lang="he"/);
-  assert.match(html, /data-ob-lang="en"/);
-
-  // Onboarding defaults to English and never forces Hebrew on country switch
-  const onboardingJs = fs.readFileSync(path.join(root, "app/js/onboarding.js"), "utf8");
-  assert.match(onboardingJs, /language:\s*"en"/);
-  assert.doesNotMatch(onboardingJs, /selectLanguage\(code === "US" \? "en" : "he"/);
+  assert.doesNotMatch(html, /data-ob-lang=/);
 
   // CSS includes [dir="rtl"] editorial Hebrew font stack (Cormorant Garamond first + Noto Serif Hebrew, DM Sans first + Assistant),
   // disables synthetic RTL italics, and keeps directional overrides + bidi isolation
@@ -501,8 +495,6 @@ test("5. Frontend i18n completeness, RTL/LTR HTML wiring, Hebrew fonts, and CSS 
   assert.equal(i18n.t("wardrobe.empty_title", {}, "he"), "עדיין לא חיפשת");
   assert.doesNotMatch(i18n.TRANSLATIONS.en["plans.early_body"], /\{mannequins\}|\{messages\}/);
   assert.doesNotMatch(i18n.TRANSLATIONS.he["plans.early_body"], /\{mannequins\}|\{messages\}/);
-  for (let i = 1; i <= 4; i += 1) {
-    assert.equal(i18n.t(`ob.step${i}_eyebrow`, {}, "en"), `Step ${i} of 4`);
-    assert.equal(i18n.t(`ob.step${i}_eyebrow`, {}, "he"), `שלב ${i} מתוך 4`);
-  }
+  assert.equal(Object.keys(i18n.TRANSLATIONS.en).some((k) => k.startsWith("ob.")), false);
+  assert.equal(Object.keys(i18n.TRANSLATIONS.he).some((k) => k.startsWith("ob.")), false);
 });

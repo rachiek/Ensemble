@@ -73,30 +73,32 @@ def build_prompt(items: List[dict]) -> str:
     categories = {str(item.get("category") or "other") for item in items}
     staging = []
     if "shoes" in categories:
-        staging.append("place the shoes side by side on the floor at the base of the stand")
+        staging.append("dress the mannequin's feet in the shoes so both shoes are clearly visible")
     if "bag" in categories:
-        staging.append("hang the bag from the stand's shoulder")
+        staging.append("hang the bag naturally from the mannequin's shoulder or hold it in its hand")
     small = [item for item in items if item.get("category") == "accessory"]
     if small:
-        staging.append("rest the small accessories on a low plinth beside the form")
+        staging.append("style the small accessories naturally on the mannequin or rest them on a low plinth beside it")
 
     return (
         "A single, photorealistic studio look-book photograph of one outfit on a mannequin. "
-        "The mannequin is a headless, featureless, full-body dress form in matte ivory on a slim "
-        "brushed-steel stand, standing on a pale warm-grey seamless studio floor with a soft shadow.\n\n"
+        "The mannequin is a headless, featureless, full-body fashion mannequin in matte ivory "
+        "with sculpted arms, hands, legs, and feet, standing naturally on a pale warm-grey seamless "
+        "studio floor with a soft shadow (supported discreetly by a slim brushed-steel base if needed).\n\n"
         "Dress it in exactly these pieces, taken from the reference product photos:\n"
         f"{references}\n\n"
         "Rules:\n"
-        "- Use only the garments in the references. Ignore every other item, body, hand, background "
+        "- Use only the garments in the references. Ignore every other item, human body, background "
         "and person in those photos; extract only the product itself.\n"
         "- Keep each garment's colour, print, fabric, logo-free surface and silhouette faithful to "
         "its reference. Do not restyle, recolour or invent details.\n"
         "- Layer them the way they would be worn: bottoms first, tops over waistbands, outerwear on "
         "top. Every listed piece must be visible.\n"
         + ("- " + "; ".join(staging).capitalize() + ".\n" if staging else "")
-        + "- Straight-on full-body front view, centred, nothing cropped, camera at chest height, "
-        "portrait 4:5 framing with generous space above and below.\n"
-        "- No human model, no face, no hands, no text, no watermark, no collage, no flat lay, "
+        + "- Straight-on full-body head-to-toe front view, centred, nothing cropped, camera at chest height, "
+        "portrait 4:5 framing with generous space above and below so the mannequin's arms, hands, legs, "
+        "and feet or shoes are completely visible.\n"
+        "- No human model, no real skin, no face, no text, no watermark, no collage, no flat lay, "
         "no extra clothing, no extra accessories.\n"
         "The result must look like a real photograph from a fashion e-commerce look book."
     )

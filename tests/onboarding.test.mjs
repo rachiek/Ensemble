@@ -429,59 +429,38 @@ test("worker/stylist.js and worker/prompt2bot.js include age_range and style_vib
   assert.match(staticP, /never re-ask/i);
 });
 
-test("Frontend onboarding modal and editable profile surface invariants", () => {
+test("Onboarding modal is removed and site tour auto-starts directly while profile surface stays editable", () => {
   const __dirname = path.dirname(fileURLToPath(import.meta.url));
   const root = path.resolve(__dirname, "..");
   const html = fs.readFileSync(path.join(root, "app/index.html"), "utf8");
-  const onboardingJs = fs.readFileSync(path.join(root, "app/js/onboarding.js"), "utf8");
+  const css = fs.readFileSync(path.join(root, "app/css/styles.css"), "utf8");
+  const i18nJs = fs.readFileSync(path.join(root, "app/js/i18n.js"), "utf8");
   const profileJs = fs.readFileSync(path.join(root, "app/js/profile.js"), "utf8");
   const mainJs = fs.readFileSync(path.join(root, "app/js/main.js"), "utf8");
   const chatJs = fs.readFileSync(path.join(root, "app/js/chat.js"), "utf8");
+  const tourJs = fs.readFileSync(path.join(root, "app/js/tour.js"), "utf8");
 
-  // 4-step onboarding modal markup
-  assert.match(html, /id="modal-onboarding"/);
-  assert.match(html, /data-ob-step="1"/);
-  assert.match(html, /data-ob-step="2"/);
-  assert.match(html, /data-ob-step="3"/);
-  assert.match(html, /data-ob-step="4"/);
-  assert.match(html, /id="ob-stores-list"/);
-  assert.match(html, /id="ob-stores-clear"/);
+  // Onboarding file, modal, CSS, and i18n keys are completely removed
+  assert.equal(fs.existsSync(path.join(root, "app/js/onboarding.js")), false);
+  assert.doesNotMatch(html, /id="modal-onboarding"/);
+  assert.doesNotMatch(html, /data-ob-step/);
+  assert.doesNotMatch(css, /\.modal--onboarding|\.onboarding-card|\.ob-step/);
+  assert.doesNotMatch(i18nJs, /"ob\./);
+  assert.doesNotMatch(mainJs, /initOnboarding|onboarding\.js/);
+  assert.doesNotMatch(chatJs, /modal-onboarding/);
+  assert.doesNotMatch(tourJs, /ensemble:onboarding-done/);
+
+  // Tour auto-starts directly in initTour() with a short layout-settle delay
+  assert.match(mainJs, /initTour\(/);
+  assert.match(tourJs, /setTimeout\([\s\S]*?maybeAutoStartTour/);
+
+  // Editable Sizing modal & Settings still support age_range, style_vibes, and preferred stores
   assert.doesNotMatch(html, /id="profile-stores"/);
   assert.match(html, /id="settings-preferred-stores"/);
-  assert.match(html, /data-ob-country="IL"/);
-  assert.match(html, /data-ob-country="US"/);
-  assert.match(html, /data-ob-gender="female"/);
-  assert.match(html, /data-ob-gender="male"/);
-  assert.match(html, /data-ob-gender="neutral"/);
-  for (const age of ["18-24", "25-34", "35-44", "45+"]) {
-    assert.match(html, new RegExp(`data-ob-age="${age.replace("+", "\\+")}"`));
-  }
-  assert.match(html, /data-ob-shoe-sys="EU"/);
-  assert.match(html, /data-ob-shoe-sys="US"/);
-  for (const fit of ["fitted", "regular", "relaxed"]) {
-    assert.match(html, new RegExp(`data-ob-fit="${fit}"`));
-  }
-  for (const m of ["height_cm", "bust_cm", "waist_cm", "hips_cm"]) {
-    assert.match(html, new RegExp(`data-ob-measure="${m}"`));
-  }
-  for (const vibe of ["Everyday", "Smart", "Night out", "Minimalist", "Streetwear"]) {
-    assert.match(html, new RegExp(`data-ob-vibe="${vibe}"`));
-    assert.match(html, new RegExp(`data-profile-vibe="${vibe}"`));
-  }
-  assert.match(html, /id="ob-skip"[^>]*>Skip for now</);
-
-  // Gating, persistence & stylist focus
-  assert.match(onboardingJs, /ens_onboarding_done/);
-  assert.match(onboardingJs, /!state\.owner/);
-  assert.match(onboardingJs, /onboarding_completed === false/);
-  assert.match(onboardingJs, /onboarding_completed:\s*true/);
-  assert.match(mainJs, /initOnboarding\(\{\s*openStylist\s*\}\)/);
-  assert.match(mainJs, /setMobileTab\("stylist"\)/);
-  assert.match(mainJs, /getElementById\("chat-input"\)/);
-
-  // Editable Sizing modal supports age_range and style_vibes
   assert.match(html, /data-profile="age_range"/);
   assert.match(profileJs, /data-profile="age_range"/);
   assert.match(profileJs, /style_vibes/);
-  assert.match(chatJs, /modal-onboarding/);
+  for (const vibe of ["Everyday", "Smart", "Night out", "Minimalist", "Streetwear"]) {
+    assert.match(html, new RegExp(`data-profile-vibe="${vibe}"`));
+  }
 });

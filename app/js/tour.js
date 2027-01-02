@@ -66,6 +66,14 @@ let navHandlers = {
 let previousView = "stylist";
 let previousMobileTab = "stylist";
 let repositionRaf = 0;
+let autoStartTimer = null;
+
+function clearAutoStartTimer() {
+  if (autoStartTimer !== null) {
+    clearTimeout(autoStartTimer);
+    autoStartTimer = null;
+  }
+}
 
 function readStorage(storage) {
   try {
@@ -93,28 +101,42 @@ export function shouldAutoStartTour({
   owner = null,
   hasOpenModal = null,
 } = {}) {
-  const isOwner = owner !== null ? Boolean(owner) : Boolean(state.owner);
-  if (isOwner) return false;
-
-  const nav = navigatorObj !== null ? navigatorObj : typeof navigator !== "undefined" ? navigator : null;
-  if (nav && nav.webdriver) return false;
-
   const search =
     locationSearch !== null
       ? String(locationSearch)
       : typeof window !== "undefined"
         ? window.location.search || ""
         : "";
+  let forcedTour = false;
   try {
     const params = new URLSearchParams(search);
     if (params.has("__monitor") && params.get("__monitor") !== "0" && params.get("__monitor") !== "false") {
       return false;
     }
-    if (params.get("look")) return false;
-    if (params.get("prompt")) return false;
+    const tourParam = params.get("tour");
+    if (tourParam === "0" || tourParam === "false") return false;
+    if (tourParam === "1" || tourParam === "true") forcedTour = true;
+    if (!forcedTour) {
+      if (params.get("look")) return false;
+      if (params.get("prompt")) return false;
+    }
   } catch {
     /* ignore malformed search */
   }
+
+  const modalOpen =
+    hasOpenModal !== null
+      ? Boolean(hasOpenModal)
+      : typeof document !== "undefined" && Boolean(document.querySelector(".modal.is-open"));
+  if (modalOpen) return false;
+
+  if (forcedTour) return true;
+
+  const isOwner = owner !== null ? Boolean(owner) : Boolean(state.owner);
+  if (isOwner) return false;
+
+  const nav = navigatorObj !== null ? navigatorObj : typeof navigator !== "undefined" ? navigator : null;
+  if (nav && nav.webdriver) return false;
 
   if (locationSearch === null && locationPathname === null) {
     if (sharedLookIdFromLocation()) return false;
@@ -125,12 +147,6 @@ export function shouldAutoStartTour({
   }
 
   if (readStorage(storage)) return false;
-
-  const modalOpen =
-    hasOpenModal !== null
-      ? Boolean(hasOpenModal)
-      : typeof document !== "undefined" && Boolean(document.querySelector(".modal.is-open"));
-  if (modalOpen) return false;
 
   return true;
 }
@@ -358,6 +374,7 @@ function renderStep() {
 }
 
 export function startTour({ startIndex = 0 } = {}) {
+  clearAutoStartTimer();
   if (typeof document !== "undefined") {
     document.querySelectorAll(".modal.is-open").forEach((modal) => closeModal(modal));
   }
@@ -380,6 +397,7 @@ export function startTour({ startIndex = 0 } = {}) {
 }
 
 export function closeTour({ markDone = true, restoreView = true } = {}) {
+  clearAutoStartTimer();
   if (markDone) markTourDone();
   active = false;
   if (typeof document !== "undefined") {
@@ -488,9 +506,20 @@ export function initTour({ setView, setMobileTab, openStylist, openLookBoard } =
   if (typeof window !== "undefined") {
     window.addEventListener("resize", schedulePosition);
     window.addEventListener("scroll", schedulePosition, true);
-    window.addEventListener("ensemble:onboarding-done", () => maybeAutoStartTour());
   }
   onChange(() => {
     if (active) renderStep();
   });
+
+  if (typeof window !== "undefined" && typeof document !== "undefined") {
+    const initialSearch = window.location?.search || "";
+    const initialPathname = window.location?.pathname || "";
+    if (shouldAutoStartTour({ locationSearch: initialSearch, locationPathname: initialPathname })) {
+      clearAutoStartTimer();
+      autoStartTimer = setTimeout(() => {
+        autoStartTimer = null;
+        maybeAutoStartTour({ locationSearch: initialSearch, locationPathname: initialPathname });
+      }, 380);
+    }
+  }
 }
