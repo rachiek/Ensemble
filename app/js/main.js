@@ -17,6 +17,7 @@ import { initSaved } from "./saved.js";
 import { initSettings } from "./settings.js";
 import { initShare, openSharedLookFromUrl, sharedLookIdFromLocation } from "./share.js";
 import { hydrate, onChange, state } from "./state.js";
+import { initTour } from "./tour.js";
 import { initWardrobe } from "./wardrobe.js";
 
 function updateModelBanner() {
@@ -126,6 +127,7 @@ async function boot() {
     initProfile();
     initSettings();
     initShare({ openStylist, openLookBoard });
+    initTour({ setView, setMobileTab, openStylist, openLookBoard });
 
     onChange(() => {
       updateModelBanner();

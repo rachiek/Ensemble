@@ -60,14 +60,38 @@
   </div>
 
   <nav class="viewnav" aria-label="Views" data-i18n-aria="nav.views_aria">
-    <button class="viewnav__btn is-active" data-view="stylist" data-i18n="nav.stylist">Stylist</button>
-    <button class="viewnav__btn" data-view="wardrobe" data-i18n="nav.wardrobe">Wardrobe</button>
-    <button class="viewnav__btn" data-view="saved"><span data-i18n="nav.saved">Wishlist</span> <span class="viewnav__count" id="saved-nav-count" hidden>0</span></button>
+    <button class="viewnav__btn is-active" data-view="stylist">
+      <svg class="nav-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/>
+      </svg>
+      <span data-i18n="nav.stylist">Stylist</span>
+    </button>
+    <button class="viewnav__btn" data-view="wardrobe">
+      <svg class="nav-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M6 8h12l-1 12H7L6 8z"/>
+        <path d="M9 8V6a3 3 0 0 1 6 0v2"/>
+      </svg>
+      <span data-i18n="nav.wardrobe">Wardrobe</span>
+    </button>
+    <button class="viewnav__btn" data-view="saved">
+      <svg class="nav-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M20.8 7.6a5 5 0 0 0-7.1 0L12 9.3l-1.7-1.7a5 5 0 0 0-7.1 7.1l1.7 1.7L12 21l7.1-4.6 1.7-1.7a5 5 0 0 0 0-7.1z"/>
+      </svg>
+      <span data-i18n="nav.saved">Wishlist</span>
+      <span class="viewnav__count" id="saved-nav-count" hidden>0</span>
+    </button>
   </nav>
 
   <div class="masthead__tools">
     <button id="btn-lang-toggle" type="button" class="lang-toggle" aria-label="Switch language" aria-pressed="false" title="Switch language (עברית / English)">
       <span data-lang-opt="he">עב</span><span class="lang-toggle__sep" aria-hidden="true">/</span><span data-lang-opt="en" class="is-active">EN</span>
+    </button>
+    <button id="btn-tour" type="button" class="tour-chip" title="Take a quick tour of Ensemble" data-i18n-title="header.tour_title" data-i18n-aria="header.tour_title">
+      <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="9"/>
+        <polygon points="16.2 7.8 14.1 14.1 7.8 16.2 9.9 9.9 16.2 7.8"/>
+      </svg>
+      <span class="tour-chip__label" data-i18n="header.tour">Tour</span>
     </button>
     <button id="btn-header-pro" type="button" class="pro-chip" title="Upgrade to Ensemble Pro">
       <span class="pro-chip__mark" aria-hidden="true">✦</span>
@@ -77,12 +101,21 @@
       <span class="budget-chip__label" data-i18n="header.budget_label">Budget</span>
       <span class="budget-chip__value" id="budget-chip-value">—</span>
     </button>
-    <button id="btn-profile" class="btn btn--line btn--profile" title="Measurements, fit &amp; style notes" data-i18n="header.fit_sizes" data-i18n-title="header.fit_sizes_title">Fit &amp; Sizes</button>
+    <button id="btn-profile" class="btn btn--line btn--profile" title="Measurements, fit &amp; style notes" data-i18n-title="header.fit_sizes_title">
+      <svg class="btn__ico" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M4 20L20 4"/>
+        <path d="M14 4h6v6"/>
+        <path d="M9 9l2 2"/>
+        <path d="M13 5l2 2"/>
+        <path d="M5 13l2 2"/>
+      </svg>
+      <span data-i18n="header.fit_sizes">Fit &amp; Sizes</span>
+    </button>
     <button id="btn-header-account" type="button" class="account-chip" title="Sign in or create an account">
       <span class="account-chip__avatar is-hidden" id="btn-header-account-avatar" aria-hidden="true"></span>
       <span class="account-chip__label" id="btn-header-account-label" data-i18n="header.sign_in">Sign in</span>
     </button>
-    <button id="btn-settings" class="icon-btn" aria-label="Settings" title="Settings" data-i18n-aria="header.settings_title" data-i18n-title="header.settings_title">
+    <button id="btn-settings" class="icon-btn icon-btn--header" aria-label="Settings" title="Settings" data-i18n-aria="header.settings_title" data-i18n-title="header.settings_title">
       <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4">
         <circle cx="12" cy="12" r="3.2"/>
         <path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09A1.7 1.7 0 0 0 9 19.36a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.64 15a1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.64 9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.64a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.55 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.36 9v.09a1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1z"/>
@@ -217,8 +250,23 @@
       </div>
       <div class="look-head__tools">
         <div class="board-toggle" role="group" aria-label="Board view" data-i18n-aria="board.view_aria">
-          <button type="button" data-board-view="cards" data-i18n="board.view_cards">Cards</button>
-          <button type="button" data-board-view="mannequin" data-i18n="board.view_mannequin">Mannequin</button>
+          <button type="button" data-board-view="cards">
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3" y="3" width="7.5" height="8.5" rx="1"/>
+              <rect x="13.5" y="3" width="7.5" height="8.5" rx="1"/>
+              <rect x="3" y="14" width="7.5" height="7" rx="1"/>
+              <rect x="13.5" y="14" width="7.5" height="7" rx="1"/>
+            </svg>
+            <span data-i18n="board.view_cards">Cards</span>
+          </button>
+          <button type="button" data-board-view="mannequin">
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="5.5" r="2.5"/>
+              <path d="M8.5 11.5L10 9.5h4l1.5 2"/>
+              <path d="M9.5 10l-1.5 11h8L14.5 10"/>
+            </svg>
+            <span data-i18n="board.view_mannequin">Mannequin</span>
+          </button>
         </div>
         <div class="harmony harmony--empty" id="harmony">
           <span class="harmony__score" id="harmony-score">—</span>
@@ -266,33 +314,77 @@
 
       <details class="size-disclosure" id="size-block">
         <summary class="size-disclosure__summary">
-          <span class="meta-label"><span data-i18n="board.size_notes">Size notes</span> <span id="size-notes-count"></span></span>
+          <span class="size-disclosure__lead">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3 17l14-14 4 4-14 14H3v-4z"/>
+              <path d="M12 8l2 2"/>
+              <path d="M9 11l2 2"/>
+            </svg>
+            <span class="meta-label"><span data-i18n="board.size_notes">Size notes</span> <span id="size-notes-count"></span></span>
+          </span>
           <span class="size-disclosure__chevron" aria-hidden="true"></span>
         </summary>
         <div id="size-list" class="size-list"><p class="muted" data-i18n="board.empty_sizes">Add pieces to see size matches from your measurements.</p></div>
       </details>
 
       <div class="look-actions">
-        <button class="btn btn--primary" id="btn-save-look" type="button" data-i18n="board.save_look">Save look</button>
-        <button class="btn btn--line btn--share" id="btn-share-look" type="button" disabled title="Share outfit" data-i18n-title="board.share_look_title">
-          <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <button class="btn btn--primary btn--icon" id="btn-save-look" type="button">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/>
+          </svg>
+          <span data-i18n="board.save_look">Save look</span>
+        </button>
+        <button class="btn btn--line btn--share btn--icon" id="btn-share-look" type="button" disabled title="Share outfit" data-i18n-title="board.share_look_title">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7"/>
             <polyline points="16 6 12 2 8 6"/>
             <line x1="12" y1="2" x2="12" y2="15"/>
           </svg>
           <span data-i18n="board.share_look">Share</span>
         </button>
-        <button class="btn btn--line" id="btn-clear-look" type="button" data-i18n="board.clear">Clear</button>
+        <button class="btn btn--line btn--icon btn--clear" id="btn-clear-look" type="button">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 6h18"/>
+            <path d="M8 6V4h8v2"/>
+            <path d="M19 6l-1 14H6L5 6"/>
+          </svg>
+          <span data-i18n="board.clear">Clear</span>
+        </button>
       </div>
     </div>
   </section>
 </main>
 
 <nav class="mobilenav" aria-label="Mobile navigation" data-i18n-aria="nav.mobile_aria">
-  <button class="mobilenav__btn is-active" data-mobile="stylist" data-i18n="nav.stylist">Stylist</button>
-  <button class="mobilenav__btn" data-mobile="look"><span data-i18n="nav.look">Look</span> <span class="viewnav__count" id="mobile-look-count" hidden>0</span></button>
-  <button class="mobilenav__btn" data-mobile="wardrobe" data-i18n="nav.wardrobe">Wardrobe</button>
-  <button class="mobilenav__btn" data-mobile="saved" data-i18n="nav.saved">Wishlist</button>
+  <button class="mobilenav__btn is-active" data-mobile="stylist">
+    <svg class="mobilenav__ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/>
+    </svg>
+    <span class="mobilenav__label" data-i18n="nav.stylist">Stylist</span>
+  </button>
+  <button class="mobilenav__btn" data-mobile="look">
+    <span class="mobilenav__ico-wrap">
+      <svg class="mobilenav__ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <rect x="4" y="3" width="16" height="18" rx="2"/>
+        <path d="M9 8h6M9 12h6M9 16h4"/>
+      </svg>
+      <span class="viewnav__count" id="mobile-look-count" hidden>0</span>
+    </span>
+    <span class="mobilenav__label" data-i18n="nav.look">Look</span>
+  </button>
+  <button class="mobilenav__btn" data-mobile="wardrobe">
+    <svg class="mobilenav__ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M6 8h12l-1 12H7L6 8z"/>
+      <path d="M9 8V6a3 3 0 0 1 6 0v2"/>
+    </svg>
+    <span class="mobilenav__label" data-i18n="nav.wardrobe">Wardrobe</span>
+  </button>
+  <button class="mobilenav__btn" data-mobile="saved">
+    <svg class="mobilenav__ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M20.8 7.6a5 5 0 0 0-7.1 0L12 9.3l-1.7-1.7a5 5 0 0 0-7.1 7.1l1.7 1.7L12 21l7.1-4.6 1.7-1.7a5 5 0 0 0 0-7.1z"/>
+    </svg>
+    <span class="mobilenav__label" data-i18n="nav.saved">Wishlist</span>
+  </button>
 </nav>
 
 <!-- PROFILE / FIT & SIZES MODAL -->
@@ -490,6 +582,19 @@
               <button type="button" class="btn btn--line btn--sm" id="btn-settings-open-auth" data-i18n="settings.account_signin_btn">Sign in</button>
               <button type="button" class="text-link text-link--danger is-hidden" id="btn-settings-signout" data-i18n="settings.account_signout_btn">Sign out</button>
             </div>
+          </div>
+        </div>
+
+        <div class="settings-divider"></div>
+
+        <div class="settings-section" id="settings-tour-section">
+          <span class="meta-label" data-i18n="settings.tour_label">Site tour</span>
+          <div class="settings-plan-card">
+            <div class="settings-plan-card__info">
+              <strong data-i18n="settings.tour_title">Quick walkthrough</strong>
+              <span data-i18n="settings.tour_sub">See how the AI stylist, mannequin preview, store search, and fit guide work together.</span>
+            </div>
+            <button type="button" class="btn btn--line btn--sm" id="btn-settings-tour" data-i18n="settings.tour_btn">Replay tour</button>
           </div>
         </div>
       </div>

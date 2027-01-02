@@ -55,6 +55,16 @@ let langTouched = false;
 let busy = false;
 let onDoneNavigate = null;
 
+function notifyOnboardingDone() {
+  if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") {
+    try {
+      window.dispatchEvent(new CustomEvent("ensemble:onboarding-done"));
+    } catch {
+      /* ignore in minimal stubs */
+    }
+  }
+}
+
 const draft = {
   country: "IL",
   language: "en",
@@ -454,6 +464,7 @@ async function skipOnboarding() {
   markDoneInStorage();
   closeModal("modal-onboarding");
   if (typeof onDoneNavigate === "function") onDoneNavigate();
+  setTimeout(notifyOnboardingDone, 320);
   beginProfileEdit();
   try {
     const result = await api.saveProfile({
@@ -500,6 +511,7 @@ async function completeOnboarding() {
     closeModal("modal-onboarding");
     if (typeof onDoneNavigate === "function") onDoneNavigate();
     toast(t("ob.ready_toast"));
+    setTimeout(notifyOnboardingDone, 360);
   } catch (error) {
     toast(error.message || t("ob.save_error_toast"), true);
   } finally {
