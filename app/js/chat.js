@@ -21,6 +21,94 @@ let syncAgain = false;
 let syncTimers = [];
 let chatLimitNotice = "";
 let p2bState = p2bSnapshot();
+let mobileKeyboardBound = false;
+
+function isCoarseOrMobile() {
+  if (typeof window === "undefined") return false;
+  return Boolean(
+    window.matchMedia?.("(pointer: coarse)")?.matches || window.innerWidth <= 880,
+  );
+}
+
+function isTextInputElement(el) {
+  if (!el || !el.tagName) return false;
+  const tag = String(el.tagName).toUpperCase();
+  if (tag === "TEXTAREA") return true;
+  if (tag === "INPUT") {
+    const type = String(el.type || "text").toLowerCase();
+    return !["checkbox", "radio", "button", "submit", "reset", "file", "range", "color"].includes(type);
+  }
+  return false;
+}
+
+function scrollChatToBottom(smooth = false) {
+  const scroll = document.getElementById("chat-scroll");
+  if (!scroll) return;
+  if (smooth && typeof scroll.scrollTo === "function") {
+    try {
+      scroll.scrollTo({ top: scroll.scrollHeight, behavior: "smooth" });
+      return;
+    } catch {
+      /* fall back to direct assignment */
+    }
+  }
+  scroll.scrollTop = scroll.scrollHeight;
+}
+
+function updateMobileKeyboardState() {
+  if (typeof window === "undefined" || typeof document === "undefined") return false;
+  const isMobile = window.innerWidth <= 880;
+  const active = document.activeElement;
+  const inputFocused = isTextInputElement(active);
+  const vv = window.visualViewport;
+  const viewportShrank = Boolean(
+    vv && Number(window.innerHeight) > 0 && vv.height < window.innerHeight * 0.78,
+  );
+  const keyboardOpen = isMobile && inputFocused && viewportShrank;
+  document.body?.classList?.toggle("keyboard-open", keyboardOpen);
+  return keyboardOpen;
+}
+
+function initMobileKeyboardHandling(input) {
+  if (mobileKeyboardBound || typeof window === "undefined" || typeof document === "undefined") return;
+  mobileKeyboardBound = true;
+
+  const scheduleScroll = () => {
+    if (window.innerWidth > 880) return;
+    if (typeof requestAnimationFrame === "function") {
+      requestAnimationFrame(() => scrollChatToBottom(true));
+    } else {
+      scrollChatToBottom(true);
+    }
+  };
+
+  input?.addEventListener("focus", () => {
+    updateMobileKeyboardState();
+    scheduleScroll();
+  });
+
+  input?.addEventListener("blur", () => {
+    setTimeout(updateMobileKeyboardState, 50);
+  });
+
+  document.addEventListener("focusin", () => {
+    updateMobileKeyboardState();
+  });
+
+  document.addEventListener("focusout", () => {
+    setTimeout(updateMobileKeyboardState, 50);
+  });
+
+  const vv = window.visualViewport;
+  if (vv && typeof vv.addEventListener === "function") {
+    vv.addEventListener("resize", () => {
+      updateMobileKeyboardState();
+      if (window.innerWidth <= 880 && document.activeElement === input) {
+        scheduleScroll();
+      }
+    });
+  }
+}
 
 function clearSyncTimers() {
   for (const timer of syncTimers) clearTimeout(timer);
@@ -470,7 +558,12 @@ async function sendWithP2b(content, input) {
     busy = false;
     if (sendButton) sendButton.disabled = false;
     updateTyping();
-    document.getElementById("chat-input")?.focus();
+    const chatInput = document.getElementById("chat-input");
+    if (!isCoarseOrMobile()) {
+      chatInput?.focus();
+    } else if (document.activeElement === chatInput) {
+      chatInput?.blur?.();
+    }
   }
 }
 
@@ -545,7 +638,12 @@ async function sendMessage(text) {
       const scroll = document.getElementById("chat-scroll");
       if (scroll) scroll.scrollTop = scroll.scrollHeight;
     });
-    document.getElementById("chat-input")?.focus();
+    const chatInput = document.getElementById("chat-input");
+    if (!isCoarseOrMobile()) {
+      chatInput?.focus();
+    } else if (document.activeElement === chatInput) {
+      chatInput?.blur?.();
+    }
   }
 }
 
@@ -609,6 +707,7 @@ export function initChat() {
     }
   });
   input?.addEventListener("input", () => autoGrow(input));
+  initMobileKeyboardHandling(input);
 
   document.getElementById("prompt-chips")?.addEventListener("click", (event) => {
     const chip = event.target.closest("[data-prompt]");

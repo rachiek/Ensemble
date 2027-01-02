@@ -67,6 +67,26 @@ let previousView = "stylist";
 let previousMobileTab = "stylist";
 let repositionRaf = 0;
 let autoStartTimer = null;
+let visualViewportBound = false;
+
+function bindVisualViewport() {
+  if (visualViewportBound || typeof window === "undefined") return;
+  const vv = window.visualViewport;
+  if (!vv || typeof vv.addEventListener !== "function") return;
+  vv.addEventListener("resize", schedulePosition);
+  vv.addEventListener("scroll", schedulePosition);
+  visualViewportBound = true;
+}
+
+function unbindVisualViewport() {
+  if (!visualViewportBound || typeof window === "undefined") return;
+  const vv = window.visualViewport;
+  if (vv && typeof vv.removeEventListener === "function") {
+    vv.removeEventListener("resize", schedulePosition);
+    vv.removeEventListener("scroll", schedulePosition);
+  }
+  visualViewportBound = false;
+}
 
 function clearAutoStartTimer() {
   if (autoStartTimer !== null) {
@@ -236,8 +256,9 @@ function positionTour() {
 
   const step = TOUR_STEPS[stepIndex];
   const target = resolveTarget(step);
-  const vw = window.innerWidth || 1024;
-  const vh = window.innerHeight || 768;
+  const vv = window.visualViewport;
+  const vw = vv?.width || window.innerWidth || 1024;
+  const vh = vv?.height || window.innerHeight || 768;
   const margin = vw <= 560 ? 10 : 16;
   const pad = 6;
 
@@ -382,6 +403,7 @@ export function startTour({ startIndex = 0 } = {}) {
   previousMobileTab = (typeof document !== "undefined" && document.body?.dataset?.mobile) || "stylist";
   stepIndex = Math.max(0, Math.min(TOUR_STEPS.length - 1, Number(startIndex) || 0));
   active = true;
+  bindVisualViewport();
   renderStep();
   if (typeof document !== "undefined") {
     const card = document.getElementById("tour-card");
@@ -400,6 +422,7 @@ export function closeTour({ markDone = true, restoreView = true } = {}) {
   clearAutoStartTimer();
   if (markDone) markTourDone();
   active = false;
+  unbindVisualViewport();
   if (typeof document !== "undefined") {
     const root = document.getElementById("site-tour");
     if (root) {

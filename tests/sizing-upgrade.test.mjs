@@ -535,13 +535,25 @@ test("4. Worker API (/api/bootstrap, /api/profile, /api/search) and Stylist/P2B 
     assert.equal(toolOut.results[0].size_recommendation.size, "M (EU 38)");
 
     // stylist.systemPrompt & prompt2bot.conversationContext both include size_summary
+    // and proactive measurement-offer instructions when has_measurements is false
     const sysPrompt = await stylist.systemPrompt(scopedEnv, prof);
     assert.ok(sysPrompt.includes('"size_summary"'));
     assert.ok(sysPrompt.includes("M (EU 38)"));
+    assert.ok(sysPrompt.includes("size_summary.has_measurements"));
+    assert.ok(sysPrompt.includes("Fit & Sizes"));
+    assert.ok(sysPrompt.includes("מידות והתאמה"));
 
     const p2bCtx = await p2b.conversationContext(scopedEnv);
     assert.ok(p2bCtx.includes('"size_summary"'));
     assert.ok(p2bCtx.includes("M (EU 38)"));
+    assert.ok(p2bCtx.includes("size_summary.has_measurements"));
+    assert.ok(p2bCtx.includes("Fit & Sizes"));
+    assert.ok(p2bCtx.includes("מידות והתאמה"));
+
+    const p2bStatic = p2b.staticPrompt();
+    assert.ok(p2bStatic.includes("size_summary.has_measurements"));
+    assert.ok(p2bStatic.includes("Fit & Sizes"));
+    assert.ok(p2bStatic.includes("מידות והתאמה"));
   } finally {
     globalThis.fetch = originalFetch;
     vendors.clearSearchCache();

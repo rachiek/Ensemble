@@ -746,7 +746,14 @@ test("(e) Stylist prompts include gentle grilling, 2026 editorial craft, and sma
   const staticText = p2b.staticPrompt();
   for (const needle of [
     "GRILL GENTLY",
+    "2-4 sharp, conversational",
+    "dress code",
+    "weather/time of day",
     "surprise me",
+    "1-2 targeted questions",
+    "size_summary.has_measurements",
+    "Fit & Sizes",
+    "מידות והתאמה",
     "2026 TRENDY EDITORIAL POV",
     "wide-leg",
     "barrel-leg",
@@ -777,6 +784,13 @@ test("(e) Stylist prompts include gentle grilling, 2026 editorial craft, and sma
   for (const needle of [
     "STYLING DIRECTION (LIVE)",
     "Grill gently",
+    "2-4 sharp, conversational",
+    "dress code",
+    "weather/time of day",
+    "1-2 targeted questions",
+    "size_summary.has_measurements",
+    "Fit & Sizes",
+    "מידות והתאמה",
     "2026 silhouette & proportion craft",
     "barrel-leg",
     "skinny jeans + long tunic",
@@ -803,6 +817,13 @@ test("(e) Stylist prompts include gentle grilling, 2026 editorial craft, and sma
   );
   for (const needle of [
     "GRILL GENTLY",
+    "2-4 sharp, conversational",
+    "dress code",
+    "weather/time of day",
+    "1-2 targeted questions",
+    "size_summary.has_measurements",
+    "Fit & Sizes",
+    "מידות והתאמה",
     "TRENDY EDITORIAL POV",
     "2026 TRENDY EDITORIAL POV",
     "barrel-leg",
@@ -1192,4 +1213,51 @@ test("mobile stylist chat composer layout invariants (no 100vh clipping behind m
 
   const mobileTextareaRule = extractRule(mobileCss, "\\.composer textarea");
   assert.match(mobileTextareaRule, /font-size:\s*16px/);
+});
+
+test("Android mobile fit & layout safeguards (header overflow, keyboard-open, modal scroll, tour visualViewport)", () => {
+  const __dirname = path.dirname(fileURLToPath(import.meta.url));
+  const repoRoot = path.resolve(__dirname, "..");
+  const css = fs.readFileSync(path.join(repoRoot, "app/css/styles.css"), "utf8");
+  const chatJs = fs.readFileSync(path.join(repoRoot, "app/js/chat.js"), "utf8");
+  const domJs = fs.readFileSync(path.join(repoRoot, "app/js/dom.js"), "utf8");
+  const tourJs = fs.readFileSync(path.join(repoRoot, "app/js/tour.js"), "utf8");
+
+  const extractRule = (source, selectorRegex) => {
+    const match = source.match(new RegExp(`${selectorRegex}\\s*\\{([^}]*)\\}`));
+    return match ? match[1] : "";
+  };
+
+  // 1. Header overflow safeguards at <=560px, <=440px, <=380px (LTR & RTL)
+  const smallMobileIdx = css.indexOf("@media (max-width: 560px)");
+  assert.ok(smallMobileIdx > -1, "@media (max-width: 560px) exists");
+  const smallMobileSlice = css.slice(smallMobileIdx, smallMobileIdx + 1200);
+  assert.match(smallMobileSlice, /\.masthead__tools\s+\.pro-chip\s*\{\s*display:\s*none;\s*\}/);
+  assert.match(css, /@media\s*\(max-width:\s*440px\)/);
+  assert.match(css, /@media\s*\(max-width:\s*380px\)/);
+  assert.match(css, /\[dir="rtl"\]\s+\.masthead__tools\s+\.pro-chip\s*\{\s*display:\s*none;\s*\}/);
+
+  // 2. Android soft keyboard & visualViewport handling
+  assert.match(css, /body\.keyboard-open\s+\.mobilenav[\s\S]*?display:\s*none;/);
+  assert.match(chatJs, /visualViewport/);
+  assert.match(chatJs, /keyboard-open/);
+  assert.match(chatJs, /0\.78/);
+  assert.match(chatJs, /pointer:\s*coarse/);
+  assert.match(chatJs, /if\s*\(!isCoarseOrMobile\(\)\)/);
+
+  // 3. Modals on Android: modal__head & modal__foot flex-shrink: 0, skip auto-focusing text inputs on touch mobile
+  const modalHeadRule = extractRule(css, "\\.modal__head");
+  assert.match(modalHeadRule, /flex-shrink:\s*0/);
+  const modalFootRule = extractRule(css, "\\.modal__foot");
+  assert.match(modalFootRule, /flex-shrink:\s*0/);
+  assert.match(domJs, /pointer:\s*coarse/);
+  assert.match(domJs, /innerWidth\s*<=\s*880/);
+
+  // 4. Tour popover on Android: visualViewport dimensions + resize/scroll + max-height
+  assert.match(tourJs, /window\.visualViewport/);
+  assert.match(tourJs, /addEventListener\("resize",\s*schedulePosition\)/);
+  assert.match(tourJs, /addEventListener\("scroll",\s*schedulePosition\)/);
+  const tourCardRule = extractRule(css, "\\.tour-card");
+  assert.match(tourCardRule, /max-height:\s*calc\(100dvh\s*-\s*32px\)/);
+  assert.match(tourCardRule, /overflow-y:\s*auto/);
 });

@@ -133,7 +133,12 @@ export function openModal(id) {
   if (!el) return;
   el.classList.add("is-open");
   el.setAttribute("aria-hidden", "false");
-  const focusable = el.querySelector("input, select, textarea, button");
+  const isTouchMobile =
+    typeof window !== "undefined" &&
+    Boolean(window.matchMedia?.("(pointer: coarse)")?.matches || window.innerWidth <= 880);
+  const focusable = isTouchMobile
+    ? el.querySelector("button, [tabindex]:not([tabindex='-1'])")
+    : el.querySelector("input, select, textarea, button");
   if (focusable) setTimeout(() => focusable.focus(), 60);
 }
 
